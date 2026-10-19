@@ -10,6 +10,7 @@ const state = require('../config/state');
 // Command modules (urutan penting — AI harus terakhir karena punya catch-all chat)
 const alarm = require('../commands/alarm');
 const lms = require('../commands/lms');
+const supervisi = require('../commands/supervisi');
 const tugas = require('../commands/tugas');
 const topup = require('../commands/topup');
 const premium = require('../commands/premium');
@@ -321,6 +322,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             // Routing ke command modules — urutan sesuai arsitektur asli
             // Session handlers dicek di dalam masing-masing module
             if (await alarm.handle(ctx)) return;
+            if (await supervisi.handle(ctx)) return;
             if (await lms.handle(ctx)) return;
             if (await tugas.handle(ctx)) return;
             if (await jadibot.handle(ctx)) return;

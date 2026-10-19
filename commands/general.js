@@ -137,6 +137,10 @@ ${isOwner ? `*║* ➸ !mood (Lihat Mood Shiroko)\n*║* ➸ !resetmood (Reset M
 *║* ➸ !hapus_soal
 *║* ➸ \`!ujian [ID]\`
 *║*
+*╠═══「 SUPERVISI AKADEMIK 」*
+*║* ➸ !supervisi / !ceknilai (Cek Hasil & Rapor Supervisi Guru)
+*║* ➸ !podcast (Dengarkan Podcast Evaluasi Supervisi Guru)
+*║*
 *╠═══「 KEPANITIAAN 」*
 *║* ➸ !divisi [nama]
 *║* ➸ !daftar_anggota / !list_anggota
