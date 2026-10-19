@@ -1,119 +1,140 @@
 import "dotenv/config";
 import fs from "fs";
+import path from "path";
 
-const API_KEY = process.env.COPILOTKU_API_KEY;
+const API_KEY = process.env.UNOROUTER_API_KEY;
+
+const API_URL = "https://api.unorouter.com/v1/models";
+const CONFIG_FILE = "./opencode.json";
 
 if (!API_KEY) {
-  console.error("❌ COPILOTKU_API_KEY belum tersedia.");
-  console.error("Set API key terlebih dahulu.");
-  process.exit(1);
+    console.error("❌ UNOROUTER_API_KEY belum ditemukan di .env");
+    process.exit(1);
 }
 
-// Mengupdate endpoint sesuai permintaan
-const COPILOTKU_URL = "https://anthropic.platfrom-claude.com/v1/models";
-const CONFIG_FILE = "./opencode.json";
-// Mengubah nama file output katalog
-const CATALOG_FILE = "./copilotku-models.json";
-
 async function main() {
-  console.log("🔄 Mengambil daftar model dari Copilotku...");
+    console.log("🔄 Mengambil daftar model UnoRouter...");
 
-  const response = await fetch(COPILOTKU_URL, {
-    headers: {
-      Authorization: `Bearer ${API_KEY}`,
-    },
-  });
+    const response = await fetch(API_URL, {
+        headers: {
+            Authorization: `Bearer ${API_KEY}`,
+            Accept: "application/json",
+        },
+    });
 
-  if (!response.ok) {
-    throw new Error(
-      `Copilotku API error: ${response.status} ${response.statusText}`
-    );
-  }
+    if (!response.ok) {
+        const text = await response.text();
 
-  const result = await response.json();
+        console.error(`❌ UnoRouter HTTP ${response.status}`);
+        console.error(text);
+        process.exit(1);
+    }
 
-  if (!Array.isArray(result.data)) {
-    throw new Error("Format response Copilotku tidak sesuai.");
-  }
+    const data = await response.json();
 
-  const models = result.data
-    .filter(model => model.id)
-    .map(model => ({
-      id: model.id,
-      name: model.display_name || model.id,
-      provider: model.owned_by || "unknown",
-    }));
+    if (!Array.isArray(data.data)) {
+        console.error("❌ Format response /v1/models tidak dikenali.");
+        process.exit(1);
+    }
 
-  console.log(`✅ Ditemukan ${models.length} model.`);
+    const models = data.data.filter(model => model.id);
 
-  // Simpan katalog mentah yang sudah dirapikan
-  fs.writeFileSync(
-    CATALOG_FILE,
-    JSON.stringify(models, null, 2),
-    "utf8"
-  );
+    console.log(`📦 Model UnoRouter ditemukan: ${models.length}`);
 
-  // Baca config OpenCode yang sudah ada
-  let config = {};
+    // ==========================================
+    // BACA OPENCODE.JSON
+    // ==========================================
 
-  if (fs.existsSync(CONFIG_FILE)) {
-    config = JSON.parse(
-      fs.readFileSync(CONFIG_FILE, "utf8")
-    );
-  }
+    if (!fs.existsSync(CONFIG_FILE)) {
+        console.error(`❌ ${CONFIG_FILE} tidak ditemukan.`);
+        console.error("Pastikan script berada di folder yang sama dengan opencode.json.");
+        process.exit(1);
+    }
 
-  if (!config.provider) {
-    config.provider = {};
-  }
+    const rawConfig = fs.readFileSync(CONFIG_FILE, "utf8");
 
-  // Mengubah dari copilotku menjadi copilotku
-  if (!config.provider.copilotku) {
-    config.provider.copilotku = {};
-  }
+    let config;
 
-  const copilotku = config.provider.copilotku;
+    try {
+        config = JSON.parse(rawConfig);
+    } catch (error) {
+        console.error("❌ opencode.json bukan JSON yang valid.");
+        console.error(error.message);
+        process.exit(1);
+    }
 
-  // Pertahankan konfigurasi provider yang sudah ada
-  copilotku.npm ??= "@ai-sdk/openai-compatible";
-  copilotku.name ??= "Copilotku Gateway";
+    // ==========================================
+    // BACKUP
+    // ==========================================
 
-  copilotku.options ??= {};
-  // Mengupdate baseURL ke domain yang baru
-  copilotku.options.baseURL = "https://anthropic.platfrom-claude.com/v1";
+    const backupFile = "./opencode.json.bak";
 
-  // Generate semua model
-  const modelMap = {};
+    fs.copyFileSync(CONFIG_FILE, backupFile);
 
-  for (const model of models) {
-    modelMap[model.id] = {
-      name: model.name,
+    console.log(`💾 Backup dibuat: ${backupFile}`);
+
+    // ==========================================
+    // PROVIDER UNOROUTER
+    // ==========================================
+
+    if (!config.provider) {
+        config.provider = {};
+    }
+
+    const unorouterModels = {};
+
+    for (const model of models) {
+        unorouterModels[model.id] = {
+            name: model.name || model.id
+        };
+    }
+
+    config.provider.unorouter = {
+        npm: "@ai-sdk/openai-compatible",
+        name: "UnoRouter",
+        options: {
+            baseURL: "https://api.unorouter.com/v1",
+            apiKey: "{env:UNOROUTER_API_KEY}"
+        },
+        models: unorouterModels
     };
-  }
 
-  copilotku.models = modelMap;
+    // ==========================================
+    // SIMPAN
+    // ==========================================
 
-  fs.writeFileSync(
-    CONFIG_FILE,
-    JSON.stringify(config, null, 2) + "\n",
-    "utf8"
-  );
-
-  console.log("✅ opencode.json berhasil diperbarui.");
-  console.log(`📦 Total model Copilotku: ${models.length}`);
-
-  console.log("\nModel tersedia:");
-
-  for (const model of models) {
-    console.log(
-      `  • ${model.id} → ${model.name}`
+    fs.writeFileSync(
+        CONFIG_FILE,
+        JSON.stringify(config, null, 2) + "\n",
+        "utf8"
     );
-  }
 
-  console.log("\n🎉 Sinkronisasi Copilotku selesai.");
+    console.log("");
+    console.log("✅ OPENCODE BERHASIL DIUPDATE!");
+    console.log(`📦 ${models.length} model UnoRouter dimasukkan.`);
+    console.log("");
+    console.log("Provider:");
+    console.log("  unorouter");
+    console.log("");
+    console.log("Contoh model:");
+
+    models.slice(0, 15).forEach((model, index) => {
+        console.log(
+            `  ${index + 1}. ${model.id}`
+        );
+    });
+
+    if (models.length > 15) {
+        console.log(`  ... dan ${models.length - 15} model lainnya.`);
+    }
+
+    console.log("");
+    console.log("🚀 Sekarang buka/restart OpenCode.");
 }
 
 main().catch(error => {
-  console.error("\n❌ Sinkronisasi gagal:");
-  console.error(error.message);
-  process.exit(1);
+    console.error("");
+    console.error("❌ ERROR:");
+    console.error(error);
+    process.exit(1);
 });

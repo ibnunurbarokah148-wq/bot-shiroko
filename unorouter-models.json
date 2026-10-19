@@ -1,0 +1,1257 @@
+{
+  "absolutereality:free": {
+    "id": "absolutereality:free",
+    "name": "absolutereality:free",
+    "provider": "unorouter"
+  },
+  "albedobase-xl-31:free": {
+    "id": "albedobase-xl-31:free",
+    "name": "albedobase-xl-31:free",
+    "provider": "unorouter"
+  },
+  "albedobase-xl-sdxl:free": {
+    "id": "albedobase-xl-sdxl:free",
+    "name": "albedobase-xl-sdxl:free",
+    "provider": "unorouter"
+  },
+  "allam-2-7b:free": {
+    "id": "allam-2-7b:free",
+    "name": "allam-2-7b:free",
+    "provider": "unorouter"
+  },
+  "amponyxl:free": {
+    "id": "amponyxl:free",
+    "name": "amponyxl:free",
+    "provider": "unorouter"
+  },
+  "anything-v5:free": {
+    "id": "anything-v5:free",
+    "name": "anything-v5:free",
+    "provider": "unorouter"
+  },
+  "anything-xl": {
+    "id": "anything-xl",
+    "name": "anything-xl",
+    "provider": "unorouter"
+  },
+  "aura-1:free": {
+    "id": "aura-1:free",
+    "name": "aura-1:free",
+    "provider": "unorouter"
+  },
+  "autismmix-sdxl": {
+    "id": "autismmix-sdxl",
+    "name": "autismmix-sdxl",
+    "provider": "unorouter"
+  },
+  "bge-base-en-v1.5:free": {
+    "id": "bge-base-en-v1.5:free",
+    "name": "bge-base-en-v1.5:free",
+    "provider": "unorouter"
+  },
+  "bge-large-en-v1.5:free": {
+    "id": "bge-large-en-v1.5:free",
+    "name": "bge-large-en-v1.5:free",
+    "provider": "unorouter"
+  },
+  "bge-small-en-v1.5:free": {
+    "id": "bge-small-en-v1.5:free",
+    "name": "bge-small-en-v1.5:free",
+    "provider": "unorouter"
+  },
+  "c4ai-aya-expanse-32b:free": {
+    "id": "c4ai-aya-expanse-32b:free",
+    "name": "c4ai-aya-expanse-32b:free",
+    "provider": "unorouter"
+  },
+  "claude-fable-5": {
+    "id": "claude-fable-5",
+    "name": "claude-fable-5",
+    "provider": "unorouter"
+  },
+  "claude-fable-5.1": {
+    "id": "claude-fable-5.1",
+    "name": "claude-fable-5.1",
+    "provider": "unorouter"
+  },
+  "claude-fable-5.1[1m]": {
+    "id": "claude-fable-5.1[1m]",
+    "name": "claude-fable-5.1[1m]",
+    "provider": "unorouter"
+  },
+  "claude-fable-5[1m]": {
+    "id": "claude-fable-5[1m]",
+    "name": "claude-fable-5[1m]",
+    "provider": "unorouter"
+  },
+  "claude-haiku-4-5-20251001": {
+    "id": "claude-haiku-4-5-20251001",
+    "name": "claude-haiku-4-5-20251001",
+    "provider": "unorouter"
+  },
+  "claude-haiku-4-5-20251001[1m]": {
+    "id": "claude-haiku-4-5-20251001[1m]",
+    "name": "claude-haiku-4-5-20251001[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-5": {
+    "id": "claude-opus-4-5",
+    "name": "claude-opus-4-5",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-5[1m]": {
+    "id": "claude-opus-4-5[1m]",
+    "name": "claude-opus-4-5[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-6-thinking": {
+    "id": "claude-opus-4-6-thinking",
+    "name": "claude-opus-4-6-thinking",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-6-thinking[1m]": {
+    "id": "claude-opus-4-6-thinking[1m]",
+    "name": "claude-opus-4-6-thinking[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-7-thinking": {
+    "id": "claude-opus-4-7-thinking",
+    "name": "claude-opus-4-7-thinking",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-7-thinking[1m]": {
+    "id": "claude-opus-4-7-thinking[1m]",
+    "name": "claude-opus-4-7-thinking[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-8-thinking": {
+    "id": "claude-opus-4-8-thinking",
+    "name": "claude-opus-4-8-thinking",
+    "provider": "unorouter"
+  },
+  "claude-opus-4-8-thinking[1m]": {
+    "id": "claude-opus-4-8-thinking[1m]",
+    "name": "claude-opus-4-8-thinking[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-4.6": {
+    "id": "claude-opus-4.6",
+    "name": "claude-opus-4.6",
+    "provider": "unorouter"
+  },
+  "claude-opus-4.6[1m]": {
+    "id": "claude-opus-4.6[1m]",
+    "name": "claude-opus-4.6[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-4.7": {
+    "id": "claude-opus-4.7",
+    "name": "claude-opus-4.7",
+    "provider": "unorouter"
+  },
+  "claude-opus-4.7[1m]": {
+    "id": "claude-opus-4.7[1m]",
+    "name": "claude-opus-4.7[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-4.8": {
+    "id": "claude-opus-4.8",
+    "name": "claude-opus-4.8",
+    "provider": "unorouter"
+  },
+  "claude-opus-4.8[1m]": {
+    "id": "claude-opus-4.8[1m]",
+    "name": "claude-opus-4.8[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-5": {
+    "id": "claude-opus-5",
+    "name": "claude-opus-5",
+    "provider": "unorouter"
+  },
+  "claude-opus-5-thinking": {
+    "id": "claude-opus-5-thinking",
+    "name": "claude-opus-5-thinking",
+    "provider": "unorouter"
+  },
+  "claude-opus-5-thinking[1m]": {
+    "id": "claude-opus-5-thinking[1m]",
+    "name": "claude-opus-5-thinking[1m]",
+    "provider": "unorouter"
+  },
+  "claude-opus-5[1m]": {
+    "id": "claude-opus-5[1m]",
+    "name": "claude-opus-5[1m]",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4-5-thinking": {
+    "id": "claude-sonnet-4-5-thinking",
+    "name": "claude-sonnet-4-5-thinking",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4-5-thinking[1m]": {
+    "id": "claude-sonnet-4-5-thinking[1m]",
+    "name": "claude-sonnet-4-5-thinking[1m]",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4-5[1m]": {
+    "id": "claude-sonnet-4-5[1m]",
+    "name": "claude-sonnet-4-5[1m]",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4-6-thinking": {
+    "id": "claude-sonnet-4-6-thinking",
+    "name": "claude-sonnet-4-6-thinking",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4-6-thinking[1m]": {
+    "id": "claude-sonnet-4-6-thinking[1m]",
+    "name": "claude-sonnet-4-6-thinking[1m]",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4.5": {
+    "id": "claude-sonnet-4.5",
+    "name": "claude-sonnet-4.5",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4.6": {
+    "id": "claude-sonnet-4.6",
+    "name": "claude-sonnet-4.6",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-4.6[1m]": {
+    "id": "claude-sonnet-4.6[1m]",
+    "name": "claude-sonnet-4.6[1m]",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-5": {
+    "id": "claude-sonnet-5",
+    "name": "claude-sonnet-5",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-5-thinking": {
+    "id": "claude-sonnet-5-thinking",
+    "name": "claude-sonnet-5-thinking",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-5-thinking[1m]": {
+    "id": "claude-sonnet-5-thinking[1m]",
+    "name": "claude-sonnet-5-thinking[1m]",
+    "provider": "unorouter"
+  },
+  "claude-sonnet-5[1m]": {
+    "id": "claude-sonnet-5[1m]",
+    "name": "claude-sonnet-5[1m]",
+    "provider": "unorouter"
+  },
+  "codestral-latest:free": {
+    "id": "codestral-latest:free",
+    "name": "codestral-latest:free",
+    "provider": "unorouter"
+  },
+  "custom-civitai": {
+    "id": "custom-civitai",
+    "name": "custom-civitai",
+    "provider": "unorouter"
+  },
+  "cyberrealistic-pony": {
+    "id": "cyberrealistic-pony",
+    "name": "cyberrealistic-pony",
+    "provider": "unorouter"
+  },
+  "cyberrealistic-pony:free": {
+    "id": "cyberrealistic-pony:free",
+    "name": "cyberrealistic-pony:free",
+    "provider": "unorouter"
+  },
+  "deepseek-r1": {
+    "id": "deepseek-r1",
+    "name": "deepseek-r1",
+    "provider": "unorouter"
+  },
+  "deepseek-r1-0528": {
+    "id": "deepseek-r1-0528",
+    "name": "deepseek-r1-0528",
+    "provider": "unorouter"
+  },
+  "deepseek-r1-distill-llama-70b:free": {
+    "id": "deepseek-r1-distill-llama-70b:free",
+    "name": "deepseek-r1-distill-llama-70b:free",
+    "provider": "unorouter"
+  },
+  "deepseek-v3": {
+    "id": "deepseek-v3",
+    "name": "deepseek-v3",
+    "provider": "unorouter"
+  },
+  "deepseek-v3-0324": {
+    "id": "deepseek-v3-0324",
+    "name": "deepseek-v3-0324",
+    "provider": "unorouter"
+  },
+  "deepseek-v3.1-terminus": {
+    "id": "deepseek-v3.1-terminus",
+    "name": "deepseek-v3.1-terminus",
+    "provider": "unorouter"
+  },
+  "deepseek-v3.2": {
+    "id": "deepseek-v3.2",
+    "name": "deepseek-v3.2",
+    "provider": "unorouter"
+  },
+  "deepseek-v3.2-exp": {
+    "id": "deepseek-v3.2-exp",
+    "name": "deepseek-v3.2-exp",
+    "provider": "unorouter"
+  },
+  "deepseek-v4-flash": {
+    "id": "deepseek-v4-flash",
+    "name": "deepseek-v4-flash",
+    "provider": "unorouter"
+  },
+  "deepseek-v4-flash-0731:free": {
+    "id": "deepseek-v4-flash-0731:free",
+    "name": "deepseek-v4-flash-0731:free",
+    "provider": "unorouter"
+  },
+  "deepseek-v4-pro": {
+    "id": "deepseek-v4-pro",
+    "name": "deepseek-v4-pro",
+    "provider": "unorouter"
+  },
+  "deepseek-v4-pro-0813": {
+    "id": "deepseek-v4-pro-0813",
+    "name": "deepseek-v4-pro-0813",
+    "provider": "unorouter"
+  },
+  "deepseek-v4.1-flash": {
+    "id": "deepseek-v4.1-flash",
+    "name": "deepseek-v4.1-flash",
+    "provider": "unorouter"
+  },
+  "deliberate:free": {
+    "id": "deliberate:free",
+    "name": "deliberate:free",
+    "provider": "unorouter"
+  },
+  "diffusiongemma-26b-a4b-it:free": {
+    "id": "diffusiongemma-26b-a4b-it:free",
+    "name": "diffusiongemma-26b-a4b-it:free",
+    "provider": "unorouter"
+  },
+  "dots-3-note-preview:free": {
+    "id": "dots-3-note-preview:free",
+    "name": "dots-3-note-preview:free",
+    "provider": "unorouter"
+  },
+  "dreamshaper-8-lcm:free": {
+    "id": "dreamshaper-8-lcm:free",
+    "name": "dreamshaper-8-lcm:free",
+    "provider": "unorouter"
+  },
+  "dreamshaper-v8": {
+    "id": "dreamshaper-v8",
+    "name": "dreamshaper-v8",
+    "provider": "unorouter"
+  },
+  "dreamshaper-xl": {
+    "id": "dreamshaper-xl",
+    "name": "dreamshaper-xl",
+    "provider": "unorouter"
+  },
+  "dreamshaper:free": {
+    "id": "dreamshaper:free",
+    "name": "dreamshaper:free",
+    "provider": "unorouter"
+  },
+  "embeddinggemma-300m:free": {
+    "id": "embeddinggemma-300m:free",
+    "name": "embeddinggemma-300m:free",
+    "provider": "unorouter"
+  },
+  "epicrealism": {
+    "id": "epicrealism",
+    "name": "epicrealism",
+    "provider": "unorouter"
+  },
+  "flat-2d-animerge:free": {
+    "id": "flat-2d-animerge:free",
+    "name": "flat-2d-animerge:free",
+    "provider": "unorouter"
+  },
+  "flux-1-dev-runware": {
+    "id": "flux-1-dev-runware",
+    "name": "flux-1-dev-runware",
+    "provider": "unorouter"
+  },
+  "flux.1-schnell:free": {
+    "id": "flux.1-schnell:free",
+    "name": "flux.1-schnell:free",
+    "provider": "unorouter"
+  },
+  "flux.2-dev": {
+    "id": "flux.2-dev",
+    "name": "flux.2-dev",
+    "provider": "unorouter"
+  },
+  "flux.2-flex": {
+    "id": "flux.2-flex",
+    "name": "flux.2-flex",
+    "provider": "unorouter"
+  },
+  "flux.2-klein-4b": {
+    "id": "flux.2-klein-4b",
+    "name": "flux.2-klein-4b",
+    "provider": "unorouter"
+  },
+  "flux.2-klein-9b": {
+    "id": "flux.2-klein-9b",
+    "name": "flux.2-klein-9b",
+    "provider": "unorouter"
+  },
+  "flux.2-max": {
+    "id": "flux.2-max",
+    "name": "flux.2-max",
+    "provider": "unorouter"
+  },
+  "flux.2-pro": {
+    "id": "flux.2-pro",
+    "name": "flux.2-pro",
+    "provider": "unorouter"
+  },
+  "fustercluck:free": {
+    "id": "fustercluck:free",
+    "name": "fustercluck:free",
+    "provider": "unorouter"
+  },
+  "gemini-2.5-pro": {
+    "id": "gemini-2.5-pro",
+    "name": "gemini-2.5-pro",
+    "provider": "unorouter"
+  },
+  "gemini-2.5-pro-preview-tts": {
+    "id": "gemini-2.5-pro-preview-tts",
+    "name": "gemini-2.5-pro-preview-tts",
+    "provider": "unorouter"
+  },
+  "gemini-2.5-pro-thinking": {
+    "id": "gemini-2.5-pro-thinking",
+    "name": "gemini-2.5-pro-thinking",
+    "provider": "unorouter"
+  },
+  "gemini-3-flash": {
+    "id": "gemini-3-flash",
+    "name": "gemini-3-flash",
+    "provider": "unorouter"
+  },
+  "gemini-3-pro-preview": {
+    "id": "gemini-3-pro-preview",
+    "name": "gemini-3-pro-preview",
+    "provider": "unorouter"
+  },
+  "gemini-3.1-flash-image": {
+    "id": "gemini-3.1-flash-image",
+    "name": "gemini-3.1-flash-image",
+    "provider": "unorouter"
+  },
+  "gemini-3.1-flash-lite": {
+    "id": "gemini-3.1-flash-lite",
+    "name": "gemini-3.1-flash-lite",
+    "provider": "unorouter"
+  },
+  "gemini-3.1-flash-lite:free": {
+    "id": "gemini-3.1-flash-lite:free",
+    "name": "gemini-3.1-flash-lite:free",
+    "provider": "unorouter"
+  },
+  "gemini-3.1-pro-preview": {
+    "id": "gemini-3.1-pro-preview",
+    "name": "gemini-3.1-pro-preview",
+    "provider": "unorouter"
+  },
+  "gemini-3.5-flash": {
+    "id": "gemini-3.5-flash",
+    "name": "gemini-3.5-flash",
+    "provider": "unorouter"
+  },
+  "gemini-3.5-flash-lite:free": {
+    "id": "gemini-3.5-flash-lite:free",
+    "name": "gemini-3.5-flash-lite:free",
+    "provider": "unorouter"
+  },
+  "gemini-3.6-flash:free": {
+    "id": "gemini-3.6-flash:free",
+    "name": "gemini-3.6-flash:free",
+    "provider": "unorouter"
+  },
+  "gemini-3.7-flash": {
+    "id": "gemini-3.7-flash",
+    "name": "gemini-3.7-flash",
+    "provider": "unorouter"
+  },
+  "gemini-3.8-flash": {
+    "id": "gemini-3.8-flash",
+    "name": "gemini-3.8-flash",
+    "provider": "unorouter"
+  },
+  "gemini-embedding-001:free": {
+    "id": "gemini-embedding-001:free",
+    "name": "gemini-embedding-001:free",
+    "provider": "unorouter"
+  },
+  "gemini-embedding-2:free": {
+    "id": "gemini-embedding-2:free",
+    "name": "gemini-embedding-2:free",
+    "provider": "unorouter"
+  },
+  "gemini-flash-lite-latest:free": {
+    "id": "gemini-flash-lite-latest:free",
+    "name": "gemini-flash-lite-latest:free",
+    "provider": "unorouter"
+  },
+  "gemini-robotics-er-2-preview:free": {
+    "id": "gemini-robotics-er-2-preview:free",
+    "name": "gemini-robotics-er-2-preview:free",
+    "provider": "unorouter"
+  },
+  "gemma-4-26b:free": {
+    "id": "gemma-4-26b:free",
+    "name": "gemma-4-26b:free",
+    "provider": "unorouter"
+  },
+  "gemma-4-31b-it:free": {
+    "id": "gemma-4-31b-it:free",
+    "name": "gemma-4-31b-it:free",
+    "provider": "unorouter"
+  },
+  "glm-4.5-flash:free": {
+    "id": "glm-4.5-flash:free",
+    "name": "glm-4.5-flash:free",
+    "provider": "unorouter"
+  },
+  "glm-4.6": {
+    "id": "glm-4.6",
+    "name": "glm-4.6",
+    "provider": "unorouter"
+  },
+  "glm-4.7": {
+    "id": "glm-4.7",
+    "name": "glm-4.7",
+    "provider": "unorouter"
+  },
+  "glm-4.7-thinking": {
+    "id": "glm-4.7-thinking",
+    "name": "glm-4.7-thinking",
+    "provider": "unorouter"
+  },
+  "glm-5.1": {
+    "id": "glm-5.1",
+    "name": "glm-5.1",
+    "provider": "unorouter"
+  },
+  "glm-5.2": {
+    "id": "glm-5.2",
+    "name": "glm-5.2",
+    "provider": "unorouter"
+  },
+  "glm-5.2-search:free": {
+    "id": "glm-5.2-search:free",
+    "name": "glm-5.2-search:free",
+    "provider": "unorouter"
+  },
+  "glm-5.2-think-search:free": {
+    "id": "glm-5.2-think-search:free",
+    "name": "glm-5.2-think-search:free",
+    "provider": "unorouter"
+  },
+  "glm-5.2-thinking:free": {
+    "id": "glm-5.2-thinking:free",
+    "name": "glm-5.2-thinking:free",
+    "provider": "unorouter"
+  },
+  "glm-5.2:free": {
+    "id": "glm-5.2:free",
+    "name": "glm-5.2:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3": {
+    "id": "glm-5.3",
+    "name": "glm-5.3",
+    "provider": "unorouter"
+  },
+  "glm-5.3-flash": {
+    "id": "glm-5.3-flash",
+    "name": "glm-5.3-flash",
+    "provider": "unorouter"
+  },
+  "glm-5.3-flash-search:free": {
+    "id": "glm-5.3-flash-search:free",
+    "name": "glm-5.3-flash-search:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3-flash-think-search:free": {
+    "id": "glm-5.3-flash-think-search:free",
+    "name": "glm-5.3-flash-think-search:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3-flash-thinking:free": {
+    "id": "glm-5.3-flash-thinking:free",
+    "name": "glm-5.3-flash-thinking:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3-flash:free": {
+    "id": "glm-5.3-flash:free",
+    "name": "glm-5.3-flash:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3-search:free": {
+    "id": "glm-5.3-search:free",
+    "name": "glm-5.3-search:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3-think-search:free": {
+    "id": "glm-5.3-think-search:free",
+    "name": "glm-5.3-think-search:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3-thinking:free": {
+    "id": "glm-5.3-thinking:free",
+    "name": "glm-5.3-thinking:free",
+    "provider": "unorouter"
+  },
+  "glm-5.3:free": {
+    "id": "glm-5.3:free",
+    "name": "glm-5.3:free",
+    "provider": "unorouter"
+  },
+  "gpt-4o-image": {
+    "id": "gpt-4o-image",
+    "name": "gpt-4o-image",
+    "provider": "unorouter"
+  },
+  "gpt-5.5": {
+    "id": "gpt-5.5",
+    "name": "gpt-5.5",
+    "provider": "unorouter"
+  },
+  "gpt-5.6-luna": {
+    "id": "gpt-5.6-luna",
+    "name": "gpt-5.6-luna",
+    "provider": "unorouter"
+  },
+  "gpt-5.6-sol": {
+    "id": "gpt-5.6-sol",
+    "name": "gpt-5.6-sol",
+    "provider": "unorouter"
+  },
+  "gpt-5.6-terra": {
+    "id": "gpt-5.6-terra",
+    "name": "gpt-5.6-terra",
+    "provider": "unorouter"
+  },
+  "gpt-6-astra": {
+    "id": "gpt-6-astra",
+    "name": "gpt-6-astra",
+    "provider": "unorouter"
+  },
+  "gpt-oss-20b:free": {
+    "id": "gpt-oss-20b:free",
+    "name": "gpt-oss-20b:free",
+    "provider": "unorouter"
+  },
+  "gpt-oss-safeguard-20b:free": {
+    "id": "gpt-oss-safeguard-20b:free",
+    "name": "gpt-oss-safeguard-20b:free",
+    "provider": "unorouter"
+  },
+  "grok-4.20-non-reasoning": {
+    "id": "grok-4.20-non-reasoning",
+    "name": "grok-4.20-non-reasoning",
+    "provider": "unorouter"
+  },
+  "grok-4.20-reasoning": {
+    "id": "grok-4.20-reasoning",
+    "name": "grok-4.20-reasoning",
+    "provider": "unorouter"
+  },
+  "grok-4.3": {
+    "id": "grok-4.3",
+    "name": "grok-4.3",
+    "provider": "unorouter"
+  },
+  "grok-4.5": {
+    "id": "grok-4.5",
+    "name": "grok-4.5",
+    "provider": "unorouter"
+  },
+  "grok-4.6": {
+    "id": "grok-4.6",
+    "name": "grok-4.6",
+    "provider": "unorouter"
+  },
+  "hassaku-xl-illustrious": {
+    "id": "hassaku-xl-illustrious",
+    "name": "hassaku-xl-illustrious",
+    "provider": "unorouter"
+  },
+  "hy4-preview": {
+    "id": "hy4-preview",
+    "name": "hy4-preview",
+    "provider": "unorouter"
+  },
+  "icbinp-i-cant-believe-its-not-photography:free": {
+    "id": "icbinp-i-cant-believe-its-not-photography:free",
+    "name": "icbinp-i-cant-believe-its-not-photography:free",
+    "provider": "unorouter"
+  },
+  "ising-calibration-1.5-31b:free": {
+    "id": "ising-calibration-1.5-31b:free",
+    "name": "ising-calibration-1.5-31b:free",
+    "provider": "unorouter"
+  },
+  "jina-code-embeddings-0.5b:free": {
+    "id": "jina-code-embeddings-0.5b:free",
+    "name": "jina-code-embeddings-0.5b:free",
+    "provider": "unorouter"
+  },
+  "jina-code-embeddings-1.5b:free": {
+    "id": "jina-code-embeddings-1.5b:free",
+    "name": "jina-code-embeddings-1.5b:free",
+    "provider": "unorouter"
+  },
+  "jina-embeddings-v3:free": {
+    "id": "jina-embeddings-v3:free",
+    "name": "jina-embeddings-v3:free",
+    "provider": "unorouter"
+  },
+  "jina-embeddings-v4:free": {
+    "id": "jina-embeddings-v4:free",
+    "name": "jina-embeddings-v4:free",
+    "provider": "unorouter"
+  },
+  "jina-embeddings-v5-omni-nano:free": {
+    "id": "jina-embeddings-v5-omni-nano:free",
+    "name": "jina-embeddings-v5-omni-nano:free",
+    "provider": "unorouter"
+  },
+  "jina-embeddings-v5-omni-small:free": {
+    "id": "jina-embeddings-v5-omni-small:free",
+    "name": "jina-embeddings-v5-omni-small:free",
+    "provider": "unorouter"
+  },
+  "jina-embeddings-v5-text-nano:free": {
+    "id": "jina-embeddings-v5-text-nano:free",
+    "name": "jina-embeddings-v5-text-nano:free",
+    "provider": "unorouter"
+  },
+  "jina-embeddings-v5-text-small:free": {
+    "id": "jina-embeddings-v5-text-small:free",
+    "name": "jina-embeddings-v5-text-small:free",
+    "provider": "unorouter"
+  },
+  "juggernaut-xl": {
+    "id": "juggernaut-xl",
+    "name": "juggernaut-xl",
+    "provider": "unorouter"
+  },
+  "juggernaut-xl:free": {
+    "id": "juggernaut-xl:free",
+    "name": "juggernaut-xl:free",
+    "provider": "unorouter"
+  },
+  "kat-coder-air-v1:free": {
+    "id": "kat-coder-air-v1:free",
+    "name": "kat-coder-air-v1:free",
+    "provider": "unorouter"
+  },
+  "kimi-k2.5": {
+    "id": "kimi-k2.5",
+    "name": "kimi-k2.5",
+    "provider": "unorouter"
+  },
+  "kimi-k2.6": {
+    "id": "kimi-k2.6",
+    "name": "kimi-k2.6",
+    "provider": "unorouter"
+  },
+  "kimi-k2.7-code": {
+    "id": "kimi-k2.7-code",
+    "name": "kimi-k2.7-code",
+    "provider": "unorouter"
+  },
+  "kimi-k3": {
+    "id": "kimi-k3",
+    "name": "kimi-k3",
+    "provider": "unorouter"
+  },
+  "l3-70b-euryale-v2.1:free": {
+    "id": "l3-70b-euryale-v2.1:free",
+    "name": "l3-70b-euryale-v2.1:free",
+    "provider": "unorouter"
+  },
+  "l3-8b-stheno-v3.2:free": {
+    "id": "l3-8b-stheno-v3.2:free",
+    "name": "l3-8b-stheno-v3.2:free",
+    "provider": "unorouter"
+  },
+  "l3.3-ms-nevoria-70b:free": {
+    "id": "l3.3-ms-nevoria-70b:free",
+    "name": "l3.3-ms-nevoria-70b:free",
+    "provider": "unorouter"
+  },
+  "laguna-s-2.1:free": {
+    "id": "laguna-s-2.1:free",
+    "name": "laguna-s-2.1:free",
+    "provider": "unorouter"
+  },
+  "laguna-xs-2.1:free": {
+    "id": "laguna-xs-2.1:free",
+    "name": "laguna-xs-2.1:free",
+    "provider": "unorouter"
+  },
+  "leanstral-1-5:free": {
+    "id": "leanstral-1-5:free",
+    "name": "leanstral-1-5:free",
+    "provider": "unorouter"
+  },
+  "lfm-2.5-2.6b:free": {
+    "id": "lfm-2.5-2.6b:free",
+    "name": "lfm-2.5-2.6b:free",
+    "provider": "unorouter"
+  },
+  "ling-3.0-flash-fin:free": {
+    "id": "ling-3.0-flash-fin:free",
+    "name": "ling-3.0-flash-fin:free",
+    "provider": "unorouter"
+  },
+  "ling-3.0-flash-sante:free": {
+    "id": "ling-3.0-flash-sante:free",
+    "name": "ling-3.0-flash-sante:free",
+    "provider": "unorouter"
+  },
+  "ling-3.0-flash-vl:free": {
+    "id": "ling-3.0-flash-vl:free",
+    "name": "ling-3.0-flash-vl:free",
+    "provider": "unorouter"
+  },
+  "llama-3.2-11b-vision:free": {
+    "id": "llama-3.2-11b-vision:free",
+    "name": "llama-3.2-11b-vision:free",
+    "provider": "unorouter"
+  },
+  "llama-4-maverick-17b-128e-instruct:free": {
+    "id": "llama-4-maverick-17b-128e-instruct:free",
+    "name": "llama-4-maverick-17b-128e-instruct:free",
+    "provider": "unorouter"
+  },
+  "longcat-2.0": {
+    "id": "longcat-2.0",
+    "name": "longcat-2.0",
+    "provider": "unorouter"
+  },
+  "majicmix-realistic": {
+    "id": "majicmix-realistic",
+    "name": "majicmix-realistic",
+    "provider": "unorouter"
+  },
+  "manta-flash-1.0:free": {
+    "id": "manta-flash-1.0:free",
+    "name": "manta-flash-1.0:free",
+    "provider": "unorouter"
+  },
+  "manta-mini-1.0:free": {
+    "id": "manta-mini-1.0:free",
+    "name": "manta-mini-1.0:free",
+    "provider": "unorouter"
+  },
+  "melotts:free": {
+    "id": "melotts:free",
+    "name": "melotts:free",
+    "provider": "unorouter"
+  },
+  "mimo-v2.5": {
+    "id": "mimo-v2.5",
+    "name": "mimo-v2.5",
+    "provider": "unorouter"
+  },
+  "mimo-v2.5-pro": {
+    "id": "mimo-v2.5-pro",
+    "name": "mimo-v2.5-pro",
+    "provider": "unorouter"
+  },
+  "minimax-m2.7": {
+    "id": "minimax-m2.7",
+    "name": "minimax-m2.7",
+    "provider": "unorouter"
+  },
+  "minimax-m3": {
+    "id": "minimax-m3",
+    "name": "minimax-m3",
+    "provider": "unorouter"
+  },
+  "mistral-large-3-675b-instruct-2512:free": {
+    "id": "mistral-large-3-675b-instruct-2512:free",
+    "name": "mistral-large-3-675b-instruct-2512:free",
+    "provider": "unorouter"
+  },
+  "mistral-large-3-675b:free": {
+    "id": "mistral-large-3-675b:free",
+    "name": "mistral-large-3-675b:free",
+    "provider": "unorouter"
+  },
+  "mistral-nemotron:free": {
+    "id": "mistral-nemotron:free",
+    "name": "mistral-nemotron:free",
+    "provider": "unorouter"
+  },
+  "mistral-small": {
+    "id": "mistral-small",
+    "name": "mistral-small",
+    "provider": "unorouter"
+  },
+  "mistral-small-3.2:free": {
+    "id": "mistral-small-3.2:free",
+    "name": "mistral-small-3.2:free",
+    "provider": "unorouter"
+  },
+  "mn-violet-lotus-12b:free": {
+    "id": "mn-violet-lotus-12b:free",
+    "name": "mn-violet-lotus-12b:free",
+    "provider": "unorouter"
+  },
+  "muse-glimmer-30b:free": {
+    "id": "muse-glimmer-30b:free",
+    "name": "muse-glimmer-30b:free",
+    "provider": "unorouter"
+  },
+  "muse-spark-1.2-contributor": {
+    "id": "muse-spark-1.2-contributor",
+    "name": "muse-spark-1.2-contributor",
+    "provider": "unorouter"
+  },
+  "muse-spark-1.3-contributor": {
+    "id": "muse-spark-1.3-contributor",
+    "name": "muse-spark-1.3-contributor",
+    "provider": "unorouter"
+  },
+  "nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+    "id": "nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "name": "nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "provider": "unorouter"
+  },
+  "nemotron-3-super-120b-a12b:free": {
+    "id": "nemotron-3-super-120b-a12b:free",
+    "name": "nemotron-3-super-120b-a12b:free",
+    "provider": "unorouter"
+  },
+  "nemotron-3-ultra-550b-a55b": {
+    "id": "nemotron-3-ultra-550b-a55b",
+    "name": "nemotron-3-ultra-550b-a55b",
+    "provider": "unorouter"
+  },
+  "nemotron-3-ultra-550b-a55b:free": {
+    "id": "nemotron-3-ultra-550b-a55b:free",
+    "name": "nemotron-3-ultra-550b-a55b:free",
+    "provider": "unorouter"
+  },
+  "nemotron-3.5-lightning-30b-a3b:free": {
+    "id": "nemotron-3.5-lightning-30b-a3b:free",
+    "name": "nemotron-3.5-lightning-30b-a3b:free",
+    "provider": "unorouter"
+  },
+  "nemotron-3.5-lightning:free": {
+    "id": "nemotron-3.5-lightning:free",
+    "name": "nemotron-3.5-lightning:free",
+    "provider": "unorouter"
+  },
+  "nemotron-nano-12b-v2-vl:free": {
+    "id": "nemotron-nano-12b-v2-vl:free",
+    "name": "nemotron-nano-12b-v2-vl:free",
+    "provider": "unorouter"
+  },
+  "nemotron-nano-9b-v2:free": {
+    "id": "nemotron-nano-9b-v2:free",
+    "name": "nemotron-nano-9b-v2:free",
+    "provider": "unorouter"
+  },
+  "nex-n2.5-mini:free": {
+    "id": "nex-n2.5-mini:free",
+    "name": "nex-n2.5-mini:free",
+    "provider": "unorouter"
+  },
+  "nex-n2.5-pro:free": {
+    "id": "nex-n2.5-pro:free",
+    "name": "nex-n2.5-pro:free",
+    "provider": "unorouter"
+  },
+  "north-mini-code:free": {
+    "id": "north-mini-code:free",
+    "name": "north-mini-code:free",
+    "provider": "unorouter"
+  },
+  "nova-3:free": {
+    "id": "nova-3:free",
+    "name": "nova-3:free",
+    "provider": "unorouter"
+  },
+  "nova-anime-xl:free": {
+    "id": "nova-anime-xl:free",
+    "name": "nova-anime-xl:free",
+    "provider": "unorouter"
+  },
+  "nova-furry-pony:free": {
+    "id": "nova-furry-pony:free",
+    "name": "nova-furry-pony:free",
+    "provider": "unorouter"
+  },
+  "nova-furry-xl": {
+    "id": "nova-furry-xl",
+    "name": "nova-furry-xl",
+    "provider": "unorouter"
+  },
+  "ntr-mix-il-noob-xl:free": {
+    "id": "ntr-mix-il-noob-xl:free",
+    "name": "ntr-mix-il-noob-xl:free",
+    "provider": "unorouter"
+  },
+  "nvidia/nemotron-3-ultra-550b-a55b": {
+    "id": "nvidia/nemotron-3-ultra-550b-a55b",
+    "name": "nvidia/nemotron-3-ultra-550b-a55b",
+    "provider": "unorouter"
+  },
+  "or-glm-5.3": {
+    "id": "or-glm-5.3",
+    "name": "or-glm-5.3",
+    "provider": "unorouter"
+  },
+  "or-kimi-k3": {
+    "id": "or-kimi-k3",
+    "name": "or-kimi-k3",
+    "provider": "unorouter"
+  },
+  "plamo-embedding-1b:free": {
+    "id": "plamo-embedding-1b:free",
+    "name": "plamo-embedding-1b:free",
+    "provider": "unorouter"
+  },
+  "pony-diffusion-v6-xl": {
+    "id": "pony-diffusion-v6-xl",
+    "name": "pony-diffusion-v6-xl",
+    "provider": "unorouter"
+  },
+  "pony-realism": {
+    "id": "pony-realism",
+    "name": "pony-realism",
+    "provider": "unorouter"
+  },
+  "prefect-pony:free": {
+    "id": "prefect-pony:free",
+    "name": "prefect-pony:free",
+    "provider": "unorouter"
+  },
+  "quiet-goodnight-xl:free": {
+    "id": "quiet-goodnight-xl:free",
+    "name": "quiet-goodnight-xl:free",
+    "provider": "unorouter"
+  },
+  "qwen-sea-lion-v4-32b-it:free": {
+    "id": "qwen-sea-lion-v4-32b-it:free",
+    "name": "qwen-sea-lion-v4-32b-it:free",
+    "provider": "unorouter"
+  },
+  "qwen-sea-lion-v4.5-27b-it:free": {
+    "id": "qwen-sea-lion-v4.5-27b-it:free",
+    "name": "qwen-sea-lion-v4.5-27b-it:free",
+    "provider": "unorouter"
+  },
+  "qwen2.5-vl-7b-instruct-awq:free": {
+    "id": "qwen2.5-vl-7b-instruct-awq:free",
+    "name": "qwen2.5-vl-7b-instruct-awq:free",
+    "provider": "unorouter"
+  },
+  "qwen3-coder-plus:free": {
+    "id": "qwen3-coder-plus:free",
+    "name": "qwen3-coder-plus:free",
+    "provider": "unorouter"
+  },
+  "qwen3-embedding-0.6b:free": {
+    "id": "qwen3-embedding-0.6b:free",
+    "name": "qwen3-embedding-0.6b:free",
+    "provider": "unorouter"
+  },
+  "qwen3-next-80b-a3b-instruct:free": {
+    "id": "qwen3-next-80b-a3b-instruct:free",
+    "name": "qwen3-next-80b-a3b-instruct:free",
+    "provider": "unorouter"
+  },
+  "qwen3.5-122b-a10b:free": {
+    "id": "qwen3.5-122b-a10b:free",
+    "name": "qwen3.5-122b-a10b:free",
+    "provider": "unorouter"
+  },
+  "qwen3.5-4b:free": {
+    "id": "qwen3.5-4b:free",
+    "name": "qwen3.5-4b:free",
+    "provider": "unorouter"
+  },
+  "qwen3.6-35b-a3b:free": {
+    "id": "qwen3.6-35b-a3b:free",
+    "name": "qwen3.6-35b-a3b:free",
+    "provider": "unorouter"
+  },
+  "qwen3.7-max": {
+    "id": "qwen3.7-max",
+    "name": "qwen3.7-max",
+    "provider": "unorouter"
+  },
+  "qwen3.8-27b:free": {
+    "id": "qwen3.8-27b:free",
+    "name": "qwen3.8-27b:free",
+    "provider": "unorouter"
+  },
+  "qwen3.8-flash": {
+    "id": "qwen3.8-flash",
+    "name": "qwen3.8-flash",
+    "provider": "unorouter"
+  },
+  "qwen3.8-flash-next:free": {
+    "id": "qwen3.8-flash-next:free",
+    "name": "qwen3.8-flash-next:free",
+    "provider": "unorouter"
+  },
+  "qwen3.8-max": {
+    "id": "qwen3.8-max",
+    "name": "qwen3.8-max",
+    "provider": "unorouter"
+  },
+  "realistic-vision-v6": {
+    "id": "realistic-vision-v6",
+    "name": "realistic-vision-v6",
+    "provider": "unorouter"
+  },
+  "rev-animated": {
+    "id": "rev-animated",
+    "name": "rev-animated",
+    "provider": "unorouter"
+  },
+  "rev-animated:free": {
+    "id": "rev-animated:free",
+    "name": "rev-animated:free",
+    "provider": "unorouter"
+  },
+  "riva-translate-4b-instruct-v2:free": {
+    "id": "riva-translate-4b-instruct-v2:free",
+    "name": "riva-translate-4b-instruct-v2:free",
+    "provider": "unorouter"
+  },
+  "sapphira-l3.3-70b-0.1:free": {
+    "id": "sapphira-l3.3-70b-0.1:free",
+    "name": "sapphira-l3.3-70b-0.1:free",
+    "provider": "unorouter"
+  },
+  "sarvam-30b:free": {
+    "id": "sarvam-30b:free",
+    "name": "sarvam-30b:free",
+    "provider": "unorouter"
+  },
+  "sea-lion-e5-embedding-600m:free": {
+    "id": "sea-lion-e5-embedding-600m:free",
+    "name": "sea-lion-e5-embedding-600m:free",
+    "provider": "unorouter"
+  },
+  "sea-lion-modernbert-embedding-300m:free": {
+    "id": "sea-lion-modernbert-embedding-300m:free",
+    "name": "sea-lion-modernbert-embedding-300m:free",
+    "provider": "unorouter"
+  },
+  "sea-lion-modernbert-embedding-600m:free": {
+    "id": "sea-lion-modernbert-embedding-600m:free",
+    "name": "sea-lion-modernbert-embedding-600m:free",
+    "provider": "unorouter"
+  },
+  "seed-oss-36b:free": {
+    "id": "seed-oss-36b:free",
+    "name": "seed-oss-36b:free",
+    "provider": "unorouter"
+  },
+  "sensenova-6.8-flash-lite:free": {
+    "id": "sensenova-6.8-flash-lite:free",
+    "name": "sensenova-6.8-flash-lite:free",
+    "provider": "unorouter"
+  },
+  "sonar:free": {
+    "id": "sonar:free",
+    "name": "sonar:free",
+    "provider": "unorouter"
+  },
+  "stable-diffusion-xl-base-1.0:free": {
+    "id": "stable-diffusion-xl-base-1.0:free",
+    "name": "stable-diffusion-xl-base-1.0:free",
+    "provider": "unorouter"
+  },
+  "step-3.7-flash:free": {
+    "id": "step-3.7-flash:free",
+    "name": "step-3.7-flash:free",
+    "provider": "unorouter"
+  },
+  "swamponyxl:free": {
+    "id": "swamponyxl:free",
+    "name": "swamponyxl:free",
+    "provider": "unorouter"
+  },
+  "text-embedding-3-large": {
+    "id": "text-embedding-3-large",
+    "name": "text-embedding-3-large",
+    "provider": "unorouter"
+  },
+  "tunix-pony:free": {
+    "id": "tunix-pony:free",
+    "name": "tunix-pony:free",
+    "provider": "unorouter"
+  },
+  "typhoon-v2.5-30b-a3b-instruct:free": {
+    "id": "typhoon-v2.5-30b-a3b-instruct:free",
+    "name": "typhoon-v2.5-30b-a3b-instruct:free",
+    "provider": "unorouter"
+  },
+  "villanova-2b-2512-preview-apnea-ft:free": {
+    "id": "villanova-2b-2512-preview-apnea-ft:free",
+    "name": "villanova-2b-2512-preview-apnea-ft:free",
+    "provider": "unorouter"
+  },
+  "wai-cute-pony:free": {
+    "id": "wai-cute-pony:free",
+    "name": "wai-cute-pony:free",
+    "provider": "unorouter"
+  },
+  "wai-nsfw-illustrious-sdxl": {
+    "id": "wai-nsfw-illustrious-sdxl",
+    "name": "wai-nsfw-illustrious-sdxl",
+    "provider": "unorouter"
+  },
+  "wai-nsfw-illustrious-sdxl:free": {
+    "id": "wai-nsfw-illustrious-sdxl:free",
+    "name": "wai-nsfw-illustrious-sdxl:free",
+    "provider": "unorouter"
+  },
+  "whisper-large-v3-turbo:free": {
+    "id": "whisper-large-v3-turbo:free",
+    "name": "whisper-large-v3-turbo:free",
+    "provider": "unorouter"
+  },
+  "whisper-large-v3:free": {
+    "id": "whisper-large-v3:free",
+    "name": "whisper-large-v3:free",
+    "provider": "unorouter"
+  },
+  "whisper-tiny-en:free": {
+    "id": "whisper-tiny-en:free",
+    "name": "whisper-tiny-en:free",
+    "provider": "unorouter"
+  },
+  "whisper:free": {
+    "id": "whisper:free",
+    "name": "whisper:free",
+    "provider": "unorouter"
+  }
+}

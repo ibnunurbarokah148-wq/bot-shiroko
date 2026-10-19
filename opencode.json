@@ -1,98 +1,771 @@
-{
-  "$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "copilotku": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Copilotku Gateway",
-      "options": {
-        "baseURL": "https://anthropic.platfrom-claude.com/v1"
-      },
-      "models": {
-        "fable-5": {
-          "name": "fable-5"
-        },
-        "fable-5.1": {
-          "name": "fable-5.1"
-        },
-        "opus[1m]": {
-          "name": "opus[1m]"
-        },
-        "Opus-4.8": {
-          "name": "Opus-4.8"
-        },
-        "Opus-4.7": {
-          "name": "Opus-4.7"
-        },
-        "Haiku-4.5": {
-          "name": "Haiku-4.5"
-        },
-        "Sonnet-5": {
-          "name": "Sonnet-5"
-        },
-        "GLM-5.3": {
-          "name": "GLM-5.3"
-        },
-        "GPT-6 Astra": {
-          "name": "GPT-6 Astra"
-        },
-        "GPT-5.6 Sol": {
-          "name": "GPT-5.6 Sol"
-        },
-        "GPT-5.6 Terra": {
-          "name": "GPT-5.6 Terra"
-        },
-        "GPT-5.6 Luna": {
-          "name": "GPT-5.6 Luna"
-        },
-        "GPT-5.5": {
-          "name": "GPT-5.5"
-        },
-        "GPT-5.4": {
-          "name": "GPT-5.4"
-        },
-        "GPT-5.4 mini": {
-          "name": "GPT-5.4 mini"
-        },
-        "GPT-5.3-Codex": {
-          "name": "GPT-5.3-Codex"
-        },
-        "GPT-5 mini": {
-          "name": "GPT-5 mini"
-        },
-        "Gemini 3.6 Flash": {
-          "name": "Gemini 3.6 Flash"
-        },
-        "Gemini 3.7 Flash": {
-          "name": "Gemini 3.7 Flash"
-        },
-        "Gemini 3.8 Flash": {
-          "name": "Gemini 3.8 Flash"
-        },
-        "GLM-5.3-Flash": {
-          "name": "GLM-5.3-Flash"
-        },
-        "Gemini 3.5 Flash": {
-          "name": "Gemini 3.5 Flash"
-        },
-        "Gemini 3.1 Pro": {
-          "name": "Gemini 3.1 Pro"
-        },
-        "Grok 4.5": {
-          "name": "Grok 4.5"
-        },
-        "Grok 4.6": {
-          "name": "Grok 4.6"
-        },
-        "Raptor mini": {
-          "name": "Raptor mini"
-        },
-        "Kimi K2.7 Code": {
-          "name": "Kimi K2.7 Code"
-        },
-        "Kimi K3": {
-          "name": "Kimi K3"
-        }
-      }
-    }
-  }
+﻿{
+    "$schema":  "https://opencode.ai/config.json",
+    "provider":  {
+                     "unorouter":  {
+                                       "npm":  "@ai-sdk/openai-compatible",
+                                       "name":  "UnoRouter",
+                                       "options":  {
+                                                       "baseURL":  "https://api.unorouter.com/v1",
+                                                       "apiKey":  "{env:UNOROUTER_API_KEY}"
+                                                   },
+                                       "models":  {
+                                                      "absolutereality:free":  {
+                                                                                   "name":  "absolutereality:free"
+                                                                               },
+                                                      "albedobase-xl-31:free":  {
+                                                                                    "name":  "albedobase-xl-31:free"
+                                                                                },
+                                                      "albedobase-xl-sdxl:free":  {
+                                                                                      "name":  "albedobase-xl-sdxl:free"
+                                                                                  },
+                                                      "allam-2-7b:free":  {
+                                                                              "name":  "allam-2-7b:free"
+                                                                          },
+                                                      "amponyxl:free":  {
+                                                                            "name":  "amponyxl:free"
+                                                                        },
+                                                      "anything-v5:free":  {
+                                                                               "name":  "anything-v5:free"
+                                                                           },
+                                                      "anything-xl":  {
+                                                                          "name":  "anything-xl"
+                                                                      },
+                                                      "aura-1:free":  {
+                                                                          "name":  "aura-1:free"
+                                                                      },
+                                                      "autismmix-sdxl":  {
+                                                                             "name":  "autismmix-sdxl"
+                                                                         },
+                                                      "bge-base-en-v1.5:free":  {
+                                                                                    "name":  "bge-base-en-v1.5:free"
+                                                                                },
+                                                      "bge-large-en-v1.5:free":  {
+                                                                                     "name":  "bge-large-en-v1.5:free"
+                                                                                 },
+                                                      "bge-multilingual-gemma2:free":  {
+                                                                                           "name":  "bge-multilingual-gemma2:free"
+                                                                                       },
+                                                      "bge-small-en-v1.5:free":  {
+                                                                                     "name":  "bge-small-en-v1.5:free"
+                                                                                 },
+                                                      "c4ai-aya-expanse-32b:free":  {
+                                                                                        "name":  "c4ai-aya-expanse-32b:free"
+                                                                                    },
+                                                      "claude-fable-5":  {
+                                                                             "name":  "claude-fable-5"
+                                                                         },
+                                                      "claude-fable-5.1":  {
+                                                                               "name":  "claude-fable-5.1"
+                                                                           },
+                                                      "claude-fable-5.1[1m]":  {
+                                                                                   "name":  "claude-fable-5.1[1m]"
+                                                                               },
+                                                      "claude-fable-5[1m]":  {
+                                                                                 "name":  "claude-fable-5[1m]"
+                                                                             },
+                                                      "claude-haiku-4-5-20251001":  {
+                                                                                        "name":  "claude-haiku-4-5-20251001"
+                                                                                    },
+                                                      "claude-haiku-4-5-20251001[1m]":  {
+                                                                                            "name":  "claude-haiku-4-5-20251001[1m]"
+                                                                                        },
+                                                      "claude-opus-4-5":  {
+                                                                              "name":  "claude-opus-4-5"
+                                                                          },
+                                                      "claude-opus-4-5[1m]":  {
+                                                                                  "name":  "claude-opus-4-5[1m]"
+                                                                              },
+                                                      "claude-opus-4-6-thinking":  {
+                                                                                       "name":  "claude-opus-4-6-thinking"
+                                                                                   },
+                                                      "claude-opus-4-6-thinking[1m]":  {
+                                                                                           "name":  "claude-opus-4-6-thinking[1m]"
+                                                                                       },
+                                                      "claude-opus-4-7-thinking":  {
+                                                                                       "name":  "claude-opus-4-7-thinking"
+                                                                                   },
+                                                      "claude-opus-4-7-thinking[1m]":  {
+                                                                                           "name":  "claude-opus-4-7-thinking[1m]"
+                                                                                       },
+                                                      "claude-opus-4-8-thinking":  {
+                                                                                       "name":  "claude-opus-4-8-thinking"
+                                                                                   },
+                                                      "claude-opus-4-8-thinking[1m]":  {
+                                                                                           "name":  "claude-opus-4-8-thinking[1m]"
+                                                                                       },
+                                                      "claude-opus-4.6":  {
+                                                                              "name":  "claude-opus-4.6"
+                                                                          },
+                                                      "claude-opus-4.6[1m]":  {
+                                                                                  "name":  "claude-opus-4.6[1m]"
+                                                                              },
+                                                      "claude-opus-4.7":  {
+                                                                              "name":  "claude-opus-4.7"
+                                                                          },
+                                                      "claude-opus-4.7[1m]":  {
+                                                                                  "name":  "claude-opus-4.7[1m]"
+                                                                              },
+                                                      "claude-opus-4.8":  {
+                                                                              "name":  "claude-opus-4.8"
+                                                                          },
+                                                      "claude-opus-4.8[1m]":  {
+                                                                                  "name":  "claude-opus-4.8[1m]"
+                                                                              },
+                                                      "claude-opus-5":  {
+                                                                            "name":  "claude-opus-5"
+                                                                        },
+                                                      "claude-opus-5-thinking":  {
+                                                                                     "name":  "claude-opus-5-thinking"
+                                                                                 },
+                                                      "claude-opus-5-thinking[1m]":  {
+                                                                                         "name":  "claude-opus-5-thinking[1m]"
+                                                                                     },
+                                                      "claude-opus-5[1m]":  {
+                                                                                "name":  "claude-opus-5[1m]"
+                                                                            },
+                                                      "claude-sonnet-4-5-thinking":  {
+                                                                                         "name":  "claude-sonnet-4-5-thinking"
+                                                                                     },
+                                                      "claude-sonnet-4-5-thinking[1m]":  {
+                                                                                             "name":  "claude-sonnet-4-5-thinking[1m]"
+                                                                                         },
+                                                      "claude-sonnet-4-5[1m]":  {
+                                                                                    "name":  "claude-sonnet-4-5[1m]"
+                                                                                },
+                                                      "claude-sonnet-4-6-thinking":  {
+                                                                                         "name":  "claude-sonnet-4-6-thinking"
+                                                                                     },
+                                                      "claude-sonnet-4-6-thinking[1m]":  {
+                                                                                             "name":  "claude-sonnet-4-6-thinking[1m]"
+                                                                                         },
+                                                      "claude-sonnet-4.5":  {
+                                                                                "name":  "claude-sonnet-4.5"
+                                                                            },
+                                                      "claude-sonnet-4.6":  {
+                                                                                "name":  "claude-sonnet-4.6"
+                                                                            },
+                                                      "claude-sonnet-4.6[1m]":  {
+                                                                                    "name":  "claude-sonnet-4.6[1m]"
+                                                                                },
+                                                      "claude-sonnet-5":  {
+                                                                              "name":  "claude-sonnet-5"
+                                                                          },
+                                                      "claude-sonnet-5-thinking":  {
+                                                                                       "name":  "claude-sonnet-5-thinking"
+                                                                                   },
+                                                      "claude-sonnet-5-thinking[1m]":  {
+                                                                                           "name":  "claude-sonnet-5-thinking[1m]"
+                                                                                       },
+                                                      "claude-sonnet-5[1m]":  {
+                                                                                  "name":  "claude-sonnet-5[1m]"
+                                                                              },
+                                                      "codestral-latest:free":  {
+                                                                                    "name":  "codestral-latest:free"
+                                                                                },
+                                                      "custom-civitai":  {
+                                                                             "name":  "custom-civitai"
+                                                                         },
+                                                      "cyberrealistic-pony":  {
+                                                                                  "name":  "cyberrealistic-pony"
+                                                                              },
+                                                      "cyberrealistic-pony:free":  {
+                                                                                       "name":  "cyberrealistic-pony:free"
+                                                                                   },
+                                                      "deepseek-r1":  {
+                                                                          "name":  "deepseek-r1"
+                                                                      },
+                                                      "deepseek-r1-0528":  {
+                                                                               "name":  "deepseek-r1-0528"
+                                                                           },
+                                                      "deepseek-r1-distill-llama-70b:free":  {
+                                                                                                 "name":  "deepseek-r1-distill-llama-70b:free"
+                                                                                             },
+                                                      "deepseek-v3":  {
+                                                                          "name":  "deepseek-v3"
+                                                                      },
+                                                      "deepseek-v3-0324":  {
+                                                                               "name":  "deepseek-v3-0324"
+                                                                           },
+                                                      "deepseek-v3.1-terminus":  {
+                                                                                     "name":  "deepseek-v3.1-terminus"
+                                                                                 },
+                                                      "deepseek-v3.2":  {
+                                                                            "name":  "deepseek-v3.2"
+                                                                        },
+                                                      "deepseek-v3.2-exp":  {
+                                                                                "name":  "deepseek-v3.2-exp"
+                                                                            },
+                                                      "deepseek-v4-flash":  {
+                                                                                "name":  "deepseek-v4-flash"
+                                                                            },
+                                                      "deepseek-v4-flash-0731:free":  {
+                                                                                          "name":  "deepseek-v4-flash-0731:free"
+                                                                                      },
+                                                      "deepseek-v4-pro":  {
+                                                                              "name":  "deepseek-v4-pro"
+                                                                          },
+                                                      "deepseek-v4-pro-0813":  {
+                                                                                   "name":  "deepseek-v4-pro-0813"
+                                                                               },
+                                                      "deepseek-v4.1-flash":  {
+                                                                                  "name":  "deepseek-v4.1-flash"
+                                                                              },
+                                                      "deliberate:free":  {
+                                                                              "name":  "deliberate:free"
+                                                                          },
+                                                      "diffusiongemma-26b-a4b-it:free":  {
+                                                                                             "name":  "diffusiongemma-26b-a4b-it:free"
+                                                                                         },
+                                                      "dots-3-note-preview:free":  {
+                                                                                       "name":  "dots-3-note-preview:free"
+                                                                                   },
+                                                      "dreamshaper-8-lcm:free":  {
+                                                                                     "name":  "dreamshaper-8-lcm:free"
+                                                                                 },
+                                                      "dreamshaper-v8":  {
+                                                                             "name":  "dreamshaper-v8"
+                                                                         },
+                                                      "dreamshaper-xl":  {
+                                                                             "name":  "dreamshaper-xl"
+                                                                         },
+                                                      "dreamshaper:free":  {
+                                                                               "name":  "dreamshaper:free"
+                                                                           },
+                                                      "embeddinggemma-300m:free":  {
+                                                                                       "name":  "embeddinggemma-300m:free"
+                                                                                   },
+                                                      "epicrealism":  {
+                                                                          "name":  "epicrealism"
+                                                                      },
+                                                      "flat-2d-animerge:free":  {
+                                                                                    "name":  "flat-2d-animerge:free"
+                                                                                },
+                                                      "flux-1-dev-runware":  {
+                                                                                 "name":  "flux-1-dev-runware"
+                                                                             },
+                                                      "flux.1-schnell:free":  {
+                                                                                  "name":  "flux.1-schnell:free"
+                                                                              },
+                                                      "flux.2-dev":  {
+                                                                         "name":  "flux.2-dev"
+                                                                     },
+                                                      "flux.2-flex":  {
+                                                                          "name":  "flux.2-flex"
+                                                                      },
+                                                      "flux.2-klein-4b":  {
+                                                                              "name":  "flux.2-klein-4b"
+                                                                          },
+                                                      "flux.2-klein-9b":  {
+                                                                              "name":  "flux.2-klein-9b"
+                                                                          },
+                                                      "flux.2-max":  {
+                                                                         "name":  "flux.2-max"
+                                                                     },
+                                                      "flux.2-pro":  {
+                                                                         "name":  "flux.2-pro"
+                                                                     },
+                                                      "fustercluck:free":  {
+                                                                               "name":  "fustercluck:free"
+                                                                           },
+                                                      "gemini-2.5-pro":  {
+                                                                             "name":  "gemini-2.5-pro"
+                                                                         },
+                                                      "gemini-2.5-pro-preview-tts":  {
+                                                                                         "name":  "gemini-2.5-pro-preview-tts"
+                                                                                     },
+                                                      "gemini-2.5-pro-thinking":  {
+                                                                                      "name":  "gemini-2.5-pro-thinking"
+                                                                                  },
+                                                      "gemini-3-flash":  {
+                                                                             "name":  "gemini-3-flash"
+                                                                         },
+                                                      "gemini-3-pro-preview":  {
+                                                                                   "name":  "gemini-3-pro-preview"
+                                                                               },
+                                                      "gemini-3.1-flash-image":  {
+                                                                                     "name":  "gemini-3.1-flash-image"
+                                                                                 },
+                                                      "gemini-3.1-flash-lite":  {
+                                                                                    "name":  "gemini-3.1-flash-lite"
+                                                                                },
+                                                      "gemini-3.1-flash-lite:free":  {
+                                                                                         "name":  "gemini-3.1-flash-lite:free"
+                                                                                     },
+                                                      "gemini-3.1-pro-preview":  {
+                                                                                     "name":  "gemini-3.1-pro-preview"
+                                                                                 },
+                                                      "gemini-3.5-flash":  {
+                                                                               "name":  "gemini-3.5-flash"
+                                                                           },
+                                                      "gemini-3.5-flash-lite:free":  {
+                                                                                         "name":  "gemini-3.5-flash-lite:free"
+                                                                                     },
+                                                      "gemini-3.6-flash:free":  {
+                                                                                    "name":  "gemini-3.6-flash:free"
+                                                                                },
+                                                      "gemini-3.7-flash":  {
+                                                                               "name":  "gemini-3.7-flash"
+                                                                           },
+                                                      "gemini-3.8-flash":  {
+                                                                               "name":  "gemini-3.8-flash"
+                                                                           },
+                                                      "gemini-embedding-001:free":  {
+                                                                                        "name":  "gemini-embedding-001:free"
+                                                                                    },
+                                                      "gemini-embedding-2:free":  {
+                                                                                      "name":  "gemini-embedding-2:free"
+                                                                                  },
+                                                      "gemini-flash-lite-latest:free":  {
+                                                                                            "name":  "gemini-flash-lite-latest:free"
+                                                                                        },
+                                                      "gemini-robotics-er-2-preview:free":  {
+                                                                                                "name":  "gemini-robotics-er-2-preview:free"
+                                                                                            },
+                                                      "gemma-4-26b:free":  {
+                                                                               "name":  "gemma-4-26b:free"
+                                                                           },
+                                                      "gemma-4-31b-it:free":  {
+                                                                                  "name":  "gemma-4-31b-it:free"
+                                                                              },
+                                                      "glm-4.5-flash:free":  {
+                                                                                 "name":  "glm-4.5-flash:free"
+                                                                             },
+                                                      "glm-4.6":  {
+                                                                      "name":  "glm-4.6"
+                                                                  },
+                                                      "glm-4.7":  {
+                                                                      "name":  "glm-4.7"
+                                                                  },
+                                                      "glm-4.7-thinking":  {
+                                                                               "name":  "glm-4.7-thinking"
+                                                                           },
+                                                      "glm-5.1":  {
+                                                                      "name":  "glm-5.1"
+                                                                  },
+                                                      "glm-5.2":  {
+                                                                      "name":  "glm-5.2"
+                                                                  },
+                                                      "glm-5.2-search:free":  {
+                                                                                  "name":  "glm-5.2-search:free"
+                                                                              },
+                                                      "glm-5.2-think-search:free":  {
+                                                                                        "name":  "glm-5.2-think-search:free"
+                                                                                    },
+                                                      "glm-5.2-thinking:free":  {
+                                                                                    "name":  "glm-5.2-thinking:free"
+                                                                                },
+                                                      "glm-5.2:free":  {
+                                                                           "name":  "glm-5.2:free"
+                                                                       },
+                                                      "glm-5.3":  {
+                                                                      "name":  "glm-5.3"
+                                                                  },
+                                                      "glm-5.3-flash":  {
+                                                                            "name":  "glm-5.3-flash"
+                                                                        },
+                                                      "glm-5.3-flash-search:free":  {
+                                                                                        "name":  "glm-5.3-flash-search:free"
+                                                                                    },
+                                                      "glm-5.3-flash-think-search:free":  {
+                                                                                              "name":  "glm-5.3-flash-think-search:free"
+                                                                                          },
+                                                      "glm-5.3-flash-thinking:free":  {
+                                                                                          "name":  "glm-5.3-flash-thinking:free"
+                                                                                      },
+                                                      "glm-5.3-flash:free":  {
+                                                                                 "name":  "glm-5.3-flash:free"
+                                                                             },
+                                                      "glm-5.3-search:free":  {
+                                                                                  "name":  "glm-5.3-search:free"
+                                                                              },
+                                                      "glm-5.3-think-search:free":  {
+                                                                                        "name":  "glm-5.3-think-search:free"
+                                                                                    },
+                                                      "glm-5.3-thinking:free":  {
+                                                                                    "name":  "glm-5.3-thinking:free"
+                                                                                },
+                                                      "glm-5.3:free":  {
+                                                                           "name":  "glm-5.3:free"
+                                                                       },
+                                                      "gpt-4o-image":  {
+                                                                           "name":  "gpt-4o-image"
+                                                                       },
+                                                      "gpt-5.5":  {
+                                                                      "name":  "gpt-5.5"
+                                                                  },
+                                                      "gpt-5.6-luna":  {
+                                                                           "name":  "gpt-5.6-luna"
+                                                                       },
+                                                      "gpt-5.6-sol":  {
+                                                                          "name":  "gpt-5.6-sol"
+                                                                      },
+                                                      "gpt-5.6-terra":  {
+                                                                            "name":  "gpt-5.6-terra"
+                                                                        },
+                                                      "gpt-6-astra":  {
+                                                                          "name":  "gpt-6-astra"
+                                                                      },
+                                                      "gpt-oss-20b:free":  {
+                                                                               "name":  "gpt-oss-20b:free"
+                                                                           },
+                                                      "gpt-oss-safeguard-20b:free":  {
+                                                                                         "name":  "gpt-oss-safeguard-20b:free"
+                                                                                     },
+                                                      "grok-4.20-non-reasoning":  {
+                                                                                      "name":  "grok-4.20-non-reasoning"
+                                                                                  },
+                                                      "grok-4.20-reasoning":  {
+                                                                                  "name":  "grok-4.20-reasoning"
+                                                                              },
+                                                      "grok-4.3":  {
+                                                                       "name":  "grok-4.3"
+                                                                   },
+                                                      "grok-4.5":  {
+                                                                       "name":  "grok-4.5"
+                                                                   },
+                                                      "grok-4.6":  {
+                                                                       "name":  "grok-4.6"
+                                                                   },
+                                                      "hassaku-xl-illustrious":  {
+                                                                                     "name":  "hassaku-xl-illustrious"
+                                                                                 },
+                                                      "hy4-preview":  {
+                                                                          "name":  "hy4-preview"
+                                                                      },
+                                                      "icbinp-i-cant-believe-its-not-photography:free":  {
+                                                                                                             "name":  "icbinp-i-cant-believe-its-not-photography:free"
+                                                                                                         },
+                                                      "ising-calibration-1.5-31b:free":  {
+                                                                                             "name":  "ising-calibration-1.5-31b:free"
+                                                                                         },
+                                                      "jina-code-embeddings-0.5b:free":  {
+                                                                                             "name":  "jina-code-embeddings-0.5b:free"
+                                                                                         },
+                                                      "jina-code-embeddings-1.5b:free":  {
+                                                                                             "name":  "jina-code-embeddings-1.5b:free"
+                                                                                         },
+                                                      "jina-embeddings-v3:free":  {
+                                                                                      "name":  "jina-embeddings-v3:free"
+                                                                                  },
+                                                      "jina-embeddings-v4:free":  {
+                                                                                      "name":  "jina-embeddings-v4:free"
+                                                                                  },
+                                                      "jina-embeddings-v5-omni-nano:free":  {
+                                                                                                "name":  "jina-embeddings-v5-omni-nano:free"
+                                                                                            },
+                                                      "jina-embeddings-v5-omni-small:free":  {
+                                                                                                 "name":  "jina-embeddings-v5-omni-small:free"
+                                                                                             },
+                                                      "jina-embeddings-v5-text-nano:free":  {
+                                                                                                "name":  "jina-embeddings-v5-text-nano:free"
+                                                                                            },
+                                                      "jina-embeddings-v5-text-small:free":  {
+                                                                                                 "name":  "jina-embeddings-v5-text-small:free"
+                                                                                             },
+                                                      "juggernaut-xl":  {
+                                                                            "name":  "juggernaut-xl"
+                                                                        },
+                                                      "juggernaut-xl:free":  {
+                                                                                 "name":  "juggernaut-xl:free"
+                                                                             },
+                                                      "kat-coder-air-v1:free":  {
+                                                                                    "name":  "kat-coder-air-v1:free"
+                                                                                },
+                                                      "kimi-k2.5":  {
+                                                                        "name":  "kimi-k2.5"
+                                                                    },
+                                                      "kimi-k2.6":  {
+                                                                        "name":  "kimi-k2.6"
+                                                                    },
+                                                      "kimi-k2.7-code":  {
+                                                                             "name":  "kimi-k2.7-code"
+                                                                         },
+                                                      "kimi-k3":  {
+                                                                      "name":  "kimi-k3"
+                                                                  },
+                                                      "l3-70b-euryale-v2.1:free":  {
+                                                                                       "name":  "l3-70b-euryale-v2.1:free"
+                                                                                   },
+                                                      "l3-8b-stheno-v3.2:free":  {
+                                                                                     "name":  "l3-8b-stheno-v3.2:free"
+                                                                                 },
+                                                      "l3.3-ms-nevoria-70b:free":  {
+                                                                                       "name":  "l3.3-ms-nevoria-70b:free"
+                                                                                   },
+                                                      "laguna-s-2.1:free":  {
+                                                                                "name":  "laguna-s-2.1:free"
+                                                                            },
+                                                      "laguna-xs-2.1:free":  {
+                                                                                 "name":  "laguna-xs-2.1:free"
+                                                                             },
+                                                      "leanstral-1-5:free":  {
+                                                                                 "name":  "leanstral-1-5:free"
+                                                                             },
+                                                      "lfm-2.5-2.6b:free":  {
+                                                                                "name":  "lfm-2.5-2.6b:free"
+                                                                            },
+                                                      "ling-3.0-flash-fin:free":  {
+                                                                                      "name":  "ling-3.0-flash-fin:free"
+                                                                                  },
+                                                      "ling-3.0-flash-sante:free":  {
+                                                                                        "name":  "ling-3.0-flash-sante:free"
+                                                                                    },
+                                                      "ling-3.0-flash-vl:free":  {
+                                                                                     "name":  "ling-3.0-flash-vl:free"
+                                                                                 },
+                                                      "llama-3.2-11b-vision:free":  {
+                                                                                        "name":  "llama-3.2-11b-vision:free"
+                                                                                    },
+                                                      "llama-4-maverick-17b-128e-instruct:free":  {
+                                                                                                      "name":  "llama-4-maverick-17b-128e-instruct:free"
+                                                                                                  },
+                                                      "longcat-2.0":  {
+                                                                          "name":  "longcat-2.0"
+                                                                      },
+                                                      "majicmix-realistic":  {
+                                                                                 "name":  "majicmix-realistic"
+                                                                             },
+                                                      "manta-flash-1.0:free":  {
+                                                                                   "name":  "manta-flash-1.0:free"
+                                                                               },
+                                                      "manta-mini-1.0:free":  {
+                                                                                  "name":  "manta-mini-1.0:free"
+                                                                              },
+                                                      "melotts:free":  {
+                                                                           "name":  "melotts:free"
+                                                                       },
+                                                      "mimo-v2.5":  {
+                                                                        "name":  "mimo-v2.5"
+                                                                    },
+                                                      "mimo-v2.5-pro":  {
+                                                                            "name":  "mimo-v2.5-pro"
+                                                                        },
+                                                      "minimax-m2.7":  {
+                                                                           "name":  "minimax-m2.7"
+                                                                       },
+                                                      "minimax-m3":  {
+                                                                         "name":  "minimax-m3"
+                                                                     },
+                                                      "mistral-large-3-675b-instruct-2512:free":  {
+                                                                                                      "name":  "mistral-large-3-675b-instruct-2512:free"
+                                                                                                  },
+                                                      "mistral-large-3-675b:free":  {
+                                                                                        "name":  "mistral-large-3-675b:free"
+                                                                                    },
+                                                      "mistral-nemotron:free":  {
+                                                                                    "name":  "mistral-nemotron:free"
+                                                                                },
+                                                      "mistral-small":  {
+                                                                            "name":  "mistral-small"
+                                                                        },
+                                                      "mistral-small-3.2:free":  {
+                                                                                     "name":  "mistral-small-3.2:free"
+                                                                                 },
+                                                      "mn-violet-lotus-12b:free":  {
+                                                                                       "name":  "mn-violet-lotus-12b:free"
+                                                                                   },
+                                                      "muse-glimmer-30b:free":  {
+                                                                                    "name":  "muse-glimmer-30b:free"
+                                                                                },
+                                                      "muse-spark-1.2-contributor":  {
+                                                                                         "name":  "muse-spark-1.2-contributor"
+                                                                                     },
+                                                      "muse-spark-1.3-contributor":  {
+                                                                                         "name":  "muse-spark-1.3-contributor"
+                                                                                     },
+                                                      "nemotron-3-nano-omni-30b-a3b-reasoning:free":  {
+                                                                                                          "name":  "nemotron-3-nano-omni-30b-a3b-reasoning:free"
+                                                                                                      },
+                                                      "nemotron-3-super-120b-a12b:free":  {
+                                                                                              "name":  "nemotron-3-super-120b-a12b:free"
+                                                                                          },
+                                                      "nemotron-3-ultra-550b-a55b":  {
+                                                                                         "name":  "nemotron-3-ultra-550b-a55b"
+                                                                                     },
+                                                      "nemotron-3-ultra-550b-a55b:free":  {
+                                                                                              "name":  "nemotron-3-ultra-550b-a55b:free"
+                                                                                          },
+                                                      "nemotron-3.5-lightning-30b-a3b:free":  {
+                                                                                                  "name":  "nemotron-3.5-lightning-30b-a3b:free"
+                                                                                              },
+                                                      "nemotron-3.5-lightning:free":  {
+                                                                                          "name":  "nemotron-3.5-lightning:free"
+                                                                                      },
+                                                      "nemotron-nano-12b-v2-vl:free":  {
+                                                                                           "name":  "nemotron-nano-12b-v2-vl:free"
+                                                                                       },
+                                                      "nemotron-nano-9b-v2:free":  {
+                                                                                       "name":  "nemotron-nano-9b-v2:free"
+                                                                                   },
+                                                      "nex-n2.5-mini:free":  {
+                                                                                 "name":  "nex-n2.5-mini:free"
+                                                                             },
+                                                      "nex-n2.5-pro:free":  {
+                                                                                "name":  "nex-n2.5-pro:free"
+                                                                            },
+                                                      "north-mini-code:free":  {
+                                                                                   "name":  "north-mini-code:free"
+                                                                               },
+                                                      "nova-3:free":  {
+                                                                          "name":  "nova-3:free"
+                                                                      },
+                                                      "nova-anime-xl:free":  {
+                                                                                 "name":  "nova-anime-xl:free"
+                                                                             },
+                                                      "nova-furry-pony:free":  {
+                                                                                   "name":  "nova-furry-pony:free"
+                                                                               },
+                                                      "nova-furry-xl":  {
+                                                                            "name":  "nova-furry-xl"
+                                                                        },
+                                                      "ntr-mix-il-noob-xl:free":  {
+                                                                                      "name":  "ntr-mix-il-noob-xl:free"
+                                                                                  },
+                                                      "nvidia/nemotron-3-ultra-550b-a55b":  {
+                                                                                                "name":  "nvidia/nemotron-3-ultra-550b-a55b"
+                                                                                            },
+                                                      "or-glm-5.3":  {
+                                                                         "name":  "or-glm-5.3"
+                                                                     },
+                                                      "or-kimi-k3":  {
+                                                                         "name":  "or-kimi-k3"
+                                                                     },
+                                                      "plamo-embedding-1b:free":  {
+                                                                                      "name":  "plamo-embedding-1b:free"
+                                                                                  },
+                                                      "pony-diffusion-v6-xl":  {
+                                                                                   "name":  "pony-diffusion-v6-xl"
+                                                                               },
+                                                      "pony-realism":  {
+                                                                           "name":  "pony-realism"
+                                                                       },
+                                                      "prefect-pony:free":  {
+                                                                                "name":  "prefect-pony:free"
+                                                                            },
+                                                      "quiet-goodnight-xl:free":  {
+                                                                                      "name":  "quiet-goodnight-xl:free"
+                                                                                  },
+                                                      "qwen-sea-lion-v4-32b-it:free":  {
+                                                                                           "name":  "qwen-sea-lion-v4-32b-it:free"
+                                                                                       },
+                                                      "qwen-sea-lion-v4.5-27b-it:free":  {
+                                                                                             "name":  "qwen-sea-lion-v4.5-27b-it:free"
+                                                                                         },
+                                                      "qwen2.5-vl-7b-instruct-awq:free":  {
+                                                                                              "name":  "qwen2.5-vl-7b-instruct-awq:free"
+                                                                                          },
+                                                      "qwen3-coder-plus:free":  {
+                                                                                    "name":  "qwen3-coder-plus:free"
+                                                                                },
+                                                      "qwen3-embedding-0.6b:free":  {
+                                                                                        "name":  "qwen3-embedding-0.6b:free"
+                                                                                    },
+                                                      "qwen3-next-80b-a3b-instruct:free":  {
+                                                                                               "name":  "qwen3-next-80b-a3b-instruct:free"
+                                                                                           },
+                                                      "qwen3.5-122b-a10b:free":  {
+                                                                                     "name":  "qwen3.5-122b-a10b:free"
+                                                                                 },
+                                                      "qwen3.5-4b:free":  {
+                                                                              "name":  "qwen3.5-4b:free"
+                                                                          },
+                                                      "qwen3.6-35b-a3b:free":  {
+                                                                                   "name":  "qwen3.6-35b-a3b:free"
+                                                                               },
+                                                      "qwen3.7-max":  {
+                                                                          "name":  "qwen3.7-max"
+                                                                      },
+                                                      "qwen3.8-27b:free":  {
+                                                                               "name":  "qwen3.8-27b:free"
+                                                                           },
+                                                      "qwen3.8-flash":  {
+                                                                            "name":  "qwen3.8-flash"
+                                                                        },
+                                                      "qwen3.8-flash-next:free":  {
+                                                                                      "name":  "qwen3.8-flash-next:free"
+                                                                                  },
+                                                      "qwen3.8-max":  {
+                                                                          "name":  "qwen3.8-max"
+                                                                      },
+                                                      "realistic-vision-v6":  {
+                                                                                  "name":  "realistic-vision-v6"
+                                                                              },
+                                                      "rev-animated":  {
+                                                                           "name":  "rev-animated"
+                                                                       },
+                                                      "rev-animated:free":  {
+                                                                                "name":  "rev-animated:free"
+                                                                            },
+                                                      "riva-translate-4b-instruct-v2:free":  {
+                                                                                                 "name":  "riva-translate-4b-instruct-v2:free"
+                                                                                             },
+                                                      "sapphira-l3.3-70b-0.1:free":  {
+                                                                                         "name":  "sapphira-l3.3-70b-0.1:free"
+                                                                                     },
+                                                      "sarvam-30b:free":  {
+                                                                              "name":  "sarvam-30b:free"
+                                                                          },
+                                                      "sea-lion-e5-embedding-600m:free":  {
+                                                                                              "name":  "sea-lion-e5-embedding-600m:free"
+                                                                                          },
+                                                      "sea-lion-modernbert-embedding-300m:free":  {
+                                                                                                      "name":  "sea-lion-modernbert-embedding-300m:free"
+                                                                                                  },
+                                                      "sea-lion-modernbert-embedding-600m:free":  {
+                                                                                                      "name":  "sea-lion-modernbert-embedding-600m:free"
+                                                                                                  },
+                                                      "seed-oss-36b:free":  {
+                                                                                "name":  "seed-oss-36b:free"
+                                                                            },
+                                                      "sensenova-6.8-flash-lite:free":  {
+                                                                                            "name":  "sensenova-6.8-flash-lite:free"
+                                                                                        },
+                                                      "sonar:free":  {
+                                                                         "name":  "sonar:free"
+                                                                     },
+                                                      "stable-diffusion-xl-base-1.0:free":  {
+                                                                                                "name":  "stable-diffusion-xl-base-1.0:free"
+                                                                                            },
+                                                      "step-3.7-flash:free":  {
+                                                                                  "name":  "step-3.7-flash:free"
+                                                                              },
+                                                      "swamponyxl:free":  {
+                                                                              "name":  "swamponyxl:free"
+                                                                          },
+                                                      "text-embedding-3-large":  {
+                                                                                     "name":  "text-embedding-3-large"
+                                                                                 },
+                                                      "tunix-pony:free":  {
+                                                                              "name":  "tunix-pony:free"
+                                                                          },
+                                                      "typhoon-v2.5-30b-a3b-instruct:free":  {
+                                                                                                 "name":  "typhoon-v2.5-30b-a3b-instruct:free"
+                                                                                             },
+                                                      "villanova-2b-2512-preview-apnea-ft:free":  {
+                                                                                                      "name":  "villanova-2b-2512-preview-apnea-ft:free"
+                                                                                                  },
+                                                      "wai-cute-pony:free":  {
+                                                                                 "name":  "wai-cute-pony:free"
+                                                                             },
+                                                      "wai-nsfw-illustrious-sdxl":  {
+                                                                                        "name":  "wai-nsfw-illustrious-sdxl"
+                                                                                    },
+                                                      "wai-nsfw-illustrious-sdxl:free":  {
+                                                                                             "name":  "wai-nsfw-illustrious-sdxl:free"
+                                                                                         },
+                                                      "whisper-large-v3-turbo:free":  {
+                                                                                          "name":  "whisper-large-v3-turbo:free"
+                                                                                      },
+                                                      "whisper-large-v3:free":  {
+                                                                                    "name":  "whisper-large-v3:free"
+                                                                                },
+                                                      "whisper-tiny-en:free":  {
+                                                                                   "name":  "whisper-tiny-en:free"
+                                                                               },
+                                                      "whisper:free":  {
+                                                                           "name":  "whisper:free"
+                                                                       }
+                                                  }
+                                   }
+                 }
 }
