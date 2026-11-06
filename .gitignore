@@ -17,6 +17,7 @@ Modelfile
 login ke vps.txt
 *login ke vps*
 data/
+backups/
 *.bak
 mineflayer-4.37.1/
 MineflayerPython-main/

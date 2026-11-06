@@ -2,6 +2,7 @@
 const ID_OWNER = process.env.ID_OWNER
     ? process.env.ID_OWNER.split(',').map(s => s.trim())
     : ['6281298793016', '181488624615651'];
+const COMMAND_PREFIX = ',';
 const JATAH_HARIAN = 20;
 
 const DAFTAR_PAKET = {
@@ -12,6 +13,7 @@ const DAFTAR_PAKET = {
 };
 
 module.exports = {
+    COMMAND_PREFIX,
     ID_OWNER,
     JATAH_HARIAN,
     DAFTAR_PAKET

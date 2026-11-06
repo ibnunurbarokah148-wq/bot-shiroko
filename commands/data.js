@@ -78,7 +78,7 @@ async function handle(ctx) {
         const data = sesi.data;
         clearTimeout(sesi.timer);
 
-        if (pilihan.startsWith('!') && pilihan !== '!batal') {
+        if (((pilihan.startsWith(',') || pilihan.startsWith('!')) && pilihan !== '!batal' && pilihan !== ',batal')) {
             delete state.sesiTikTok[senderId];
             // Jatuh ke handler lain
         } else if (pilihan === 'batal' || pilihan === 'cancel') {
@@ -191,10 +191,10 @@ async function handle(ctx) {
     // ==========================================
     if (state.sesiPixiv[senderId]) {
         const pilihan = textLower;
-        if (pilihan.startsWith('!') && pilihan !== '!next') {
+        if (((pilihan.startsWith(',') || pilihan.startsWith('!')) && pilihan !== '!next' && pilihan !== ',next')) {
             delete state.sesiPixiv[senderId];
             // Jatuh ke handler lain
-        } else if (pilihan === '!next' || pilihan === 'next') {
+        } else if (pilihan === ',next' || pilihan === '!next' || pilihan === 'next') {
             if (!state.sesiPixiv[senderId].data) { await reply('Nn... Pilih SFW atau NSFW dulu.'); return true; }
             state.sesiPixiv[senderId].index += 1;
             const idx = state.sesiPixiv[senderId].index;
@@ -260,7 +260,7 @@ async function handle(ctx) {
     // ==========================================
     // TIKTOK DOWNLOADER
     // ==========================================
-    if (textLower.startsWith('!tiktok ')) {
+    if ((textLower.startsWith(',tiktok ') || textLower.startsWith('!tiktok '))) {
         const url = textClean.split(' ')[1];
         if (!url) { await reply('Nn... Masukkan link TikTok-nya.'); return true; }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
@@ -289,7 +289,7 @@ async function handle(ctx) {
     // ==========================================
     // NEKO
     // ==========================================
-    if (textLower.startsWith('!neko ')) {
+    if ((textLower.startsWith(',neko ') || textLower.startsWith('!neko '))) {
         const kategori = textClean.substring(6).trim().toLowerCase();
         if (!kategori) { await reply('Nn... Masukkan kategori.'); return true; }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
@@ -304,7 +304,7 @@ async function handle(ctx) {
     // ==========================================
     // GACHA PIXIV
     // ==========================================
-    if (textLower.startsWith('!gacha')) {
+    if ((textLower.startsWith(',gacha') || textLower.startsWith('!gacha'))) {
         const isNsfwRequest = textLower.includes('nsfw');
         if (isNsfwRequest) {
             const { dbPremium } = require('../config/db');
@@ -364,7 +364,7 @@ async function handle(ctx) {
     // ==========================================
     // WAIFU (FIX BUG #5: Gunakan cekDanPotongLimit)
     // ==========================================
-    if (textLower.startsWith('!waifu ')) {
+    if ((textLower.startsWith(',waifu ') || textLower.startsWith('!waifu '))) {
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
         const query = textClean.substring(7).trim().replace(/ /g, '_');
         if (!query) { kembalikanLimit(senderId); await reply('Nn... Siapa targetnya?'); return true; }
@@ -376,7 +376,7 @@ async function handle(ctx) {
     // ==========================================
     // PIXIV SEARCH (FIX BUG #5: Gunakan cekDanPotongLimit)
     // ==========================================
-    if (textLower.startsWith('!pixiv ')) {
+    if ((textLower.startsWith(',pixiv ') || textLower.startsWith('!pixiv '))) {
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
         const query = textClean.substring(7).trim();
         if (!query) { kembalikanLimit(senderId); await reply('Nn... Apa yang mau dicari? Masukkan query-nya.'); return true; }

@@ -77,4 +77,17 @@ assert.deepStrictEqual(premiumModelMap, {
     grok: 'grok-4.6'
 }, 'Mapping model Premium UnoRouter harus sesuai menu !aimode.');
 
-console.log(`Smoke test lulus: ${files.length} file JavaScript valid, roster ${WAIFU_CHARACTERS.length} waifu, parser Companion, dan mapping Premium valid.`);
+const { checkAnswer } = require('../utils/similarity');
+assert.strictEqual(checkAnswer('matahari', 'Matahari'), 'correct', 'checkAnswer harus cocok');
+assert.strictEqual(checkAnswer('matahri', 'Matahari'), 'close', 'checkAnswer harus deteksi typo dekat');
+
+const { GAMES } = require('../commands/games');
+assert.strictEqual(Object.keys(GAMES).length, 13, 'Harus ada 13 mini-game yang terdaftar');
+
+const reminderService = require('../services/reminder.service');
+assert.strictEqual(reminderService.parseDuration('30m'), 30 * 60 * 1000, 'parseDuration harus menghitung menit dengan tepat');
+
+const xpService = require('../services/xp.service');
+assert.strictEqual(xpService.levelFromXp(2000), 3, 'xpService harus mengonversi XP ke level dengan tepat');
+
+console.log(`Smoke test lulus: ${files.length} file JavaScript valid, roster ${WAIFU_CHARACTERS.length} waifu, parser Companion, 13 mini-game, dan services valid.`);

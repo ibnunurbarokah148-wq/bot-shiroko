@@ -62,8 +62,13 @@ Bot ini mendukung beberapa provider AI yang dapat dipilih melalui mode AI:
 - **Dashboard API**: Menyediakan statistik bot, status provider, kontrol ComfyUI, restart bot, dan helper autentikasi token PixAI.
 - **Cloudflared tunnel**: Konfigurasi PM2 tersedia melalui `ecosystem.config.example.js`. File `ecosystem.config.js` lokal sengaja di-ignore karena berisi path/token mesin masing-masing.
 
-### 🛠️ 7. Utilitas Media & Intel
-- **Multi-Provider Text-to-Speech (TTS) (`!tts` / `!suara`)**: Mengubah teks menjadi audio/suara jernih via **ArisuSoft API** (*Basic Bahasa Indonesia & Voicevox Anime Jepang*) serta **Cloudflare Workers AI** (*MeloTTS, Deepgram Aura*).
+### 🛡️ 7. Backup Otomatis & Watchdog
+- **Backup harian**: zip `data/bot.db` + `auth_session/` ke folder `backups/` sesuai jadwal `BACKUP_CRON` (default 03:00 WIB) dengan retensi `BACKUP_RETENTION` file.
+- **Restore**: hentikan bot, ekstrak isi file zip ke root project, lalu jalankan ulang bot.
+- **Watchdog**: mengirim alert WhatsApp ke `ID_OWNER` saat crash, unhandled rejection, backup gagal, atau koneksi WA pulih setelah offline melewati ambang `WATCHDOG_DOWNTIME_ALERT_MS`.
+
+### 🛠️ 8. Utilitas Media & Intel
+- **Multi-Provider Text-to-Speech (TTS) (`,tts` / `,suara`)**: Mengubah teks menjadi audio/suara jernih via **ArisuSoft API** (*Basic Bahasa Indonesia & Voicevox Anime Jepang*) serta **Cloudflare Workers AI** (*MeloTTS, Deepgram Aura*).
 - **TikTok Downloader**: Download Video (tanpa Watermark), Audio, atau Slideshow Foto.
 - **Visual Search**: Pencarian gambar anime resolusi tinggi dari **Pixiv** (Multi-page support), **Danbooru**, dan **Nekosia**.
 - **PDF to JPG Converter**: Memecah dokumen PDF menjadi gambar HD.
@@ -196,13 +201,14 @@ Kelompok konfigurasi yang tersedia:
 - QRIS: `STATIC_QRIS` untuk fitur top-up.
 - Minecraft: host remote/lokal, username, versi, AuthMe, owner, koordinat rumah, dan radius aman.
 - Pterodactyl: URL panel, server ID, dan API key jika memakai kontrol server.
-- Dashboard/API: `WEB_SECRET_KEY` dan `WEB_SHIROKO_URL` jika memakai dashboard web atau Web Auth Helper.
+- Dashboard/API: `WEB_SECRET_KEY`, `SUPERVISI_SECRET_KEY`, dan `WEB_SHIROKO_URL`. Tanpa secret, seluruh endpoint terproteksi akan menolak request.
+- Backup & watchdog: `BACKUP_ENABLED`, `BACKUP_DIR`, `BACKUP_CRON`, `BACKUP_RETENTION`, `WATCHDOG_ENABLED`, `WATCHDOG_DOWNTIME_ALERT_MS`, dan `WATCHDOG_ALERT_COOLDOWN_MS`.
 
 Untuk rotasi key, beberapa provider menerima beberapa nilai yang dipisahkan koma. Jangan memasukkan token asli ke README, `.env.example`, atau file yang akan di-commit.
 
 ### 🌐 API Dashboard dan Webhook
 
-Proses WhatsApp bot juga menjalankan server HTTP pada port `3000` dengan endpoint utama:
+Proses WhatsApp bot juga menjalankan server HTTP pada port `4000` (dapat diubah lewat variabel `PORT`) dengan endpoint utama:
 
 - `GET /`: health check sederhana.
 - `GET /api/dashboard`: statistik bot dan status layanan.

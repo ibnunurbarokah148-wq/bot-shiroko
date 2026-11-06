@@ -19,6 +19,9 @@ const jadibotService = require('./services/jadibot.service');
 const { initDatabase, migrateFromJSON, flushPendingSave } = require('./config/database');
 const { startAutoCleanup } = require('./utils/cleanup');
 const { initPrayerScheduler } = require('./services/prayer.service');
+const { startBackupScheduler } = require('./services/backup.service');
+const reminderService = require('./services/reminder.service');
+const watchdog = require('./services/watchdog.service');
 
 // Services (auto-init saat di-require: Pixiv login, AI memory cleanup)
 require('./services/pixiv.service');
@@ -43,14 +46,16 @@ function emitServiceStatus() {
 // ==========================================
 // ERROR BOUNDARY GLOBAL (FIX #13)
 // ==========================================
-process.on('unhandledRejection', (reason, promise) => {
+process.on('unhandledRejection', (reason) => {
     console.error('⚠️ Unhandled Rejection:', reason);
+    watchdog.notifyOwner(`Unhandled Rejection:\n${reason?.stack || reason?.message || reason}`).catch(() => { });
 });
 process.on('uncaughtException', (err) => {
     console.error('🚨 Uncaught Exception:', err);
     // Exception tak tertangani dapat meninggalkan socket/database dalam state
     // tidak konsisten. Supervisor seperti PM2 akan menyalakan ulang process.
-    gracefulShutdown('uncaughtException').catch(() => process.exit(1));
+    watchdog.handleFatal('Uncaught Exception', err)
+        .finally(() => gracefulShutdown('uncaughtException').catch(() => process.exit(1)));
 });
 
 // ==========================================
@@ -134,6 +139,7 @@ async function startBot() {
             activeSocket = null;
             whatsappConnectionStatus = 'OFFLINE';
             whatsappHeartbeatAt = Date.now();
+            watchdog.recordDisconnect();
             recordActivity({ platform: 'whatsapp', type: 'connection', message: 'Koneksi WhatsApp terputus.' });
             emitServiceStatus();
             const statusCode = lastDisconnect?.error?.output?.statusCode;
@@ -155,6 +161,7 @@ async function startBot() {
             whatsappHeartbeatAt = Date.now();
             recordActivity({ platform: 'whatsapp', type: 'connection', message: 'WhatsApp Bot berhasil terhubung.' });
             emitServiceStatus();
+            watchdog.handleReconnect().catch(error => console.error('[WATCHDOG] Gagal memproses reconnect:', error.message));
             console.log('✅ Bot Shiroko terhubung ke WhatsApp!');
         }
     });
@@ -209,23 +216,28 @@ const app = express();
 app.use(express.json({ limit: process.env.API_JSON_LIMIT || '256kb' }));
 
 const crypto = require('crypto');
+
+function getAllowedApiSecrets() {
+    return [process.env.WEB_SECRET_KEY, process.env.SUPERVISI_SECRET_KEY]
+        .map(secret => (typeof secret === 'string' ? secret.trim() : ''))
+        .filter(Boolean);
+}
+
 function isValidApiKey(providedKey) {
     if (!providedKey) return false;
-    const allowedSecrets = [
-        process.env.WEB_SECRET_KEY,
-        process.env.SUPERVISI_SECRET_KEY,
-        's4nd1-r4h4s1a-2026',
-        'shiroko-secret-key-2026'
-    ].filter(Boolean);
+    const providedBuf = Buffer.from(String(providedKey));
 
-    for (const secret of allowedSecrets) {
-        const secretBuf = Buffer.from(String(secret));
-        const providedBuf = Buffer.from(String(providedKey));
+    for (const secret of getAllowedApiSecrets()) {
+        const secretBuf = Buffer.from(secret);
         if (secretBuf.length === providedBuf.length && crypto.timingSafeEqual(secretBuf, providedBuf)) {
             return true;
         }
     }
     return false;
+}
+
+if (getAllowedApiSecrets().length === 0) {
+    console.warn('[SECURITY] WEB_SECRET_KEY/SUPERVISI_SECRET_KEY belum diisi — semua endpoint API akan menolak request.');
 }
 
 function requireApiKey(req, res) {
@@ -682,6 +694,7 @@ async function gracefulShutdown(signal) {
     console.log(`[SHUTDOWN] Menerima ${signal}, menyimpan database dan menutup koneksi...`);
     try { flushPendingSave(); } catch (error) { console.error('[SHUTDOWN] Gagal menyimpan database:', error.message); }
     try { if (activeSocket) activeSocket.end(undefined); } catch (_) { }
+    try { reminderService.stop(); } catch (_) { }
     try { if (global.discordClient?.destroy) global.discordClient.destroy(); } catch (_) { }
     await new Promise(resolve => server.close(() => resolve()));
     process.exit(0);
@@ -694,6 +707,8 @@ process.once('SIGTERM', () => { gracefulShutdown('SIGTERM'); });
 // ==========================================
 initDatabase().then(async () => {
     console.log('[STARTUP] Database SQLite berhasil diinisialisasi.');
+    startBackupScheduler();
+    try { reminderService.init(); } catch (error) { console.error('[REMINDER] Gagal inisialisasi reminder:', error.message); }
 
     // Koneksi WhatsApp diprioritaskan; pekerjaan pemeliharaan dijalankan paralel
     // agar migrasi/cleanup tidak menahan proses pairing atau reconnect WA.

@@ -26,7 +26,7 @@ async function handle(ctx) {
     // ==========================================
     // DAFTAR PAKET TOP-UP
     // ==========================================
-    if (textLower === '!topup') {
+    if (['!topup', ',topup'].includes(textLower)) {
         let teks = `🏦 *LAYANAN BOT SHIROKO* 🏦\n\nNn... Token Sensei menipis? Ini daftar token yang tersedia:\n\n📦 *Paket 1:* 50 Token - Rp 5.000\n📦 *Paket 2:* 150 Token - Rp 10.000\n📦 *Paket 3:* 500 Token - Rp 25.000\n📦 *Paket 4:* 1500 Token - Rp 50.000\n\nKirim perintah ini untuk membeli:\n*!beli [nomor_paket]*`;
         await reply(teks);
         return true;
@@ -35,7 +35,7 @@ async function handle(ctx) {
     // ==========================================
     // BELI PAKET
     // ==========================================
-    if (textLower.startsWith('!beli ')) {
+    if ((textLower.startsWith(',beli ') || textLower.startsWith('!beli '))) {
         const pilihan = textClean.split(' ')[1];
         if (!DAFTAR_PAKET[pilihan]) { await reply('Nn... Paket tidak ditemukan.'); return true; }
 
@@ -63,7 +63,7 @@ async function handle(ctx) {
     // ==========================================
     // KIRIM BUKTI TRANSFER
     // ==========================================
-    if (textLower.startsWith('!bukti')) {
+    if ((textLower.startsWith(',bukti') || textLower.startsWith('!bukti'))) {
         if (!state.sesiTopup[senderId] && !state.sesiJadibot[senderId] && !state.sesiPremium[senderId]) { await reply('Nn... Sensei belum memesan paket apapun. Ketik *!topup*, *!jadibot*, atau *!premium* dulu.'); return true; }
 
         const isTargetImage = msgType === 'imageMessage';
@@ -104,11 +104,11 @@ async function handle(ctx) {
     // ==========================================
     // ACC / TOLAK (Top-Up & Registrasi)
     // ==========================================
-    if (textLower === '!acc' || textLower.startsWith('!tolak')) {
+    if ((textLower === ',acc' || textLower === '!acc' || textLower.startsWith(',tolak') || textLower.startsWith('!tolak'))) {
         if (!isOwner) { await reply('Nn... Akses ditolak. Tangan di atas kepala! 🔫'); return true; }
         if (!isQuoted) { await reply('Nn... Komandan harus membalas (reply) pesan laporan dari Shiroko.'); return true; }
 
-        const isAcc = textLower === '!acc';
+        const isAcc = textLower === ',acc' || textLower === '!acc';
         let alasanTolak = textClean.substring(6).trim() || 'Tidak ada alasan khusus dari komando pusat.';
 
         const teksLaporan = quotedMsg?.conversation || quotedMsg?.extendedTextMessage?.text || quotedMsg?.imageMessage?.caption || '';

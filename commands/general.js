@@ -2,9 +2,10 @@
 // COMMAND: GENERAL — Menu, Ping, Cekid, Limit, Nak Coba
 // ==========================================
 const { ID_OWNER, JATAH_HARIAN } = require('../config/constants');
-const { dbLimit, dbRole, dbCoba, simpanCoba } = require('../config/db');
+const { dbLimit, dbRole, dbCoba, dbPremium, simpanCoba } = require('../config/db');
 const prayerService = require('../services/prayer.service');
 const afkService = require('../services/afk.service');
+const xpService = require('../services/xp.service');
 
 async function handle(ctx) {
     const { sock, senderId, isOwner, isGroup, from, textClean, textLower, msg, reply } = ctx;
@@ -12,19 +13,20 @@ async function handle(ctx) {
     // ==========================================
     // AFK GRUP
     // ==========================================
-    if (isGroup && textLower === '!afklist') {
+    if (isGroup && ['!afklist', ',afklist'].includes(textLower)) {
         const rows = afkService.list(from);
         if (!rows.length) { await reply('Nn... Tidak ada anggota yang sedang AFK.'); return true; }
         await sock.sendMessage(from, { text: `*DAFTAR AFK GRUP*\n\n${rows.map((row, i) => `${i + 1}. @${row.userJid.split('@')[0]} — ${row.reason} (${afkService.formatDuration(row.since)})`).join('\n')}`, mentions: rows.map(row => row.userJid) }, { quoted: msg });
         return true;
     }
-    if (isGroup && (textLower === '!afk' || textLower.startsWith('!afk '))) {
-        const reason = textClean.substring(4).trim() || 'Sedang AFK';
-        afkService.set(from, senderId, reason);
-        await reply(`Nn... Status AFK aktif: *${reason}*`);
+    if (isGroup && (['!afk', ',afk'].includes(textLower) || textLower.startsWith('!afk ') || textLower.startsWith(',afk '))) {
+        const spaceIdx = textClean.indexOf(' ');
+        const reason = spaceIdx !== -1 ? textClean.slice(spaceIdx + 1).trim() : 'Sedang AFK';
+        afkService.set(from, senderId, reason || 'Sedang AFK');
+        await reply(`Nn... Status AFK aktif: *${reason || 'Sedang AFK'}*`);
         return true;
     }
-    if (isGroup && textLower === '!back') {
+    if (isGroup && ['!back', ',back'].includes(textLower)) {
         if (afkService.get(from, senderId)) {
             afkService.clear(ctx.from, senderId);
             await reply('Nn... Selamat datang kembali. Status AFK dihapus.');
@@ -35,7 +37,7 @@ async function handle(ctx) {
     // ==========================================
     // CEK ID
     // ==========================================
-    if (textLower === '!cekid') {
+    if (['!cekid', ',cekid'].includes(textLower)) {
         let teks = `🔍 *DIAGNOSTIK SISTEM BAILEYS*\n\n*ID Anda:* ${senderId}\n*Status:* ${isOwner ? '👑 OWNER (UNLIMITED)' : '👤 USER BIASA'}\n\n_Nn... Jika token habis, kirim ID Anda kepada Owner._`;
         await reply(teks);
         return true;
@@ -44,7 +46,7 @@ async function handle(ctx) {
     // ==========================================
     // LIMIT
     // ==========================================
-    if (textLower === '!limit') {
+    if (['!limit', ',limit'].includes(textLower)) {
         if (isOwner) {
             await reply('Nn... Sensei adalah Owner. Token Sensei Unlimited. 🌟');
             return true;
@@ -57,12 +59,10 @@ async function handle(ctx) {
     // ==========================================
     // PING
     // ==========================================
-    if (textLower === '!ping') {
+    if (['!ping', ',ping', '!p', ',p'].includes(textLower)) {
         await reply('Nn... Pong. Shiroko standby via Baileys, Sensei.');
         return true;
     }
-
-    // KONTROL MINECRAFT DIPINDAHKAN KE commands/minecraft.js
 
     // ==========================================
     // NAK COBA (dari Website)
@@ -74,160 +74,201 @@ async function handle(ctx) {
         }
         dbCoba[senderId] = true;
         simpanCoba();
-        await reply(`Nn... Halo Sensei! Selamat datang di sistem komunikasi Shiroko. 🐺✨\n\nTerima kasih sudah berkunjung dari website resmi kami. Shiroko siap membantu segala keperluan Sensei di sini.\n\nKetik *!menu* untuk melihat perlengkapan taktis Shiroko.`);
+        await reply(`Nn... Halo Sensei! Selamat datang di sistem komunikasi Shiroko. 🐺✨\n\nTerima kasih sudah berkunjung dari website resmi kami. Shiroko siap membantu segala keperluan Sensei di sini.\n\nKetik *,menu* untuk melihat perlengkapan taktis Shiroko.`);
         return true;
     }
 
     // ==========================================
     // JADWAL SALAT & IMSAKIYAH (PRESISI BEKASI)
     // ==========================================
-    if (['!jadwal', '!jadwalsholat', '!sholat', '!jadwalsalat', '!salat'].includes(textLower)) {
+    if (['!jadwal', '!jadwalsholat', '!sholat', '!jadwalsalat', '!salat',
+         ',jadwal', ',jadwalsholat', ',sholat', ',jadwalsalat', ',salat'].includes(textLower)) {
         const scheduleMsg = await prayerService.getFormattedPrayerSchedule();
         await reply(scheduleMsg);
         return true;
     }
 
     // ==========================================
-    // MENU UTAMA BOT
+    // MENU UTAMA BOT (FORMAT ARISUSOFT KLASIK)
     // ==========================================
-    if (textLower === '!menu' || textLower === '!fitur') {
+    if (['!menu', '!fitur', ',menu', ',fitur'].includes(textLower)) {
         const namaProfilWa = msg.pushName || (isOwner ? 'Owner' : 'Sensei');
         const namaUser = dbRole[senderId] ? dbRole[senderId].nama : namaProfilWa;
         const sisaLimit = isOwner
             ? 'Unlimited'
             : (dbLimit[senderId] !== undefined ? dbLimit[senderId] : JATAH_HARIAN);
 
-        let roleUser = 'User Biasa';
-        if (isOwner) {
-            roleUser = '👑 Owner';
-        } else if (dbRole[senderId]) {
-            roleUser = '🎓 ' + dbRole[senderId].role.charAt(0).toUpperCase() + dbRole[senderId].role.slice(1);
-        }
+        const profile = xpService.getProfile(senderId);
+        const level = xpService.levelFromXp(profile.xp);
+
+        const dbEntry = dbPremium[senderId];
+        const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
+        const statusPremium = isPremium ? 'Ya' : 'Tidak';
 
         const teksMenu = `*╔═══「 INFORMASI USER 」*
 *║* \`\`\`Nama     : ${namaUser}\`\`\`
 *║* \`\`\`Limit    : ${sisaLimit}\`\`\`
-*║* \`\`\`Role     : ${roleUser}\`\`\`
+*║* \`\`\`Level    : ${level}\`\`\`
+*║* \`\`\`Premium  : ${statusPremium}\`\`\`
 *╚════════════════════*
 
-_Command yang ditandai dengan backtick ( \` ) memakan Token Limit_
-
 *╔═══「 AI ASSISTANT 」*
-*║* ➸ \`!shiroko [pesan]\`
-*║* ➸ \`!shiroko_pintar [tanya]\`
-*║* ➸ !aimode (Pilih model & tingkatan otak AI)
-*║* ➸ !jadwal (Jadwal Salat & Imsakiyah)
-*║* ➸ !lupa (Reset Memori AI)
-*║* ➸ !limit (Cek Sisa Limit)
-*║* ➸ !ping (Cek Status Bot)
-*║* ➸ !cekid (Cek ID WA & Role)
-*║* ➸ !bini / !mybini / !gantiwaifu (Pilih karakter waifu)
-*║* ➸ !waifustatus / !stopwaifu
-${isOwner ? `*║* ➸ !callai / !telponai (Mulai AI Call)
-*║* ➸ !callstatus (Status AI Call)
-*║* ➸ !hangup / !tutuptelepon (Akhiri AI Call)
-` : ''}
-${isOwner ? `*║* ➸ !mood (Lihat Mood Shiroko)\n*║* ➸ !resetmood (Reset Mood Shiroko)\n` : ''}*║*
-*╠═══「 LMS & EVALUASI 」*
-*║* ➸ !reg_guru
-*║* ➸ !reg_siswa
-*║* ➸ !resign
-*║* ➸ !tambah_soal
-*║* ➸ !list_soal
-*║* ➸ !hapus_soal
-*║* ➸ \`!ujian [ID]\`
-*║*
-*╠═══「 SUPERVISI AKADEMIK 」*
-*║* ➸ !supervisi / !ceknilai (Cek Hasil & Rapor Supervisi Guru)
-*║* ➸ !podcast (Dengarkan Podcast Evaluasi Supervisi Guru)
-*║*
+*║* ➸ ,shiroko
+*║* ➸ ,shiroko_pintar
+*║* ➸ ,aimode
+*║* ➸ ,lupa
+*║* ➸ ,chat
+*║* ➸ ,bini
+*║* ➸ ,mybini
+*║* ➸ ,waifustatus
+*║* ➸ ,stopwaifu
+*║* 
+*╠═══「 CALL & MUSIC 」*
+*║* ➸ ,callai
+*║* ➸ ,callstatus
+*║* ➸ ,hangup
+*║* ➸ ,play
+*║* ➸ ,pause
+*║* ➸ ,resume
+*║* ➸ ,skip
+*║* ➸ ,stopmusic
+*║* ➸ ,queue
+*║* 
+*╠═══「 MINI GAMES & KUIS 」*
+*║* ➸ ,game
+*║* ➸ ,caklontong
+*║* ➸ ,family100
+*║* ➸ ,tebakgambar
+*║* ➸ ,tebaklagu
+*║* ➸ ,tebaklirik
+*║* ➸ ,tebakkata
+*║* ➸ ,siapakahaku
+*║* ➸ ,asahotak
+*║* ➸ ,susunkata
+*║* ➸ ,tekateki
+*║* ➸ ,tebakhewan
+*║* ➸ ,tebakfilm
+*║* ➸ ,tebaktebakan
+*║* ➸ ,jawab
+*║* ➸ ,hint
+*║* ➸ ,nyerah
+*║* ➸ ,stopgame
+*║* 
+*╠═══「 USER & LEVELING 」*
+*║* ➸ ,profile
+*║* ➸ ,level
+*║* ➸ ,daily
+*║* ➸ ,top
+*║* ➸ ,limit
+*║* ➸ ,cekid
+*║* ➸ ,afk
+*║* ➸ ,back
+*║* ➸ ,afklist
+*║* 
+*╠═══「 PENGINGAT & AGENDA 」*
+*║* ➸ ,remind
+*║* ➸ ,todo
+*║* 
+*╠═══「 MEDIA & AI GENERATOR 」*
+*║* ➸ ,gambar
+*║* ➸ ,pixai
+*║* ➸ ,cekpixai
+*║* ➸ ,buatpixai
+*║* ➸ ,tts
+*║* ➸ ,suara
+*║* ➸ ,dengar
+*║* ➸ ,transkrip
+*║* ➸ ,stiker
+*║* ➸ ,toimg
+*║* ➸ ,wm
+*║* ➸ ,hd
+*║* ➸ ,meme
+*║* ➸ ,pdf2jpg
+*║* ➸ ,tiktok
+*║* 
+*╠═══「 ANIME & DATA INTEL 」*
+*║* ➸ ,pixiv
+*║* ➸ ,waifu
+*║* ➸ ,gacha
+*║* ➸ ,neko
+*║* 
+*╠═══「 MANAJEMEN GRUP 」*
+*║* ➸ ,infogc
+*║* ➸ ,listadmin
+*║* ➸ ,tagall
+*║* ➸ ,hidetag
+*║* ➸ ,closegc
+*║* ➸ ,opengc
+*║* ➸ ,warn
+*║* ➸ ,warnings
+*║* ➸ ,unwarn
+*║* ➸ ,resetwarn
+*║* ➸ ,setwarnlimit
+*║* ➸ ,autokickwarn
+*║* ➸ ,antispam
+*║* ➸ ,antilink
+*║* ➸ ,welcome
+*║* ➸ ,goodbye
+*║* ➸ ,setwelcome
+*║* ➸ ,setgoodbye
+*║* 
+*╠═══「 AKADEMIK & TUGAS 」*
+*║* ➸ ,karyailmiah
+*║* ➸ ,jurnal
+*║* ➸ ,para
+*║* ➸ ,ringkas
+*║* ➸ ,ide
+*║* ➸ ,simpan_tugas
+*║* ➸ ,tugas
+*║* ➸ ,hapus_tugas
+*║* 
+*╠═══「 LMS & SUPERVISI 」*
+*║* ➸ ,supervisi
+*║* ➸ ,ceknilai
+*║* ➸ ,podcast
+*║* ➸ ,ujian
+*║* ➸ ,reg_guru
+*║* ➸ ,reg_siswa
+*║* ➸ ,tambah_soal
+*║* ➸ ,list_soal
+*║* ➸ ,hapus_soal
+*║* ➸ ,resign
+*║* 
 *╠═══「 KEPANITIAAN 」*
-*║* ➸ !divisi [nama]
-*║* ➸ !daftar_anggota / !list_anggota
-*║* ➸ !daftar_tugas / !list_tugas_panitia
-*║* ➸ !tambah_panitia
-*║* ➸ !cabut_divisi
-*║* ➸ !tambah_tugas
-*║* ➸ !selesai_tugas
-*║*
-*╠═══「 MANAJEMEN TUGAS 」*
-*║* ➸ !simpan_tugas
-*║* ➸ !tugas
-*║* ➸ !hapus_tugas
-*║*
-*╠═══「 AKADEMIK 」*
-*║* ➸ \`!karyailmiah\`
-*║* ➸ \`!jurnal [topik]\`
-*║* ➸ \`!para [teks]\`
-*║* ➸ \`!ringkas [teks]\` (Ringkas Teks)
-*║* ➸ \`!ide\` (Ide Karya Ilmiah)
-*║*
-*╠═══「 EKSEKUSI MEDIA 」*
-*║* ➸ \`!gambar [prompt]\` (AI Image Generator)
-*║* ➸ \`!pixai [prompt]\` (PixAI Anime Generator)
-*║* ➸ !cekpixai (Cek Status Token Pool PixAI)
-*║* ➸ !buatpixai [email] [pass] (Generate API Token PixAI)
-*║* ➸ \`!tts / !suara [teks]\` (Ubah Teks ke Suara/VN)
-*║* ➸ \`!pdf2jpg\` (Reply PDF)
-*║* ➸ \`!stiker\` (Kirim Gambar)
-*║* ➸ \`!wm [teks]\` (Reply Foto/Stiker)
-*║* ➸ \`!hd [2x/4x]\` (Reply Foto)
-*║* ➸ \`!toimg\` (Reply Stiker)
-*║* ➸ \`!meme [teks]\` (Reply Gambar)
-*║* ➸ \`!tiktok [link]\` (Download Video/Audio)
-*║* ➸ \`!dengar / !transkrip\` (Reply VN ke Teks)
-*║*
-*╠═══「 MUSIC CALL 」*
-*║* ➸ !play [URL YouTube / audio] (Langsung Telepon & Putar)
-*║* ➸ !pause / !resume
-*║* ➸ !skip / !stopmusic
-*║* ➸ !queue (Status Antrean Musik)
-*║*
-*╠═══「 DATA INTEL 」*
-*║* ➸ \`!pixiv [query]\`
-*║* ➸ \`!waifu [nama]\`
-*║* ➸ \`!gacha\`
-*║* ➸ \`!neko [kategori]\`
-*║*
-*╠═══「 LAYANAN PREMIUM & BOT 」*
-*║* ➸ !premium (Info VIP Premium)
-*║* ➸ !topup (Beli Token Limit)
-*║* ➸ !bukti (Upload Struk Topup)
-*║* ➸ !jadibot (Sewa Bot Waifu)
-*║* ➸ !stopbot (Hentikan Jadibot)
-*║* ➸ \`!kepo\` (Ghost Mode Messages VIP)
-*║*
-*╠═══「 FITUR GRUP 」*
-*║* ➸ !chat [pesan] (Chat waifu di grup)
-*║* ➸ !afk [alasan] / !back / !afklist
-*║* ➸ !warn / !warnings / !unwarn / !resetwarn
-*║* ➸ !setwarnlimit [angka]
-*║* ➸ !autokickwarn on/off
-*║* ➸ !antispam on/off/status
-*║* ➸ !antispam limit/window/action
-*║* ➸ !antilink on/off/status
-*║* ➸ !antilink whitelist add/del/list
-*║* ➸ !welcome on/off / !goodbye on/off
-*║* ➸ !welcome card/text
-*║* ➸ !setwelcome / !setgoodbye [teks]
-*║* ➸ !tagall / !hidetag [pesan]
-*║* ➸ !infogc / !listadmin
-*║* ➸ !closegc / !opengc
-*║*
-*╠═══「 KHUSUS OWNER 」*
-*║* ➸ !setpixai [token] (Set Token PixAI Manual)
-*║* ➸ !mc start (Nyalakan Bot MC Online)
-*║* ➸ !mc lokal (Nyalakan Bot MC Server Lokal)
-*║* ➸ !mc stop (Matikan Bot MC)
-*║* ➸ !mc status (Cek Status & Mode Bot MC)
-*║* ➸ !mc chat [teks] (Kirim Chat MC)
-*║* ➸ !mc server (Cek Server MC)
-*║* ── Alarm & Pengingat Salat ──
-*║* ➸ !alarmstatus (Status Alarm Owner)
-*║* ➸ !testsubuh / !testsalat (Tes Alarm Owner)
-*║* ➸ !aktifkanalarm / !matikanalarm
-*║*
-*╚═══▼△▼△▼△▼△▼*`;
+*║* ➸ ,divisi
+*║* ➸ ,daftar_anggota
+*║* ➸ ,daftar_tugas
+*║* ➸ ,tambah_panitia
+*║* ➸ ,cabut_divisi
+*║* ➸ ,tambah_tugas
+*║* ➸ ,selesai_tugas
+*║* 
+*╠═══「 VIP & JADIBOT 」*
+*║* ➸ ,premium
+*║* ➸ ,topup
+*║* ➸ ,bukti
+*║* ➸ ,jadibot
+*║* ➸ ,stopbot
+*║* ➸ ,kepo
+*║* 
+*╠═══「 INFORMASI UMUM 」*
+*║* ➸ ,jadwal
+*║* ➸ ,ping
+*║* 
+${isOwner ? `*╠═══「 KHUSUS OWNER 」*
+*║* ➸ ,mc
+*║* ➸ ,mood
+*║* ➸ ,resetmood
+*║* ➸ ,setpixai
+*║* ➸ ,alarmstatus
+*║* ➸ ,aktifkanalarm
+*║* ➸ ,matikanalarm
+*║* ➸ ,testsalat
+*║* ➸ ,testsubuh
+*║* ➸ ,acc
+*║* ➸ ,tolak
+*║* 
+` : ''}*╚═══▼△▼△▼△▼△▼*`;
 
         await reply(teksMenu);
         return true;

@@ -70,7 +70,7 @@ async function handle(ctx) {
     // ==========================================
     // REGISTRASI GURU & SISWA
     // ==========================================
-    if (textLower === '!reg_guru' || textLower === '!reg_siswa') {
+    if (['!reg_guru', '!reg_siswa', ',reg_guru', ',reg_siswa'].includes(textLower)) {
         const tipe = textLower.split('_')[1];
         if (dbRole[senderId]) { await reply(`Nn... Identitasmu sudah terdaftar sebagai *${dbRole[senderId].role.toUpperCase()}*.`); return true; }
 
@@ -79,7 +79,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (textLower.startsWith('!submit_reg')) {
+    if ((textLower.startsWith(',submit_reg') || textLower.startsWith('!submit_reg'))) {
         const baris = textClean.split('\n');
         let tipeDaftar = '', namaLengkap = '';
 
@@ -101,7 +101,7 @@ async function handle(ctx) {
     // ==========================================
     // FITUR GURU — SOAL
     // ==========================================
-    if (textLower.startsWith('!tambah_soal ')) {
+    if ((textLower.startsWith(',tambah_soal ') || textLower.startsWith('!tambah_soal '))) {
         if (!dbRole[senderId] || dbRole[senderId].role !== 'guru') { await reply('Nn... Akses ditolak.'); return true; }
         const teksSoal = textClean.substring(13).trim();
         if (!teksSoal) { await reply('Nn... Masukkan teks skenario kasusnya.'); return true; }
@@ -114,7 +114,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (textLower === '!list_soal') {
+    if (['!list_soal', ',list_soal'].includes(textLower)) {
         if (!dbRole[senderId] || dbRole[senderId].role !== 'guru') { await reply('Nn... Akses ditolak.'); return true; }
         const soal = dbRole[senderId].bank_soal;
         let idGuruBersih = getCoreNumber(senderId);
@@ -128,7 +128,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (textLower.startsWith('!hapus_soal ')) {
+    if ((textLower.startsWith(',hapus_soal ') || textLower.startsWith('!hapus_soal '))) {
         if (!dbRole[senderId] || dbRole[senderId].role !== 'guru') { await reply('Nn... Akses ditolak.'); return true; }
         const index = parseInt(textClean.split(' ')[1]) - 1;
         if (isNaN(index) || index < 0 || index >= dbRole[senderId].bank_soal.length) { await reply('Nn... Nomor tidak ditemukan.'); return true; }
@@ -143,7 +143,7 @@ async function handle(ctx) {
     // ==========================================
     // CABUT ROLE
     // ==========================================
-    if (textLower === '!cabut_role') {
+    if (['!cabut_role', ',cabut_role'].includes(textLower)) {
         if (!isOwner) { await reply('Nn... Akses ditolak.'); return true; }
 
         const listUser = Object.keys(dbRole);
@@ -165,7 +165,7 @@ async function handle(ctx) {
     // ==========================================
     // RESIGN
     // ==========================================
-    if (textLower === '!resign') {
+    if (['!resign', ',resign'].includes(textLower)) {
         if (!dbRole[senderId]) { await reply('Nn... Kamu tidak terdaftar.'); return true; }
         const namaLama = dbRole[senderId].nama;
         delete dbRole[senderId];
@@ -177,7 +177,7 @@ async function handle(ctx) {
     // ==========================================
     // UJIAN AKHLAK (INTERAKTIF ROLEPLAY)
     // ==========================================
-    if (textLower.startsWith('!ujian')) {
+    if ((textLower.startsWith(',ujian') || textLower.startsWith('!ujian'))) {
         const args = textClean.split(' ');
         if (args.length < 2) { await reply('Nn... Format salah. Kouhai harus memasukkan ID Guru penguji.\nContoh: *!ujian 628123456789*'); return true; }
 

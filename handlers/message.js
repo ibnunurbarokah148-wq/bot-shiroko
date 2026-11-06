@@ -22,6 +22,10 @@ const media = require('../commands/media');
 const data = require('../commands/data');
 const minecraft = require('../commands/minecraft');
 const group = require('../commands/group');
+const games = require('../commands/games');
+const profile = require('../commands/profile');
+const reminder = require('../commands/reminder');
+const xpService = require('../services/xp.service');
 const ai = require('../commands/ai');
 const memory = require('../services/ai/memory');
 const { recordActivity } = require('../services/activity.service');
@@ -214,7 +218,7 @@ function registerMessageHandler(sock, isJadibot = false) {
         // AFK: auto-back saat chat biasa dan notifikasi mention/reply.
         if (isGroup) {
             const afkService = require('../services/afk.service');
-            if (!textClean.startsWith('!')) {
+            if (!textClean.startsWith(',')) {
                 const ownAfk = afkService.get(from, senderId);
                 if (ownAfk) {
                     afkService.clear(from, senderId);
@@ -235,7 +239,7 @@ function registerMessageHandler(sock, isJadibot = false) {
         }
 
         // Moderasi antispam dan antilink: admin dan owner dikecualikan.
-        if (isGroup && textClean && !textClean.startsWith('!')) {
+        if (isGroup && textClean && !textClean.startsWith(',')) {
             const groupService = require('../services/group.service');
             const settings = groupService.getSettings(from);
             const senderIsAdmin = isOwner || await groupService.isAdmin(sock, from, senderId).catch(() => false);
@@ -266,15 +270,15 @@ function registerMessageHandler(sock, isJadibot = false) {
         }
 
         // ==========================================
-        // HANDLER KHUSUS GHOST MODE (!kepo)
+        // HANDLER KHUSUS GHOST MODE (,kepo)
         // ==========================================
-        if (textLower === '!kepo' || textLower === '!snipe') {
+        if (textLower === ',kepo' || textLower === ',snipe') {
             const { dbPremium } = require('../config/db');
             const dbEntry = dbPremium[senderId];
             const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
             
             if (!isPremium && !isOwner) {
-                await reply('❌ Nn... Fitur *!kepo* (Ghost Mode) dikunci secara eksklusif untuk pengguna VIP Premium.\n\nKetik *!premium* untuk berlangganan.');
+                await reply('❌ Nn... Fitur *,kepo* (Ghost Mode) dikunci secara eksklusif untuk pengguna VIP Premium.\n\nKetik *,premium* untuk berlangganan.');
                 return;
             }
 
@@ -289,9 +293,9 @@ function registerMessageHandler(sock, isJadibot = false) {
             try {
                 const textOriginal = deletedMsg.message.conversation || deletedMsg.message.extendedTextMessage?.text;
                 if (textOriginal) {
-                    await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (!kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\n*Pesan Asli:*\n${textOriginal}` });
+                    await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\n*Pesan Asli:*\n${textOriginal}` });
                 } else {
-                    await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (!kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\nNn... Berikut adalah media yang dihapusnya:` });
+                    await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\nNn... Berikut adalah media yang dihapusnya:` });
                     await sock.sendMessage(senderId, { forward: deletedMsg });
                 }
             } catch (err) {
@@ -309,8 +313,17 @@ function registerMessageHandler(sock, isJadibot = false) {
         // INCREMENT STATS
         const { incrementStat } = require('../config/database');
         incrementStat('totalChat');
-        if (textClean.startsWith('!')) {
+        if (textClean.startsWith(',')) {
             incrementStat('commands');
+        }
+
+        // Berikan XP obrolan (cooldown 1 menit per user diatur di service)
+        if (textClean) {
+            try {
+                xpService.addChatXp(senderId, msg.pushName);
+            } catch (xpErr) {
+                console.error('[XP] Gagal menambah chat XP:', xpErr.message);
+            }
         }
 
         // Emit status ke Web Dashboard (via Socket.IO) jika aktif
@@ -322,6 +335,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             // Routing ke command modules — urutan sesuai arsitektur asli
             // Session handlers dicek di dalam masing-masing module
             if (await alarm.handle(ctx)) return;
+            if (await reminder.handle(ctx)) return;
             if (await supervisi.handle(ctx)) return;
             if (await lms.handle(ctx)) return;
             if (await tugas.handle(ctx)) return;
@@ -330,6 +344,8 @@ function registerMessageHandler(sock, isJadibot = false) {
             if (await topup.handle(ctx)) return;
             if (await panitia.handle(ctx)) return;
             if (await group.handle(ctx)) return;
+            if (await profile.handle(ctx)) return;
+            if (await games.handle(ctx)) return;
             if (await general.handle(ctx)) return;
             if (await akademik.handle(ctx)) return;
             if (await media.handle(ctx)) return;

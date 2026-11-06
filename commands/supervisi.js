@@ -10,7 +10,7 @@ function getSupervisiUrl() {
 }
 
 function getSupervisiSecret() {
-    return process.env.SUPERVISI_SECRET_KEY || process.env.WEB_SECRET_KEY || 's4nd1-r4h4s1a-2026';
+    return process.env.SUPERVISI_SECRET_KEY || process.env.WEB_SECRET_KEY || '';
 }
 
 async function handle(ctx) {
@@ -23,9 +23,13 @@ async function handle(ctx) {
     // ==========================================
     // 1. COMMAND: !supervisi / !ceknilai
     // ==========================================
-    if (textLower === '!supervisi' || textLower === '!ceknilai' || textLower === '!raporsupervisi') {
+    if (['!supervisi', '!ceknilai', '!raporsupervisi', ',supervisi', ',ceknilai', ',raporsupervisi'].includes(textLower)) {
         const baseUrl = getSupervisiUrl();
         const secret = getSupervisiSecret();
+        if (!secret) {
+            await reply('⚠️ *Konfigurasi Belum Lengkap*\nSUPERVISI_SECRET_KEY atau WEB_SECRET_KEY belum diisi di .env server bot.');
+            return true;
+        }
 
         try {
             await sock.sendPresenceUpdate('composing', from);
@@ -118,9 +122,13 @@ async function handle(ctx) {
     // ==========================================
     // 2. COMMAND: !podcast / !podcast_supervisi
     // ==========================================
-    if (textLower === '!podcast' || textLower === '!podcast_supervisi' || textLower === '!audiosupervisi') {
+    if (['!podcast', '!podcast_supervisi', '!audiosupervisi', ',podcast', ',podcast_supervisi', ',audiosupervisi'].includes(textLower)) {
         const baseUrl = getSupervisiUrl();
         const secret = getSupervisiSecret();
+        if (!secret) {
+            await reply('⚠️ *Konfigurasi Belum Lengkap*\nSUPERVISI_SECRET_KEY atau WEB_SECRET_KEY belum diisi di .env server bot.');
+            return true;
+        }
 
         try {
             await reply(`Nn... Sedang mengambil rekaman audio podcast supervisi dari server Sensei-AI, tunggu sebentar ya... ⏳`);

@@ -8,7 +8,7 @@ const { startMcBot, stopMcBot, getMinecraftStatus, getMinecraftBot } = require('
 async function handle(ctx) {
     const { sock, from, senderId, isOwner, textClean, textLower, reply } = ctx;
 
-    if (!textLower.startsWith('!mc')) return false;
+    if ((!textLower.startsWith(',mc') && !textLower.startsWith('!mc'))) return false;
 
     // HANYA OWNER YANG BISA MENGAKSES COMMAND INI
     if (!isOwner) {

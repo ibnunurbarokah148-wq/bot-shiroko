@@ -144,6 +144,24 @@ async function initDatabase() {
             data TEXT
         )
     `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS user_profiles (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS reminders (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS user_todos (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
 
     // Migrasi jika tabel lama terlanjur dibuat dengan kolom 'key'
     try {

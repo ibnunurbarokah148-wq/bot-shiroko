@@ -9,7 +9,7 @@ async function handle(ctx) {
     const { sock, senderId, isOwner, textLower, text, reply } = ctx;
 
     // 1. CEK COMMAND MANAGEMENT ALARM
-    if (textLower === '!alarmstatus' || textLower === '!statusalarm') {
+    if (['!alarmstatus', '!statusalarm', ',alarmstatus', ',statusalarm'].includes(textLower)) {
         if (!isOwner) return false;
         const stats = alarmService.getAlarmStats();
         const activeSess = state.activeAlarmSession;
@@ -26,7 +26,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (textLower.startsWith('!testsalat')) {
+    if ((textLower.startsWith(',testsalat') || textLower.startsWith('!testsalat'))) {
         if (!isOwner) return false;
         const args = text.trim().split(/\s+/).slice(1);
         const salatName = args[0] ? args[0].charAt(0).toUpperCase() + args[0].slice(1) : 'Zuhur';
@@ -36,21 +36,21 @@ async function handle(ctx) {
         return true;
     }
 
-    if (textLower === '!testsubuh') {
+    if (['!testsubuh', ',testsubuh'].includes(textLower)) {
         if (!isOwner) return false;
         await reply('Nn... Memulai simulasi AI Smart Alarm Subuh (Interval cepat 20 detik/level)...');
         await alarmService.triggerSubuhAlarm(true);
         return true;
     }
 
-    if (textLower === '!maafshiroko' || textLower === '!aktifkanalarm') {
+    if (['!maafshiroko', '!aktifkanalarm', ',maafshiroko', ',aktifkanalarm'].includes(textLower)) {
         if (!isOwner) return false;
         state.alarmSalatAktif = true;
         await reply('Nn... Sistem AI Smart Alarm dan pengingat ibadah telah diaktifkan kembali. Shiroko siap siaga. 🐺✨');
         return true;
     }
 
-    if (textLower === '!matikanalarm') {
+    if (['!matikanalarm', ',matikanalarm'].includes(textLower)) {
         if (!isOwner) return false;
         state.alarmSalatAktif = false;
         alarmService.stopActiveAlarm();

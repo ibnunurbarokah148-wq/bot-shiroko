@@ -99,7 +99,7 @@ async function handle(ctx) {
     // ==========================================
     // ENTRY POINT KARYA ILMIAH (FIX BUG #4)
     // ==========================================
-    if (textLower === '!karyailmiah') {
+    if (['!karyailmiah', ',karyailmiah'].includes(textLower)) {
         const access = resolveAkademikAccess();
         if (!access.allowed) { await reply(`Nn... ${access.reason}`); return true; }
         const cost = access.cost;
@@ -112,7 +112,7 @@ async function handle(ctx) {
     // ==========================================
     // JURNAL
     // ==========================================
-    if (textLower.startsWith('!jurnal ')) {
+    if ((textLower.startsWith(',jurnal ') || textLower.startsWith('!jurnal '))) {
         const query = textClean.substring(8).trim();
         if (!query) { await reply('Nn... Masukkan topik jurnal.'); return true; }
         try {
@@ -137,7 +137,7 @@ async function handle(ctx) {
     // ==========================================
     // PARAFRASE
     // ==========================================
-    if (textLower.startsWith('!para ') || textLower.startsWith('!paraphrase ')) {
+    if ((textLower.startsWith(',para ') || textLower.startsWith('!para ') || textLower.startsWith(',paraphrase ') || textLower.startsWith('!paraphrase '))) {
         const teksAsli = textClean.replace(/^!(para|paraphrase)\s+/i, '').trim();
         if (!teksAsli) { await reply('Nn... Mana teks yang mau diparafrase?'); return true; }
         let chargedCost = 0;
@@ -163,7 +163,7 @@ async function handle(ctx) {
     // ==========================================
     // RINGKAS
     // ==========================================
-    if (textLower === '!ringkas' || textLower.startsWith('!ringkas ')) {
+    if ((textLower === ',ringkas' || textLower === '!ringkas' || textLower.startsWith(',ringkas ') || textLower.startsWith('!ringkas '))) {
         const teksInline = textClean.substring(8).trim();
         const teksAsli = teksInline || (isQuoted ? quotedText.trim() : '');
         if (!teksAsli) { await reply('Nn... Mana teks yang mau diringkas?'); return true; }
@@ -189,7 +189,7 @@ async function handle(ctx) {
     // ==========================================
     // IDE SKRIPSI
     // ==========================================
-    if (textLower.startsWith('!ide ')) {
+    if ((textLower.startsWith(',ide ') || textLower.startsWith('!ide '))) {
         const jurusanTopik = textClean.substring(5).trim();
         if (!jurusanTopik) { await reply('Nn... Masukkan jurusan.'); return true; }
         let chargedCost = 0;

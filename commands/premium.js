@@ -5,7 +5,7 @@ const { makeDynamicQris } = require('../utils/qris');
 async function handle(ctx) {
     const { textLower, reply, senderId, sock, from } = ctx;
 
-    if (textLower === '!premium') {
+    if (['!premium', ',premium'].includes(textLower)) {
         const dbEntry = dbPremium[senderId];
         const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
         
@@ -19,7 +19,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (textLower === '!premium beli') {
+    if (['!premium beli', ',premium beli'].includes(textLower)) {
         state.sesiPremium[senderId] = true;
         try {
             const staticQris = process.env.STATIC_QRIS;

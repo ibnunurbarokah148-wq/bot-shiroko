@@ -5,18 +5,18 @@ async function handle(ctx) {
     if (!isGroup) return false;
     const adminOnly = async () => !isOwner && !(await groupService.isAdmin(sock, from, senderId).catch(() => false));
 
-    if (textLower.startsWith('!warn') || textLower.startsWith('!warnings') || textLower.startsWith('!unwarn') || textLower.startsWith('!resetwarn') || textLower.startsWith('!setwarnlimit') || textLower.startsWith('!autokickwarn')) {
+    if (['!warn', ',warn', '!warnings', ',warnings', '!unwarn', ',unwarn', '!resetwarn', ',resetwarn', '!setwarnlimit', ',setwarnlimit', '!autokickwarn', ',autokickwarn'].some(p => textLower.startsWith(p))) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         const metadata = await groupService.getMetadata(sock, from);
         const target = ctx.mentionedJid?.[0] || metadata.participants.find(participant => [participant.id, participant.jid, participant.lid, participant.phoneNumber].includes(ctx.quotedParticipant))?.id;
         const settings = groupService.getSettings(from);
-        if (textLower.startsWith('!setwarnlimit')) {
+        if ((textLower.startsWith(',setwarnlimit') || textLower.startsWith('!setwarnlimit'))) {
             const value = Number(textClean.split(/\s+/)[1]);
             if (!Number.isInteger(value) || value < 1 || value > 20) { await reply('Format: !setwarnlimit [1-20]'); return true; }
             groupService.saveSettings(from, { warnLimit: value });
             await reply(`Nn... Batas warning grup diatur menjadi *${value}*.`); return true;
         }
-        if (textLower.startsWith('!autokickwarn')) {
+        if ((textLower.startsWith(',autokickwarn') || textLower.startsWith('!autokickwarn'))) {
             const value = textLower.split(/\s+/)[1];
             if (!['on', 'off'].includes(value)) { await reply(`Status autokick warning: *${settings.autokickWarn ? 'ON' : 'OFF'}*`); return true; }
             groupService.saveSettings(from, { autokickWarn: value === 'on' });
@@ -25,14 +25,14 @@ async function handle(ctx) {
         if (!target) { await reply('Nn... Mention atau reply pesan user yang dituju.'); return true; }
         if (target === senderId || target === sock.user?.id || (await groupService.isAdmin(sock, from, target).catch(() => false))) { await reply('Nn... Target tidak valid atau merupakan admin grup.'); return true; }
         const current = groupService.getWarning(from, target);
-        if (textLower.startsWith('!warnings')) {
+        if ((textLower.startsWith(',warnings') || textLower.startsWith('!warnings'))) {
             await reply(`@${target.split('@')[0]} memiliki *${current.count}* warning.`, { mentions: [target] }); return true;
         }
-        if (textLower.startsWith('!unwarn')) {
+        if ((textLower.startsWith(',unwarn') || textLower.startsWith('!unwarn'))) {
             const next = groupService.removeWarning(from, target);
             await reply(`Nn... Satu warning @${target.split('@')[0]} dihapus. Sisa: *${next.count}*`, { mentions: [target] }); return true;
         }
-        if (textLower.startsWith('!resetwarn')) {
+        if ((textLower.startsWith(',resetwarn') || textLower.startsWith('!resetwarn'))) {
             groupService.resetWarnings(from, target);
             await reply(`Nn... Semua warning @${target.split('@')[0]} dihapus.`, { mentions: [target] }); return true;
         }
@@ -48,7 +48,7 @@ async function handle(ctx) {
         await sock.sendMessage(from, { text: action, mentions: [target] }, { quoted: msg }); return true;
     }
 
-    if (textLower.startsWith('!antispam')) {
+    if ((textLower.startsWith(',antispam') || textLower.startsWith('!antispam'))) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         const args = textClean.split(/\s+/).slice(1);
         const settings = groupService.getSettings(from);
@@ -60,7 +60,7 @@ async function handle(ctx) {
         else { await reply('Format: !antispam on/off/status, !antispam limit 5, !antispam window 10, !antispam action delete/warn/kick'); return true; }
         await reply('Nn... Konfigurasi antispam grup diperbarui.'); return true;
     }
-    if (textLower.startsWith('!antilink whitelist')) {
+    if ((textLower.startsWith(',antilink whitelist') || textLower.startsWith('!antilink whitelist'))) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         const args = textClean.split(/\s+/).slice(2);
         const settings = groupService.getSettings(from);
@@ -73,7 +73,7 @@ async function handle(ctx) {
         else { await reply('Format: !antilink whitelist add/del domain.com'); return true; }
         groupService.saveSettings(from, { linkWhitelist: whitelist }); await reply('Nn... Whitelist link diperbarui.'); return true;
     }
-    if (textLower.startsWith('!antilink')) {
+    if ((textLower.startsWith(',antilink') || textLower.startsWith('!antilink'))) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         const value = textLower.split(/\s+/)[1];
         if (value === 'status' || !value) { await reply(`Status antilink: *${groupService.getSettings(from).antilink ? 'ON' : 'OFF'}*\nWhitelist: *${(groupService.getSettings(from).linkWhitelist || []).length} domain*`); return true; }
@@ -83,16 +83,16 @@ async function handle(ctx) {
         await reply(`Nn... Antilink grup sekarang *${value.toUpperCase()}*.`);
         return true;
     }
-    if (textLower === '!welcome card' || textLower === '!welcome text') {
+    if (['!welcome card', ',welcome card', '!welcome text', ',welcome text'].includes(textLower)) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         groupService.saveSettings(from, { welcomeCard: textLower.endsWith('card') });
         await reply(`Nn... Mode welcome sekarang *${textLower.endsWith('card') ? 'CARD' : 'TEXT'}*.`); return true;
     }
-    if (textLower.startsWith('!welcome') || textLower.startsWith('!goodbye') || textLower.startsWith('!setwelcome') || textLower.startsWith('!setgoodbye')) {
+    if (['!welcome', ',welcome', '!goodbye', ',goodbye', '!setwelcome', ',setwelcome', '!setgoodbye', ',setgoodbye'].some(p => textLower.startsWith(p))) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
-        const isWelcome = textLower.startsWith('!welcome') || textLower.startsWith('!setwelcome');
+        const isWelcome = textLower.startsWith(',welcome') || textLower.startsWith('!welcome') || textLower.startsWith(',setwelcome') || textLower.startsWith('!setwelcome');
         const type = isWelcome ? 'welcome' : 'goodbye';
-        const isSet = textLower.startsWith('!setwelcome') || textLower.startsWith('!setgoodbye');
+        const isSet = textLower.startsWith(',setwelcome') || textLower.startsWith('!setwelcome') || textLower.startsWith(',setgoodbye') || textLower.startsWith('!setgoodbye');
         const parts = textClean.split(/\s+/);
         const arg = parts[1]?.toLowerCase();
         if (!isSet && (arg === 'on' || arg === 'off')) groupService.saveSettings(from, { [type]: arg === 'on' });
@@ -101,28 +101,28 @@ async function handle(ctx) {
         await reply(`Nn... Konfigurasi ${type} grup diperbarui.`);
         return true;
     }
-    if (textLower === '!infogc' || textLower === '!listadmin') {
+    if (['!infogc', ',infogc', '!listadmin', ',listadmin'].includes(textLower)) {
         const metadata = await groupService.getMetadata(sock, from);
         const admins = metadata.participants.filter(p => p.admin).map(p => `@${p.id.split('@')[0]}`);
-        if (textLower === '!listadmin') { await sock.sendMessage(from, { text: `*DAFTAR ADMIN*\n\n${admins.join('\n')}`, mentions: metadata.participants.filter(p => p.admin).map(p => p.id) }, { quoted: msg }); return true; }
+        if (['!listadmin', ',listadmin'].includes(textLower)) { await sock.sendMessage(from, { text: `*DAFTAR ADMIN*\n\n${admins.join('\n')}`, mentions: metadata.participants.filter(p => p.admin).map(p => p.id) }, { quoted: msg }); return true; }
         await reply(`*INFO GRUP*\n\nNama: *${metadata.subject}*\nAnggota: *${metadata.participants.length}*\nAdmin: *${admins.length}*`);
         return true;
     }
-    if (textLower.startsWith('!tagall') || textLower.startsWith('!hidetag')) {
+    if (['!tagall', ',tagall', '!hidetag', ',hidetag'].some(p => textLower.startsWith(p))) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         const metadata = await groupService.getMetadata(sock, from);
         const mentions = metadata.participants.map(p => p.id);
-        const isHideTag = textLower.startsWith('!hidetag');
+        const isHideTag = textLower.startsWith(',hidetag') || textLower.startsWith('!hidetag');
         const body = textClean.split(/\s+/).slice(1).join(' ') || 'Panggilan seluruh anggota grup.';
         const messageText = isHideTag ? body : `${body}\n\n${mentions.map(jid => `@${jid.split('@')[0]}`).join(' ')}`;
         await sock.sendMessage(from, { text: messageText, mentions }, { quoted: msg });
         return true;
     }
-    if (textLower === '!closegc' || textLower === '!opengc') {
+    if (['!closegc', ',closegc', '!opengc', ',opengc'].includes(textLower)) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         if (!(await groupService.isBotAdmin(sock, from).catch(() => false))) { await reply('Nn... Bot harus menjadi admin grup.'); return true; }
-        await sock.groupSettingUpdate(from, textLower === '!closegc' ? 'announcement' : 'not_announcement');
-        await reply(`Nn... Grup berhasil ${textLower === '!closegc' ? 'ditutup untuk anggota' : 'dibuka untuk semua anggota'}.`);
+        await sock.groupSettingUpdate(from, (textLower === ',closegc' || textLower === '!closegc') ? 'announcement' : 'not_announcement');
+        await reply(`Nn... Grup berhasil ${(textLower === ',closegc' || textLower === '!closegc') ? 'ditutup untuk anggota' : 'dibuka untuk semua anggota'}.`);
         return true;
     }
     return false;

@@ -51,7 +51,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !PIXAI (PIXAI.ART ANIME GENERATOR)
     // ==========================================
-    if (textLower.startsWith('!pixai')) {
+    if ((textLower.startsWith(',pixai') || textLower.startsWith('!pixai'))) {
         const prompt = textClean.split(' ').slice(1).join(' ').trim();
         if (!prompt) {
             await reply('Nn... Tolong masukkan prompt setelah perintah *!pixai*.\n\nContoh:\n*!pixai 1girl, sunaookami shiroko, halo, blue archive, detailed eyes*');
@@ -88,7 +88,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !API-PIXAI (WEB AUTH OTP GENERATOR)
     // ==========================================
-    if (textLower === '!api-pixai' || textLower === '!pixailink') {
+    if (['!api-pixai', ',api-pixai', '!pixailink', ',pixailink'].includes(textLower)) {
         const webAuth = require('../services/pixai-web-auth.service');
         const { otp, expiresInMinutes } = webAuth.createOtp(msg.key.remoteJid);
 
@@ -106,7 +106,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !CEKPIXAI (CEK STATUS PIXAI TOKEN)
     // ==========================================
-    if (textLower === '!cekpixai' || textLower === '!pixaitoken') {
+    if (['!cekpixai', ',cekpixai', '!pixaitoken', ',pixaitoken'].includes(textLower)) {
         if (!isOwner) {
             await reply('❌ Perintah ini khusus Komandan (Owner).');
             return true;
@@ -151,7 +151,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !BUATPIXAI / !GENPIXAI (PIXAI API TOKEN GENERATOR)
     // ==========================================
-    if (textLower.startsWith('!buatpixai') || textLower.startsWith('!genpixai')) {
+    if ((textLower.startsWith(',buatpixai') || textLower.startsWith('!buatpixai') || textLower.startsWith(',genpixai') || textLower.startsWith('!genpixai'))) {
         const isPrivateChat = !String(msg.key.remoteJid || '').endsWith('@g.us');
         if (!isPrivateChat) {
             await reply('🔒 Nn... Demi keamanan, perintah ini hanya bisa dijalankan di Private Chat (japri). Kredensial tidak boleh dikirim di grup.');
@@ -203,7 +203,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !SETPIXAI (SET PIXAI TOKEN MANUAL - KHUSUS OWNER)
     // ==========================================
-    if (textLower.startsWith('!setpixai')) {
+    if ((textLower.startsWith(',setpixai') || textLower.startsWith('!setpixai'))) {
         if (!isOwner) {
             await reply('❌ Perintah ini khusus Komandan (Owner).');
             return true;
@@ -240,7 +240,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !GAMBAR (INTERAKTIF STEP 1)
     // ==========================================
-    if (textLower.startsWith('!gambar')) {
+    if ((textLower.startsWith(',gambar') || textLower.startsWith('!gambar'))) {
         const prompt = textClean.split(' ').slice(1).join(' ').trim();
         if (!prompt) {
             await reply('Nn... Tolong masukkan prompt setelah perintah *!gambar*. Contoh:\n!gambar seorang gadis anime di pantai');
@@ -656,7 +656,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !TTS / !SUARA (TEXT-TO-SPEECH MULTI-PROVIDER)
     // ==========================================
-    if (textLower.startsWith('!tts') || textLower.startsWith('!suara')) {
+    if ((textLower.startsWith(',tts') || textLower.startsWith('!tts') || textLower.startsWith(',suara') || textLower.startsWith('!suara'))) {
         const textTTS = textClean.split(' ').slice(1).join(' ').trim();
         if (!textTTS) {
             await reply('Nn... Masukkan teks yang ingin diubah menjadi suara. Contoh:\n!tts Halo Sensei, selamat pagi!');
@@ -773,7 +773,7 @@ async function handle(ctx) {
     // ==========================================
     // DENGAR / TRANSKRIP AUDIO
     // ==========================================
-    if (textLower === '!dengar' || textLower === '!transkrip') {
+    if (['!dengar', ',dengar', '!transkrip', ',transkrip'].includes(textLower)) {
         const currentMode = AIProvider.getUserMode(senderId);
         const { provider, model } = AIProvider.resolveMode(currentMode, senderId);
         const audioAccess = AIProvider.validateModelAccess(provider, model, { senderId, alternateId: premiumIdentity, isOwner });
@@ -835,8 +835,8 @@ async function handle(ctx) {
     // Menggunakan FFmpeg drawtext seperti !meme agar teks
     // benar-benar dirender ke pixel output.
     // ==========================================
-    if (textLower.startsWith('!wm ') || textLower.startsWith('!watermark ')) {
-        const commandLength = textLower.startsWith('!wm ') ? 4 : 11;
+    if ((textLower.startsWith(',wm ') || textLower.startsWith('!wm ') || textLower.startsWith(',watermark ') || textLower.startsWith('!watermark '))) {
+        const commandLength = (textLower.startsWith(',wm ') || textLower.startsWith('!wm ')) ? 4 : 11;
         const targetImage = msgType === 'imageMessage' || (isQuoted && quotedType === 'imageMessage');
         const targetSticker = isQuoted && quotedType === 'stickerMessage';
         if (!targetImage && !targetSticker) { await reply('Nn... Kirim atau reply foto/stiker dengan format *!wm teks watermark*.'); return true; }
@@ -889,7 +889,7 @@ async function handle(ctx) {
     // ==========================================
     // HD / ENHANCE FOTO
     // ==========================================
-    if (textLower === '!hd' || textLower.startsWith('!hd ')) {
+    if ((textLower === ',hd' || textLower === '!hd' || textLower.startsWith(',hd ') || textLower.startsWith('!hd '))) {
         const targetImage = msgType === 'imageMessage' || (isQuoted && quotedType === 'imageMessage');
         if (!targetImage) { await reply('Nn... Kirim atau reply foto dengan perintah *!hd*.'); return true; }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
@@ -913,7 +913,7 @@ async function handle(ctx) {
     // ==========================================
     // STIKER
     // ==========================================
-    if (textLower === '!stiker') {
+    if (['!stiker', ',stiker'].includes(textLower)) {
         const isTargetImage = msgType === 'imageMessage';
         const isQuotedImage = isQuoted && quotedType === 'imageMessage';
 
@@ -983,7 +983,7 @@ async function handle(ctx) {
     // ==========================================
     // STIKER KE GAMBAR
     // ==========================================
-    if (textLower === '!toimg' || textLower === '!togambar') {
+    if (['!toimg', ',toimg', '!togambar', ',togambar'].includes(textLower)) {
         if (!isQuoted) { await reply('Nn... Sensei harus me-reply stiker yang ingin diubah menjadi gambar.'); return true; }
 
         const isQuotedSticker = quotedType === 'stickerMessage';
@@ -1019,7 +1019,7 @@ async function handle(ctx) {
     // ==========================================
     // PDF KE JPG
     // ==========================================
-    if (textLower === '!pdf2jpg') {
+    if (['!pdf2jpg', ',pdf2jpg'].includes(textLower)) {
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token harian Sensei habis.'); return true; }
         const isQuotedDoc = isQuoted && quotedType === 'documentMessage';
 
@@ -1061,7 +1061,7 @@ async function handle(ctx) {
     // ==========================================
     // MEME GENERATOR (ENTRY POINT)
     // ==========================================
-    if (textLower.startsWith('!meme ')) {
+    if ((textLower.startsWith(',meme ') || textLower.startsWith('!meme '))) {
         const teks = textClean.slice(6).trim();
         if (!teks) { await reply('Nn... Teks memenya apa? Format: *!meme [teks]*'); return true; }
 
