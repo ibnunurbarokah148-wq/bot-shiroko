@@ -181,36 +181,33 @@ async function createGenerationTask(prompt, options = {}) {
             lastError = eGql;
         }
 
-        // Attempt 2: REST API v2 Fallback
+        // Attempt 2: REST API v1 Fallback (menghormati width/height & LoRA)
         try {
-            const payload = {
-                prompt: cleanPrompt,
-                modelVersionId: modelId,
+            const res = await axios.post('https://api.pixai.art/v1/task', {
                 parameters: buildGenerationParameters(cleanPrompt, modelId, loras, {
                     ...options,
                     steps,
                     width,
                     height
                 })
-            };
-
-            const res = await axios.post('https://api.pixai.art/v2/image/create', payload, {
+            }, {
                 headers: {
                     'Authorization': authHeader,
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
                 },
                 timeout: 15000
             });
 
             const taskId = res.data?.id || res.data?.taskId || res.data?.data?.id;
             if (taskId) {
-                console.log(`[PIXAI] Task REST berhasil dibuat (Token #${tokenIdx + 1})! Task ID: ${taskId}`);
+                console.log(`[PIXAI] Task REST v1 berhasil dibuat (Token #${tokenIdx + 1})! Task ID: ${taskId}`);
                 currentTokenIndex = (tokenIdx + 1) % tokens.length;
                 return { taskId: taskId, usedToken: token };
             }
         } catch (e1) {
             const errMsg = e1.response?.data?.message || e1.response?.data?.error || e1.message;
-            console.warn(`[PIXAI] Token #${tokenIdx + 1} REST gagal (${errMsg}). Menguji token berikutnya...`);
+            console.warn(`[PIXAI] Token #${tokenIdx + 1} REST v1 gagal (${errMsg}). Menguji token berikutnya...`);
             if (errMsg.toLowerCase().includes('credit') || errMsg.toLowerCase().includes('insufficient') || errMsg.toLowerCase().includes('point')) {
                 console.error(`🚨 [PIXAI OUT OF CREDIT] Token #${tokenIdx + 1} kehabisan Credit/Poin PixAI: ${errMsg}`);
             }
@@ -231,26 +228,14 @@ async function createGenerationTask(prompt, options = {}) {
                 const freshToken = freshTokens[0];
                 const authHeader = freshToken.startsWith('Bearer ') ? freshToken : `Bearer ${freshToken}`;
 
-                const graphqlQuery = {
-                    query: `
-                        mutation createGenerationTask($parameters: JSONObject!) {
-                            createGenerationTask(parameters: $parameters) {
-                                id
-                                status
-                            }
-                        }
-                    `,
-                    variables: {
-                        parameters: buildGenerationParameters(cleanPrompt, modelId, loras, {
-                            ...options,
-                            steps,
-                            width,
-                            height
-                        })
-                    }
-                };
-
-                const resGql = await axios.post('https://api.pixai.art/graphql', graphqlQuery, {
+                const resRest = await axios.post('https://api.pixai.art/v1/task', {
+                    parameters: buildGenerationParameters(cleanPrompt, modelId, loras, {
+                        ...options,
+                        steps,
+                        width,
+                        height
+                    })
+                }, {
                     headers: {
                         'Authorization': authHeader,
                         'Content-Type': 'application/json',
@@ -259,7 +244,7 @@ async function createGenerationTask(prompt, options = {}) {
                     timeout: 15000
                 });
 
-                const taskIdRefreshed = resGql.data?.data?.createGenerationTask?.id || resGql.data?.data?.createTask?.id;
+                const taskIdRefreshed = resRest.data?.id || resRest.data?.taskId || resRest.data?.data?.id;
                 if (taskIdRefreshed) {
                     console.log(`[PIXAI EMERGENCY] Task berhasil dibuat setelah Auto-Refresh! Task ID: ${taskIdRefreshed}`);
                     return { taskId: taskIdRefreshed, usedToken: freshToken };
