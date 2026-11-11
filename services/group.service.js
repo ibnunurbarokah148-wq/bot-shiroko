@@ -6,11 +6,23 @@ const metadataCache = new Map();
 const spamCache = new Map();
 const LINK_PATTERN = /(?:https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/)[^\s]+/i;
 
+const JUDOL_PATTERNS = [
+    /\b(slot|gacor|pragmatic|zeus|olympus|maxwin|jackpot|depo|wd|scatter|hoki\d+|sensational|toptrend|habanero|microgaming|pg\s*soft|mahjong\s*ways|starlight\s*princess)\b/i,
+    /\b(judi|judol|taruhan|togel|casino|sbobet|poker|dominoqq|bandarq|bola88|slot88)\b/i,
+    /(?:daftar|link\s*alternatif|login|bonus\s*new\s*member)\s*(?:slot|gacor|maxwin|togel)/i,
+    /(?:claim|ambil)\s*(?:dana\s*kaget|hadiah|saldo\s*gratis).*https?:\/\//i
+];
+
+function isJudol(text) {
+    const raw = String(text || '').toLowerCase();
+    return JUDOL_PATTERNS.some(pattern => pattern.test(raw));
+}
+
 function getSettings(groupJid) {
-    return dbGroupSettings[groupJid] || { antilink: false, linkWhitelist: [], welcome: false, goodbye: false, welcomeCard: false, autokickWarn: false, warnLimit: 3, spamEnabled: false, spamLimit: 5, spamWindowSeconds: 10, spamAction: 'warn', welcomeText: 'Selamat datang @user di grup *@group*.', goodbyeText: '@user telah meninggalkan grup.' };
+    return dbGroupSettings[groupJid] || { antilink: false, antijudol: false, autogempa: false, linkWhitelist: [], welcome: false, goodbye: false, welcomeCard: false, autokickWarn: false, warnLimit: 3, spamEnabled: false, spamLimit: 5, spamWindowSeconds: 10, spamAction: 'warn', welcomeText: 'Selamat datang @user di grup *@group*.', goodbyeText: '@user telah meninggalkan grup.' };
 }
 async function saveSettings(groupJid, patch, sock) {
-    if (sock && patch.antilink === true && !(await isBotAdmin(sock, groupJid).catch(() => false))) throw new Error('BOT_NOT_ADMIN');
+    if (sock && (patch.antilink === true || patch.antijudol === true) && !(await isBotAdmin(sock, groupJid).catch(() => false))) throw new Error('BOT_NOT_ADMIN');
     dbGroupSettings[groupJid] = { ...getSettings(groupJid), ...patch };
     return getSettings(groupJid);
 }
@@ -119,4 +131,4 @@ async function handleParticipants(sock, update) {
     }
 }
 function escapeXml(value) { return String(value || '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[char])); }
-module.exports = { getSettings, saveSettings, getMetadata, isAdmin, isBotAdmin, hasLink, extractDomains, isWhitelistedLink, recordSpam, clearSpam, getWarning, addWarning, removeWarning, resetWarnings, handleParticipants };
+module.exports = { getSettings, saveSettings, getMetadata, isAdmin, isBotAdmin, hasLink, extractDomains, isWhitelistedLink, recordSpam, clearSpam, getWarning, addWarning, removeWarning, resetWarnings, handleParticipants, isJudol };

@@ -19,16 +19,16 @@ async function handle(ctx) {
     const { textLower, textClean, reply, senderId, sock, from, isOwner } = ctx;
     const ownerAccess = isOwner || isOwnerId(senderId);
 
-    if (['!jadibot', ',jadibot'].includes(textLower)) {
-        const teks = `🤖 *LAYANAN JADIBOT SHIROKO* 🤖\n\nNn... Sensei ingin punya bot WhatsApp sendiri dengan kemampuan Shiroko? Bisa!\n\n💳 *Biaya:* Rp 20.000 (Sewa 30 Hari)\n\nKetik:\n*!jadibot beli* -> Untuk membayar via QRIS\n*!jadibot [nomor_wa]* -> Untuk menyambungkan nomor jika sudah membayar (contoh: *!jadibot 6281234567890*)\n*!stopbot* -> Untuk mematikan bot-mu`;
+    if ([',jadibot'].includes(textLower)) {
+        const teks = `🤖 *LAYANAN JADIBOT SHIROKO* 🤖\n\nNn... Sensei ingin punya bot WhatsApp sendiri dengan kemampuan Shiroko? Bisa!\n\n💳 *Biaya:* Rp 20.000 (Sewa 30 Hari)\n\nKetik:\n*,jadibot beli* -> Untuk membayar via QRIS\n*,jadibot [nomor_wa]* -> Untuk menyambungkan nomor jika sudah membayar (contoh: *,jadibot 6281234567890*)\n*,stopbot* -> Untuk mematikan bot-mu`;
         await reply(teks);
         return true;
     }
 
-    if (['!jadibot beli', ',jadibot beli'].includes(textLower)) {
+    if ([',jadibot beli'].includes(textLower)) {
         const isPremium = hasActiveLicense(senderId);
         if (isPremium || ownerAccess) {
-            await reply('Nn... Sensei masih memiliki masa aktif Jadibot. Silakan langsung ketik *!jadibot [nomormu]*');
+            await reply('Nn... Sensei masih memiliki masa aktif Jadibot. Silakan langsung ketik *,jadibot [nomormu]*');
             return true;
         }
 
@@ -42,7 +42,7 @@ async function handle(ctx) {
             const dynamicQris = makeDynamicQris(staticQris, 20000);
             const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(dynamicQris)}`;
 
-            let teks = `Nn... Silakan scan QRIS di atas sebesar *Rp 20.000* untuk sewa Jadibot 30 Hari (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *!bukti*.`;
+            let teks = `Nn... Silakan scan QRIS di atas sebesar *Rp 20.000* untuk sewa Jadibot 30 Hari (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
             await sock.sendMessage(from, { image: { url: qrImageUrl }, caption: teks });
         } catch (err) {
             console.error('Error generating dynamic QRIS for Jadibot:', err.message);
@@ -51,16 +51,16 @@ async function handle(ctx) {
         return true;
     }
 
-    if ((textLower.startsWith(',jadibot ') || textLower.startsWith('!jadibot '))) {
+    if (textLower.startsWith(',jadibot ')) {
         const isPremium = hasActiveLicense(senderId);
         if (!isPremium && !ownerAccess) {
-            await reply('Nn... Sensei belum membeli atau masa aktif lisensi Jadibot sudah habis. Ketik *!jadibot beli* dulu.');
+            await reply('Nn... Sensei belum membeli atau masa aktif lisensi Jadibot sudah habis. Ketik *,jadibot beli* dulu.');
             return true;
         }
 
         const nomorTelepon = textClean.split(/\s+/)[1]?.replace(/[^0-9]/g, '');
         if (!nomorTelepon || nomorTelepon.length < 10) {
-            await reply('Nn... Format nomor salah. Contoh: *!jadibot 6281234567890*');
+            await reply('Nn... Format nomor salah. Contoh: *,jadibot 6281234567890*');
             return true;
         }
 
@@ -69,7 +69,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!stopbot', ',stopbot'].includes(textLower)) {
+    if ([',stopbot'].includes(textLower)) {
         const isPremium = hasActiveLicense(senderId);
         if (!isPremium && !ownerAccess) {
             await reply('Nn... Sensei belum punya jadibot.');

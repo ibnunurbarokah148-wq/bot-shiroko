@@ -1,13 +1,13 @@
 // ==========================================
 // COMMAND: MANAJEMEN TUGAS PRIBADI
-// Handler: !simpan_tugas, !tugas, !list_tugas, !hapus_tugas
+// Handler: ,simpan_tugas, ,tugas, ,list_tugas, ,hapus_tugas
 // ==========================================
 const { dbTugas, simpanTugas } = require('../config/db');
 
 async function handle(ctx) {
     const { senderId, textClean, textLower, reply } = ctx;
 
-    if ((textLower.startsWith(',simpan_tugas ') || textLower.startsWith('!simpan_tugas '))) {
+    if (textLower.startsWith(',simpan_tugas ')) {
         const isiTugas = textClean.substring(14).trim();
         if (!isiTugas) { await reply('Nn... Format salah.'); return true; }
         const listTugasBaru = dbTugas[senderId] || [];
@@ -18,7 +18,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!tugas', '!list_tugas', ',tugas', ',list_tugas'].includes(textLower)) {
+    if ([',tugas', ',list_tugas'].includes(textLower)) {
         const listTugas = dbTugas[senderId] || [];
         if (listTugas.length === 0) { await reply('Nn... Brankas tugasmu masih kosong.'); return true; }
         let teks = `🎒 *BRANKAS TUGAS PRIBADI* 🎒\n\n`;
@@ -27,7 +27,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if ((textLower.startsWith(',hapus_tugas ') || textLower.startsWith('!hapus_tugas '))) {
+    if (textLower.startsWith(',hapus_tugas ')) {
         const index = parseInt(textClean.split(' ')[1]) - 1;
         const listTugas = dbTugas[senderId] || [];
         if (isNaN(index) || index < 0 || index >= listTugas.length) { await reply('Nn... Nomor tidak ditemukan.'); return true; }

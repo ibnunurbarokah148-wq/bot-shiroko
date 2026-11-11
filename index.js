@@ -307,7 +307,7 @@ app.post('/api/webhook', async (req, res) => {
             const namaGuru = guru?.nama || 'Sensei';
             const targetPhone = guru?.nomorWA;
             const textLaporan = 
-`🌸 *[HASIL EVALUASI SUPERVISI AKADEMIK]* 🌸\nHalo *${namaGuru}*-sensei! ✨\nEvaluasi instrumen supervisi Anda telah selesai dinilai oleh Sensei-AI Supervisor.\n\n📋 *Instrumen:* ${instrumen || '-'}\n🏆 *Skor Akhir:* *${skorTotal ?? '-'}/100*\n🌟 *Predikat:* *${predikat || '-' }*\n\n💬 *Catatan Evaluasi AI:*\n${kesimpulan || '-'}\n\n🎧 *Podcast Suara Evaluasi:*\nKetik *!podcast* untuk mendengarkan langsung rekaman suara podcast ulasan evaluasi dari Shiroko Sensei-AI! ✨`;
+`🌸 *[HASIL EVALUASI SUPERVISI AKADEMIK]* 🌸\nHalo *${namaGuru}*-sensei! ✨\nEvaluasi instrumen supervisi Anda telah selesai dinilai oleh Sensei-AI Supervisor.\n\n📋 *Instrumen:* ${instrumen || '-'}\n🏆 *Skor Akhir:* *${skorTotal ?? '-'}/100*\n🌟 *Predikat:* *${predikat || '-' }*\n\n💬 *Catatan Evaluasi AI:*\n${kesimpulan || '-'}\n\n🎧 *Podcast Suara Evaluasi:*\nKetik *,podcast* untuk mendengarkan langsung rekaman suara podcast ulasan evaluasi dari Shiroko Sensei-AI! ✨`;
 
             let sentGuru = false;
             if (targetPhone) {

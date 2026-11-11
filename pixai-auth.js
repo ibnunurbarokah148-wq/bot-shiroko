@@ -257,7 +257,7 @@ async function loginWithCredentials(email, password) {
         if (res.data?.errors) {
             const errCode = res.data.errors[0]?.message;
             if (errCode && errCode.includes('recaptcha')) {
-                throw new Error('PixAI memerlukan verifikasi reCAPTCHA. Gunakan !setpixai [JWT_TOKEN] dari DevTools browser.');
+                throw new Error('PixAI memerlukan verifikasi reCAPTCHA. Gunakan ,setpixai [JWT_TOKEN] dari DevTools browser.');
             }
             throw new Error(errCode || 'Login Gagal');
         }

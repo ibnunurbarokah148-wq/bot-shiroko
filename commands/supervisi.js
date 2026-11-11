@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: SUPERVISI AKADEMIK (SENSEI-AI)
-// Handler: !supervisi, !ceknilai, !podcast
+// Handler: ,supervisi, ,ceknilai, ,podcast
 // ==========================================
 const axios = require('axios');
 const { getCoreNumber } = require('../config/db');
@@ -21,9 +21,9 @@ async function handle(ctx) {
     const cleanPhone = String(rawNumber).replace(/[^0-9]/g, '');
 
     // ==========================================
-    // 1. COMMAND: !supervisi / !ceknilai
+    // 1. COMMAND: ,supervisi / ,ceknilai
     // ==========================================
-    if (['!supervisi', '!ceknilai', '!raporsupervisi', ',supervisi', ',ceknilai', ',raporsupervisi'].includes(textLower)) {
+    if ([',supervisi', ',ceknilai', ',raporsupervisi'].includes(textLower)) {
         const baseUrl = getSupervisiUrl();
         const secret = getSupervisiSecret();
         if (!secret) {
@@ -75,7 +75,7 @@ async function handle(ctx) {
                 }
 
                 if (hasil.podcastReady) {
-                    responseText += `🎧 *Audio Podcast Tersedia!*\nKetik *!podcast* untuk mendengarkan ulasan suara podcast dari Shiroko Sensei-AI. ✨\n\n`;
+                    responseText += `🎧 *Audio Podcast Tersedia!*\nKetik *,podcast* untuk mendengarkan ulasan suara podcast dari Shiroko Sensei-AI. ✨\n\n`;
                 } else {
                     responseText += `ℹ️ _Audio podcast belum di-generate oleh admin/sistem._\n\n`;
                 }
@@ -120,9 +120,9 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // 2. COMMAND: !podcast / !podcast_supervisi
+    // 2. COMMAND: ,podcast / ,podcast_supervisi
     // ==========================================
-    if (['!podcast', '!podcast_supervisi', '!audiosupervisi', ',podcast', ',podcast_supervisi', ',audiosupervisi'].includes(textLower)) {
+    if ([',podcast', ',podcast_supervisi', ',audiosupervisi'].includes(textLower)) {
         const baseUrl = getSupervisiUrl();
         const secret = getSupervisiSecret();
         if (!secret) {

@@ -1,14 +1,14 @@
 // ==========================================
 // COMMAND: KEPANITIAAN AGUSTUSAN
-// Handler: !tambah_panitia, !cabut_divisi, !tambah_tugas (panitia),
-//          !selesai_tugas, !divisi, !daftar_anggota, !daftar_tugas, !list_tugas_panitia
+// Handler: ,tambah_panitia, ,cabut_divisi, ,tambah_tugas (panitia),
+//          ,selesai_tugas, ,divisi, ,daftar_anggota, ,daftar_tugas, ,list_tugas_panitia
 // ==========================================
 const { dbPanitia, simpanPanitia } = require('../config/db');
 
 async function handle(ctx) {
     const { senderId, isOwner, textClean, textLower, reply } = ctx;
 
-    if ((textLower.startsWith(',tambah_panitia ') || textLower.startsWith('!tambah_panitia '))) {
+    if (textLower.startsWith(',tambah_panitia ')) {
         if (!isOwner) { await reply('Nn... Akses ditolak.'); return true; }
         const args = textClean.substring(16).trim().split(' ');
         const divisi = args[0].toLowerCase();
@@ -23,7 +23,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if ((textLower.startsWith(',cabut_divisi ') || textLower.startsWith('!cabut_divisi '))) {
+    if (textLower.startsWith(',cabut_divisi ')) {
         if (!isOwner) { await reply('Nn... Akses ditolak.'); return true; }
         const args = textClean.substring(14).trim().split(' ');
         const divisi = args[0].toLowerCase();
@@ -41,11 +41,11 @@ async function handle(ctx) {
         return true;
     }
 
-    if ((textLower.startsWith(',tambah_tugas ') || textLower.startsWith('!tambah_tugas '))) {
+    if (textLower.startsWith(',tambah_tugas ')) {
         if (!isOwner) { await reply('Nn... Akses khusus pimpinan panitia.'); return true; }
         const konten = textClean.substring(14).trim();
         const bagian = konten.split('|');
-        if (bagian.length < 3) { await reply('Nn... Format salah.\nContoh: *!tambah_tugas acara | Sewa Panggung Utama | 1 Agustus - 10 Agustus*'); return true; }
+        if (bagian.length < 3) { await reply('Nn... Format salah.\nContoh: *,tambah_tugas acara | Sewa Panggung Utama | 1 Agustus - 10 Agustus*'); return true; }
 
         const divisi = bagian[0].trim().toLowerCase();
         if (!dbPanitia[divisi]) { await reply('Nn... Divisi tidak valid.'); return true; }
@@ -57,7 +57,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if ((textLower.startsWith(',selesai_tugas ') || textLower.startsWith('!selesai_tugas '))) {
+    if (textLower.startsWith(',selesai_tugas ')) {
         if (!isOwner) { await reply('Nn... Akses ditolak.'); return true; }
         const args = textClean.split(' ');
         const divisi = args[1].toLowerCase();
@@ -72,7 +72,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if ((textLower.startsWith(',divisi ') || textLower.startsWith('!divisi '))) {
+    if (textLower.startsWith(',divisi ')) {
         const divisi = textLower.substring(8).trim().toLowerCase();
         if (!dbPanitia[divisi]) { await reply('Nn... Divisi tidak terdaftar.'); return true; }
 
@@ -88,7 +88,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!daftar_anggota', '!list_anggota', ',daftar_anggota', ',list_anggota'].includes(textLower)) {
+    if ([',daftar_anggota', ',list_anggota'].includes(textLower)) {
         let teks = `🇮🇩 *STRUKTUR BESAR PANITIA AGUSTUSAN* 🇮🇩\n\n`;
         let totalPanitia = 0;
         Object.keys(dbPanitia).forEach(divisi => {
@@ -102,7 +102,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!daftar_tugas', '!list_tugas_panitia', ',daftar_tugas', ',list_tugas_panitia'].includes(textLower)) {
+    if ([',daftar_tugas', ',list_tugas_panitia'].includes(textLower)) {
         let teks = `🇮🇩 *PAPAN MONITORING TUGAS AGUSTUSAN* 🇮🇩\n\n`;
         let totalTugas = 0, tugasSelesai = 0;
         Object.keys(dbPanitia).forEach(divisi => {

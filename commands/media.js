@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: EKSEKUSI MEDIA
-// Handler: !stiker, !toimg, !pdf2jpg, !gambar, !dengar, !meme + sesi handler
+// Handler: ,stiker, ,toimg, ,pdf2jpg, ,gambar, ,dengar, ,meme + sesi handler
 // ==========================================
 const fs = require('fs');
 const path = require('path');
@@ -49,18 +49,18 @@ async function handle(ctx) {
     const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
 
     // ==========================================
-    // HANDLER !PIXAI (PIXAI.ART ANIME GENERATOR)
+    // HANDLER ,PIXAI (PIXAI.ART ANIME GENERATOR)
     // ==========================================
-    if ((textLower.startsWith(',pixai') || textLower.startsWith('!pixai'))) {
+    if (textLower.startsWith(',pixai')) {
         const prompt = textClean.split(' ').slice(1).join(' ').trim();
         if (!prompt) {
-            await reply('Nn... Tolong masukkan prompt setelah perintah *!pixai*.\n\nContoh:\n*!pixai 1girl, sunaookami shiroko, halo, blue archive, detailed eyes*');
+            await reply('Nn... Tolong masukkan prompt setelah perintah *,pixai*.\n\nContoh:\n*,pixai 1girl, sunaookami shiroko, halo, blue archive, detailed eyes*');
             return true;
         }
 
         const cost = 2;
         if (!cekDanPotongLimit(senderId, cost)) {
-            await reply(`Nn... Token harian Sensei tidak cukup. Perintah *!pixai* membutuhkan *${cost} limit token*.`);
+            await reply(`Nn... Token harian Sensei tidak cukup. Perintah *,pixai* membutuhkan *${cost} limit token*.`);
             return true;
         }
 
@@ -86,9 +86,9 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER !API-PIXAI (WEB AUTH OTP GENERATOR)
+    // HANDLER ,API-PIXAI (WEB AUTH OTP GENERATOR)
     // ==========================================
-    if (['!api-pixai', ',api-pixai', '!pixailink', ',pixailink'].includes(textLower)) {
+    if ([',api-pixai', ',pixailink'].includes(textLower)) {
         const webAuth = require('../services/pixai-web-auth.service');
         const { otp, expiresInMinutes } = webAuth.createOtp(msg.key.remoteJid);
 
@@ -104,9 +104,9 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER !CEKPIXAI (CEK STATUS PIXAI TOKEN)
+    // HANDLER ,CEKPIXAI (CEK STATUS PIXAI TOKEN)
     // ==========================================
-    if (['!cekpixai', ',cekpixai', '!pixaitoken', ',pixaitoken'].includes(textLower)) {
+    if ([',cekpixai', ',pixaitoken'].includes(textLower)) {
         if (!isOwner) {
             await reply('❌ Perintah ini khusus Komandan (Owner).');
             return true;
@@ -149,9 +149,9 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER !BUATPIXAI / !GENPIXAI (PIXAI API TOKEN GENERATOR)
+    // HANDLER ,BUATPIXAI / ,GENPIXAI (PIXAI API TOKEN GENERATOR)
     // ==========================================
-    if ((textLower.startsWith(',buatpixai') || textLower.startsWith('!buatpixai') || textLower.startsWith(',genpixai') || textLower.startsWith('!genpixai'))) {
+    if (textLower.startsWith(',buatpixai') || textLower.startsWith(',genpixai')) {
         const isPrivateChat = !String(msg.key.remoteJid || '').endsWith('@g.us');
         if (!isPrivateChat) {
             await reply('🔒 Nn... Demi keamanan, perintah ini hanya bisa dijalankan di Private Chat (japri). Kredensial tidak boleh dikirim di grup.');
@@ -159,7 +159,7 @@ async function handle(ctx) {
         }
         const args = textClean.split(' ').slice(1);
         if (args.length < 2) {
-            await reply('🔑 *[ PIXAI API TOKEN GENERATOR ]*\n\nNn... Fitur ini digunakan untuk membuat/mengambil Token API PixAI baru dari akun PixAI.\n\n*Format:* \n*!buatpixai [email_pixai] [password_pixai]*\n\n⚠️ *Perhatian:* Jalankan perintah ini di Private Chat (Japri) demi keamanan password Anda!');
+            await reply('🔑 *[ PIXAI API TOKEN GENERATOR ]*\n\nNn... Fitur ini digunakan untuk membuat/mengambil Token API PixAI baru dari akun PixAI.\n\n*Format:* \n*,buatpixai [email_pixai] [password_pixai]*\n\n⚠️ *Perhatian:* Jalankan perintah ini di Private Chat (Japri) demi keamanan password Anda!');
             return true;
         }
 
@@ -201,9 +201,9 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER !LOGINPIXAI (KHUSUS OWNER)
     // ==========================================
-    // HANDLER !SETPIXAI (SET PIXAI TOKEN MANUAL - KHUSUS OWNER)
+    // HANDLER ,SETPIXAI (SET PIXAI TOKEN MANUAL - KHUSUS OWNER)
     // ==========================================
-    if ((textLower.startsWith(',setpixai') || textLower.startsWith('!setpixai'))) {
+    if (textLower.startsWith(',setpixai')) {
         if (!isOwner) {
             await reply('❌ Perintah ini khusus Komandan (Owner).');
             return true;
@@ -211,7 +211,7 @@ async function handle(ctx) {
 
         const newToken = textClean.split(' ').slice(1).join(' ').trim();
         if (!newToken) {
-            await reply('⚠️ *[ SET PIXAI TOKEN ]*\n\nFormat:\n*!setpixai [JWT_TOKEN_BARU]*');
+            await reply('⚠️ *[ SET PIXAI TOKEN ]*\n\nFormat:\n*,setpixai [JWT_TOKEN_BARU]*');
             return true;
         }
 
@@ -238,12 +238,12 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER !GAMBAR (INTERAKTIF STEP 1)
+    // HANDLER ,GAMBAR (INTERAKTIF STEP 1)
     // ==========================================
-    if ((textLower.startsWith(',gambar') || textLower.startsWith('!gambar'))) {
+    if (textLower.startsWith(',gambar')) {
         const prompt = textClean.split(' ').slice(1).join(' ').trim();
         if (!prompt) {
-            await reply('Nn... Tolong masukkan prompt setelah perintah *!gambar*. Contoh:\n!gambar seorang gadis anime di pantai');
+            await reply('Nn... Tolong masukkan prompt setelah perintah *,gambar*. Contoh:\n,gambar seorang gadis anime di pantai');
             return true;
         }
         
@@ -282,7 +282,7 @@ async function handle(ctx) {
                 const dbEntry = dbPremium[senderId];
                 const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
                 if (!isPremium && !isOwner) {
-                    await reply('❌ Nn... Mesin ComfyUI ini mengkonsumsi daya render yang sangat besar. Akses ke mesin ini hanya diizinkan untuk pelanggan *VIP Premium*.\n\nKetik *!premium* untuk berlangganan.');
+                    await reply('❌ Nn... Mesin ComfyUI ini mengkonsumsi daya render yang sangat besar. Akses ke mesin ini hanya diizinkan untuk pelanggan *VIP Premium*.\n\nKetik *,premium* untuk berlangganan.');
                     return true;
                 }
 
@@ -479,7 +479,7 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER SESI INTERAKTIF !TTS
+    // HANDLER SESI INTERAKTIF ,TTS
     // ==========================================
     if (state.sesiTTS[senderId]) {
         const sesi = state.sesiTTS[senderId];
@@ -654,12 +654,12 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER !TTS / !SUARA (TEXT-TO-SPEECH MULTI-PROVIDER)
+    // HANDLER ,TTS / ,SUARA (TEXT-TO-SPEECH MULTI-PROVIDER)
     // ==========================================
-    if ((textLower.startsWith(',tts') || textLower.startsWith('!tts') || textLower.startsWith(',suara') || textLower.startsWith('!suara'))) {
+    if (textLower.startsWith(',tts') || textLower.startsWith(',suara')) {
         const textTTS = textClean.split(' ').slice(1).join(' ').trim();
         if (!textTTS) {
-            await reply('Nn... Masukkan teks yang ingin diubah menjadi suara. Contoh:\n!tts Halo Sensei, selamat pagi!');
+            await reply('Nn... Masukkan teks yang ingin diubah menjadi suara. Contoh:\n,tts Halo Sensei, selamat pagi!');
             return true;
         }
 
@@ -773,13 +773,13 @@ async function handle(ctx) {
     // ==========================================
     // DENGAR / TRANSKRIP AUDIO
     // ==========================================
-    if (['!dengar', ',dengar', '!transkrip', ',transkrip'].includes(textLower)) {
+    if ([',dengar', ',transkrip'].includes(textLower)) {
         const currentMode = AIProvider.getUserMode(senderId);
         const { provider, model } = AIProvider.resolveMode(currentMode, senderId);
         const audioAccess = AIProvider.validateModelAccess(provider, model, { senderId, alternateId: premiumIdentity, isOwner });
         if (!audioAccess.allowed) { await reply(`Nn... ${audioAccess.reason}`); return true; }
         const audioCost = audioAccess.cost;
-        if (!Number.isInteger(audioCost) || audioCost < 0) { await reply('Nn... Biaya model ini tidak dapat ditentukan. Pilih ulang model lewat *!aimode*.'); return true; }
+        if (!Number.isInteger(audioCost) || audioCost < 0) { await reply('Nn... Biaya model ini tidak dapat ditentukan. Pilih ulang model lewat *,aimode*.'); return true; }
         if (!cekDanPotongLimit(senderId, audioCost)) { await reply(`Nn... Token harian Sensei tidak cukup. Butuh ${audioCost} limit.`); return true; }
 
         const isQuotedAudio = isQuoted && (quotedType === 'audioMessage' || quotedType === 'documentMessage');
@@ -832,14 +832,14 @@ async function handle(ctx) {
 
     // ==========================================
     // WATERMARK FOTO / STIKER
-    // Menggunakan FFmpeg drawtext seperti !meme agar teks
+    // Menggunakan FFmpeg drawtext seperti ,meme agar teks
     // benar-benar dirender ke pixel output.
     // ==========================================
-    if ((textLower.startsWith(',wm ') || textLower.startsWith('!wm ') || textLower.startsWith(',watermark ') || textLower.startsWith('!watermark '))) {
-        const commandLength = (textLower.startsWith(',wm ') || textLower.startsWith('!wm ')) ? 4 : 11;
+    if (textLower.startsWith(',wm ') || textLower.startsWith(',watermark ')) {
+        const commandLength = textLower.startsWith(',wm ') ? 4 : 11;
         const targetImage = msgType === 'imageMessage' || (isQuoted && quotedType === 'imageMessage');
         const targetSticker = isQuoted && quotedType === 'stickerMessage';
-        if (!targetImage && !targetSticker) { await reply('Nn... Kirim atau reply foto/stiker dengan format *!wm teks watermark*.'); return true; }
+        if (!targetImage && !targetSticker) { await reply('Nn... Kirim atau reply foto/stiker dengan format *,wm teks watermark*.'); return true; }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
         try {
             const queueStatus = mediaQueue.getStatus();
@@ -889,9 +889,9 @@ async function handle(ctx) {
     // ==========================================
     // HD / ENHANCE FOTO
     // ==========================================
-    if ((textLower === ',hd' || textLower === '!hd' || textLower.startsWith(',hd ') || textLower.startsWith('!hd '))) {
+    if (textLower === ',hd' || textLower.startsWith(',hd ')) {
         const targetImage = msgType === 'imageMessage' || (isQuoted && quotedType === 'imageMessage');
-        if (!targetImage) { await reply('Nn... Kirim atau reply foto dengan perintah *!hd*.'); return true; }
+        if (!targetImage) { await reply('Nn... Kirim atau reply foto dengan perintah *,hd*.'); return true; }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
         try {
             const queueStatus = mediaQueue.getStatus();
@@ -913,7 +913,7 @@ async function handle(ctx) {
     // ==========================================
     // STIKER
     // ==========================================
-    if (['!stiker', ',stiker'].includes(textLower)) {
+    if ([',stiker'].includes(textLower)) {
         const isTargetImage = msgType === 'imageMessage';
         const isQuotedImage = isQuoted && quotedType === 'imageMessage';
 
@@ -975,7 +975,7 @@ async function handle(ctx) {
                 if (albumKey) delete state.albumStikerProcessing[albumKey];
             }
         } else {
-            await reply('Nn... Gambarnya mana, Sensei? Harus kirim atau reply gambar dengan caption *!stiker*.');
+            await reply('Nn... Gambarnya mana, Sensei? Harus kirim atau reply gambar dengan caption *,stiker*.');
         }
         return true;
     }
@@ -983,7 +983,7 @@ async function handle(ctx) {
     // ==========================================
     // STIKER KE GAMBAR
     // ==========================================
-    if (['!toimg', ',toimg', '!togambar', ',togambar'].includes(textLower)) {
+    if ([',toimg', ',togambar'].includes(textLower)) {
         if (!isQuoted) { await reply('Nn... Sensei harus me-reply stiker yang ingin diubah menjadi gambar.'); return true; }
 
         const isQuotedSticker = quotedType === 'stickerMessage';
@@ -1019,7 +1019,7 @@ async function handle(ctx) {
     // ==========================================
     // PDF KE JPG
     // ==========================================
-    if (['!pdf2jpg', ',pdf2jpg'].includes(textLower)) {
+    if ([',pdf2jpg'].includes(textLower)) {
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token harian Sensei habis.'); return true; }
         const isQuotedDoc = isQuoted && quotedType === 'documentMessage';
 
@@ -1053,7 +1053,7 @@ async function handle(ctx) {
                 await reply('Nn... PDF belum bisa dikonversi sekarang. Silakan coba lagi nanti.');
             }
         } else {
-            await reply('Nn... Sensei harus me-reply sebuah file PDF dengan perintah *!pdf2jpg*.');
+            await reply('Nn... Sensei harus me-reply sebuah file PDF dengan perintah *,pdf2jpg*.');
         }
         return true;
     }
@@ -1061,9 +1061,9 @@ async function handle(ctx) {
     // ==========================================
     // MEME GENERATOR (ENTRY POINT)
     // ==========================================
-    if ((textLower.startsWith(',meme ') || textLower.startsWith('!meme '))) {
+    if (textLower.startsWith(',meme ')) {
         const teks = textClean.slice(6).trim();
-        if (!teks) { await reply('Nn... Teks memenya apa? Format: *!meme [teks]*'); return true; }
+        if (!teks) { await reply('Nn... Teks memenya apa? Format: *,meme [teks]*'); return true; }
 
         const isTargetImage = msgType === 'imageMessage';
         const isQuotedImage = isQuoted && quotedType === 'imageMessage';
@@ -1082,7 +1082,7 @@ async function handle(ctx) {
                 await reply('Nn... Gagal mengunduh gambar.');
             }
         } else {
-            await reply('Nn... Sensei harus mengirim gambar dengan caption *!meme [teks]* atau me-reply sebuah gambar.');
+            await reply('Nn... Sensei harus mengirim gambar dengan caption *,meme [teks]* atau me-reply sebuah gambar.');
         }
         return true;
     }

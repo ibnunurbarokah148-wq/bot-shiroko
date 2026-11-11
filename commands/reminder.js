@@ -4,7 +4,7 @@
 const reminderService = require('../services/reminder.service');
 const { dbTodos } = require('../config/db');
 
-const REMINDER_COMMANDS = new Set(['!remind', '!reminder', '!ingatkan', '!r', ',remind', ',reminder', ',ingatkan', ',r']);
+const REMINDER_COMMANDS = new Set([',remind', ',reminder', ',ingatkan', ',r']);
 const MAX_TODO_ITEMS = 20;
 
 function reminderUsage() {
@@ -186,7 +186,7 @@ async function handle(ctx) {
         return handleReminder(ctx, rest);
     }
 
-    if (firstToken === '!todo' || firstToken === '!todos' || firstToken === ',todo' || firstToken === ',todos') {
+    if (firstToken === ',todo' || firstToken === ',todos') {
         const rest = textClean.slice(firstToken.length).trim();
         return handleTodo(ctx, rest);
     }

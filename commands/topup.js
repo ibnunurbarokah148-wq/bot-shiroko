@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: TOP-UP & OWNER APPROVAL
-// Handler: !topup, !beli, !bukti, !acc, !tolak
+// Handler: ,topup, ,beli, ,bukti, ,acc, ,tolak
 // ==========================================
 const fs = require('fs');
 const { ID_OWNER, DAFTAR_PAKET, JATAH_HARIAN } = require('../config/constants');
@@ -26,8 +26,8 @@ async function handle(ctx) {
     // ==========================================
     // DAFTAR PAKET TOP-UP
     // ==========================================
-    if (['!topup', ',topup'].includes(textLower)) {
-        let teks = `🏦 *LAYANAN BOT SHIROKO* 🏦\n\nNn... Token Sensei menipis? Ini daftar token yang tersedia:\n\n📦 *Paket 1:* 50 Token - Rp 5.000\n📦 *Paket 2:* 150 Token - Rp 10.000\n📦 *Paket 3:* 500 Token - Rp 25.000\n📦 *Paket 4:* 1500 Token - Rp 50.000\n\nKirim perintah ini untuk membeli:\n*!beli [nomor_paket]*`;
+    if ([',topup'].includes(textLower)) {
+        let teks = `🏦 *LAYANAN BOT SHIROKO* 🏦\n\nNn... Token Sensei menipis? Ini daftar token yang tersedia:\n\n📦 *Paket 1:* 50 Token - Rp 5.000\n📦 *Paket 2:* 150 Token - Rp 10.000\n📦 *Paket 3:* 500 Token - Rp 25.000\n📦 *Paket 4:* 1500 Token - Rp 50.000\n\nKirim perintah ini untuk membeli:\n*,beli [nomor_paket]*`;
         await reply(teks);
         return true;
     }
@@ -35,7 +35,7 @@ async function handle(ctx) {
     // ==========================================
     // BELI PAKET
     // ==========================================
-    if ((textLower.startsWith(',beli ') || textLower.startsWith('!beli '))) {
+    if (textLower.startsWith(',beli ')) {
         const pilihan = textClean.split(' ')[1];
         if (!DAFTAR_PAKET[pilihan]) { await reply('Nn... Paket tidak ditemukan.'); return true; }
 
@@ -51,7 +51,7 @@ async function handle(ctx) {
             const dynamicQris = makeDynamicQris(staticQris, paket.harga);
             const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(dynamicQris)}`;
 
-            let teks = `Nn... Sensei memilih paket *${paket.token} Token* seharga *Rp ${paket.harga.toLocaleString('id-ID')}*.\n\nSilakan scan QRIS di atas (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *!bukti*.`;
+            let teks = `Nn... Sensei memilih paket *${paket.token} Token* seharga *Rp ${paket.harga.toLocaleString('id-ID')}*.\n\nSilakan scan QRIS di atas (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
             await sock.sendMessage(from, { image: { url: qrImageUrl }, caption: teks });
         } catch (err) {
             console.error('Error generating dynamic QRIS for Topup:', err.message);
@@ -63,8 +63,8 @@ async function handle(ctx) {
     // ==========================================
     // KIRIM BUKTI TRANSFER
     // ==========================================
-    if ((textLower.startsWith(',bukti') || textLower.startsWith('!bukti'))) {
-        if (!state.sesiTopup[senderId] && !state.sesiJadibot[senderId] && !state.sesiPremium[senderId]) { await reply('Nn... Sensei belum memesan paket apapun. Ketik *!topup*, *!jadibot*, atau *!premium* dulu.'); return true; }
+    if (textLower.startsWith(',bukti')) {
+        if (!state.sesiTopup[senderId] && !state.sesiJadibot[senderId] && !state.sesiPremium[senderId]) { await reply('Nn... Sensei belum memesan paket apapun. Ketik *,topup*, *,jadibot*, atau *,premium* dulu.'); return true; }
 
         const isTargetImage = msgType === 'imageMessage';
         const isQuotedImage = isQuoted && quotedType === 'imageMessage';
@@ -79,12 +79,12 @@ async function handle(ctx) {
 
                 let laporan = '';
                 if (state.sesiPremium[senderId]) {
-                    laporan = `🚨 *LAPORAN TRANSAKSI PREMIUM* 🚨\n\n*ID Pembeli:* ${senderId}\n*Total Bayar:* Rp 15.000\n\nNn... Komandan, periksa mutasi rekening. Silakan Reply pesan ini dengan:\n✅ *!acc*\n❌ *!tolak [alasan]*`;
+                    laporan = `🚨 *LAPORAN TRANSAKSI PREMIUM* 🚨\n\n*ID Pembeli:* ${senderId}\n*Total Bayar:* Rp 15.000\n\nNn... Komandan, periksa mutasi rekening. Silakan Reply pesan ini dengan:\n✅ *,acc*\n❌ *,tolak [alasan]*`;
                 } else if (state.sesiJadibot[senderId]) {
-                    laporan = `🚨 *LAPORAN TRANSAKSI JADIBOT* 🚨\n\n*ID Pembeli:* ${senderId}\n*Total Bayar:* Rp 20.000\n\nNn... Komandan, periksa mutasi rekening. Silakan Reply pesan ini dengan:\n✅ *!acc*\n❌ *!tolak [alasan]*`;
+                    laporan = `🚨 *LAPORAN TRANSAKSI JADIBOT* 🚨\n\n*ID Pembeli:* ${senderId}\n*Total Bayar:* Rp 20.000\n\nNn... Komandan, periksa mutasi rekening. Silakan Reply pesan ini dengan:\n✅ *,acc*\n❌ *,tolak [alasan]*`;
                 } else {
                     const paket = state.sesiTopup[senderId];
-                    laporan = `🚨 *LAPORAN TRANSAKSI LOGISTIK* 🚨\n\n*ID Pembeli:* ${senderId}\n*Jumlah Token:* ${paket.token}\n*Total Bayar:* Rp ${paket.harga.toLocaleString('id-ID')}\n\nNn... Komandan, periksa mutasi rekening. Silakan Reply pesan ini dengan:\n✅ *!acc*\n❌ *!tolak [alasan]*`;
+                    laporan = `🚨 *LAPORAN TRANSAKSI LOGISTIK* 🚨\n\n*ID Pembeli:* ${senderId}\n*Jumlah Token:* ${paket.token}\n*Total Bayar:* Rp ${paket.harga.toLocaleString('id-ID')}\n\nNn... Komandan, periksa mutasi rekening. Silakan Reply pesan ini dengan:\n✅ *,acc*\n❌ *,tolak [alasan]*`;
                 }
 
                 await sock.sendMessage(idOwnerUtama, { image: mediaBuffer, caption: laporan });
@@ -96,7 +96,7 @@ async function handle(ctx) {
                 await reply('Nn... Gagal mengamankan gambar bukti.');
             }
         } else {
-            await reply('Nn... Fotonya mana, Sensei? Harus kirim foto bukti transfer dengan caption *!bukti*.');
+            await reply('Nn... Fotonya mana, Sensei? Harus kirim foto bukti transfer dengan caption *,bukti*.');
         }
         return true;
     }
@@ -104,11 +104,11 @@ async function handle(ctx) {
     // ==========================================
     // ACC / TOLAK (Top-Up & Registrasi)
     // ==========================================
-    if ((textLower === ',acc' || textLower === '!acc' || textLower.startsWith(',tolak') || textLower.startsWith('!tolak'))) {
+    if (textLower === ',acc' || textLower.startsWith(',tolak')) {
         if (!isOwner) { await reply('Nn... Akses ditolak. Tangan di atas kepala! 🔫'); return true; }
         if (!isQuoted) { await reply('Nn... Komandan harus membalas (reply) pesan laporan dari Shiroko.'); return true; }
 
-        const isAcc = textLower === ',acc' || textLower === '!acc';
+        const isAcc = textLower === ',acc';
         let alasanTolak = textClean.substring(6).trim() || 'Tidak ada alasan khusus dari komando pusat.';
 
         const teksLaporan = quotedMsg?.conversation || quotedMsg?.extendedTextMessage?.text || quotedMsg?.imageMessage?.caption || '';
@@ -193,7 +193,7 @@ async function handle(ctx) {
                 simpanJadibot();
                 
                 await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Pembayaran Jadibot disetujui (Aktif 30 Hari).\n*Target:* ${targetNomor}`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Fitur Jadibot milikmu sudah aktif selama 30 hari ke depan! Silakan ketik *!jadibot* lalu ikuti instruksi untuk meminta kode pairing dari pusat.` }); } catch (err) { }
+                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Fitur Jadibot milikmu sudah aktif selama 30 hari ke depan! Silakan ketik *,jadibot* lalu ikuti instruksi untuk meminta kode pairing dari pusat.` }); } catch (err) { }
             } else {
                 await reply(`❌ *TRANSAKSI DITOLAK*\nNn... Laporan dikirim ke target.`);
                 try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana Jadibot tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
@@ -222,7 +222,7 @@ async function handle(ctx) {
 
                 
                 await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Pembayaran Premium disetujui (Aktif 30 Hari).\n*Target:* ${targetNomor}`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Statusmu sekarang menjadi **VIP Premium** selama 30 hari ke depan! Token harianmu telah ditingkatkan ke 300/hari, dengan akses NSFW serta ComfyUI saat server GPU online.\nKetik *!premium* untuk info lebih lanjut.` }); } catch (err) { }
+                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Statusmu sekarang menjadi **VIP Premium** selama 30 hari ke depan! Token harianmu telah ditingkatkan ke 300/hari, dengan akses NSFW serta ComfyUI saat server GPU online.\nKetik *,premium* untuk info lebih lanjut.` }); } catch (err) { }
             } else {
                 await reply(`❌ *TRANSAKSI DITOLAK*\nNn... Laporan dikirim ke target.`);
                 try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana Premium tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }

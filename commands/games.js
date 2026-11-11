@@ -37,10 +37,10 @@ function loadData(file) {
 
 function cleanText(value) {
     return String(value || '')
-        .replace(/â€¦/g, '...')
-        .replace(/â€“/g, '-')
-        .replace(/â€™/g, "'")
-        .replace(/â€œ|â€/g, '"')
+        .replace(/\u00e2\u20ac\u00a6|\u2026/g, '...')
+        .replace(/\u00e2\u20ac\u201c|\u2013|\u2014/g, '-')
+        .replace(/\u00e2\u20ac\u2122|\u2018|\u2019/g, "'")
+        .replace(/\u00e2\u20ac\u0153|\u00e2\u20ac|\u201c|\u201d/g, '"')
         .trim();
 }
 
@@ -277,23 +277,23 @@ async function handleStop(ctx) {
 }
 
 function gameListText() {
-    const lines = Object.entries(GAMES).map(([key, def]) => `• *!${key}* — ${def.title} (+${def.xp} XP)`);
+    const lines = Object.entries(GAMES).map(([key, def]) => `• *,${key}* — ${def.title} (+${def.xp} XP)`);
     return [
         '🎮 *GAME & KUIS SHIROKO*',
         '',
         ...lines,
         '',
         'Cara main: ketik command game, lalu balas pesan soalnya dengan jawaban.',
-        '*!hint* bantuan • *,nyerah* menyerah • *!stopgame* hentikan'
+        '*,hint* bantuan • *,nyerah* menyerah • *,stopgame* hentikan'
     ].join('\n');
 }
 
 async function handle(ctx) {
     const { textClean, textLower, from, isQuoted, quotedStanzaId, reply } = ctx;
     const command = textLower.split(/\s+/)[0];
-    const gameKey = (command.startsWith(',') || command.startsWith('!')) ? command.slice(1) : '';
+    const gameKey = command.startsWith(',') ? command.slice(1) : '';
 
-    if (['!game', '!games', '!kuis', ',game', ',games', ',kuis'].includes(textLower)) {
+    if ([',game', ',games', ',kuis'].includes(textLower)) {
         await reply(gameListText());
         return true;
     }
@@ -302,24 +302,50 @@ async function handle(ctx) {
         return startGame(ctx, gameKey);
     }
 
-    if ((textLower.startsWith(',jawab ') || textLower.startsWith('!jawab '))) {
+    if (textLower.startsWith(',jawab ')) {
         return handleAnswer(ctx, textClean.slice(textClean.indexOf(' ') + 1).trim());
     }
 
-    if (['!hint', '!bantuan', '!clue', ',hint', ',bantuan', ',clue'].includes(textLower)) {
+    if ([',hint', ',bantuan', ',clue'].includes(textLower)) {
         return handleHint(ctx);
     }
 
-    if (['!nyerah', '!menyerah', ',nyerah', ',menyerah'].includes(textLower)) {
+    if ([',nyerah', ',menyerah'].includes(textLower)) {
         return handleSurrender(ctx);
     }
 
-    if (['!stopgame', '!tutupgame', ',stopgame', ',tutupgame'].includes(textLower)) {
+    if ([',stopgame', ',tutupgame'].includes(textLower)) {
         return handleStop(ctx);
     }
 
+    // ==========================================
+    // TRUTH OR DARE (,tod, ,truth, ,dare)
+    // ==========================================
+    if (command === ',truth') {
+        const data = loadData('truth.json');
+        const q = pickRandom(data);
+        await reply(`🎭 *TRUTH*\n\n"${cleanText(q)}"`);
+        return true;
+    }
+
+    if (command === ',dare') {
+        const data = loadData('dare.json');
+        const d = pickRandom(data);
+        await reply(`🔥 *DARE*\n\n"${cleanText(d)}"`);
+        return true;
+    }
+
+    if (command === ',tod') {
+        const isTruth = Math.random() < 0.5;
+        const file = isTruth ? 'truth.json' : 'dare.json';
+        const data = loadData(file);
+        const item = pickRandom(data);
+        await reply(`🎲 *TRUTH OR DARE (${isTruth ? 'TRUTH 🎭' : 'DARE 🔥'})*\n\n"${cleanText(item)}"`);
+        return true;
+    }
+
     const session = sessions.get(from);
-    if (session && textClean && (!textLower.startsWith(',') && !textLower.startsWith('!')) && isQuoted && quotedStanzaId === session.questionMessageId) {
+    if (session && textClean && !textLower.startsWith(',') && isQuoted && quotedStanzaId === session.questionMessageId) {
         return handleAnswer(ctx, textClean);
     }
 

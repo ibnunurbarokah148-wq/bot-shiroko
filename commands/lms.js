@@ -1,7 +1,7 @@
 // ==========================================
 // COMMAND: LMS & EVALUASI
-// Handler: !reg_guru, !reg_siswa, !submit_reg, !tambah_soal, !list_soal,
-//          !hapus_soal, !ujian, !resign, !cabut_role + sesi handlers
+// Handler: ,reg_guru, ,reg_siswa, ,submit_reg, ,tambah_soal, ,list_soal,
+//          ,hapus_soal, ,ujian, ,resign, ,cabut_role + sesi handlers
 // ==========================================
 const { ID_OWNER } = require('../config/constants');
 const { dbRole, simpanRole, getCoreNumber, cekDanPotongLimit, kembalikanLimit } = require('../config/db');
@@ -47,7 +47,7 @@ async function handle(ctx) {
     // ==========================================
     // HANDLER SESI UJIAN (INTERAKTIF)
     // ==========================================
-    if (state.sesiUjian[senderId] && !textLower.startsWith('!')) {
+    if (state.sesiUjian[senderId] && !textLower.startsWith(',')) {
         const sesi = state.sesiUjian[senderId];
         if (textLower === 'batal' || textLower === 'cancel') {
             delete state.sesiUjian[senderId];
@@ -70,16 +70,16 @@ async function handle(ctx) {
     // ==========================================
     // REGISTRASI GURU & SISWA
     // ==========================================
-    if (['!reg_guru', '!reg_siswa', ',reg_guru', ',reg_siswa'].includes(textLower)) {
+    if ([',reg_guru', ',reg_siswa'].includes(textLower)) {
         const tipe = textLower.split('_')[1];
         if (dbRole[senderId]) { await reply(`Nn... Identitasmu sudah terdaftar sebagai *${dbRole[senderId].role.toUpperCase()}*.`); return true; }
 
-        let teks = `🏫 *FORM PENDAFTARAN ${tipe.toUpperCase()}* 🏫\n\nNn... Silakan copy teks di bawah ini:\n\n!submit_reg\nDaftar: ${tipe.toUpperCase()}\nNama: \nInstansi/Kelas: `;
+        let teks = `🏫 *FORM PENDAFTARAN ${tipe.toUpperCase()}* 🏫\n\nNn... Silakan copy teks di bawah ini:\n\n,submit_reg\nDaftar: ${tipe.toUpperCase()}\nNama: \nInstansi/Kelas: `;
         await reply(teks);
         return true;
     }
 
-    if ((textLower.startsWith(',submit_reg') || textLower.startsWith('!submit_reg'))) {
+    if (textLower.startsWith(',submit_reg')) {
         const baris = textClean.split('\n');
         let tipeDaftar = '', namaLengkap = '';
 
@@ -91,7 +91,7 @@ async function handle(ctx) {
         if (!tipeDaftar || !namaLengkap) { await reply('Nn... Format salah.'); return true; }
 
         const idOwnerUtama = ID_OWNER[0] + '@s.whatsapp.net';
-        let laporan = `🚨 *PENDAFTARAN USER BARU* 🚨\n\n*ID Pendaftar:* ${senderId}\n*Role Diminta:* ${tipeDaftar}\n*Nama:* ${namaLengkap}\n\nNn... Komandan, silakan Reply pesan ini dengan:\n✅ *!acc*\n❌ *!tolak [alasan]*`;
+        let laporan = `🚨 *PENDAFTARAN USER BARU* 🚨\n\n*ID Pendaftar:* ${senderId}\n*Role Diminta:* ${tipeDaftar}\n*Nama:* ${namaLengkap}\n\nNn... Komandan, silakan Reply pesan ini dengan:\n✅ *,acc*\n❌ *,tolak [alasan]*`;
 
         await sock.sendMessage(idOwnerUtama, { text: laporan });
         await reply(`Nn... Formulir atas nama *${namaLengkap}* sudah dikirim ke Markas Pusat.`);
@@ -101,7 +101,7 @@ async function handle(ctx) {
     // ==========================================
     // FITUR GURU — SOAL
     // ==========================================
-    if ((textLower.startsWith(',tambah_soal ') || textLower.startsWith('!tambah_soal '))) {
+    if (textLower.startsWith(',tambah_soal ')) {
         if (!dbRole[senderId] || dbRole[senderId].role !== 'guru') { await reply('Nn... Akses ditolak.'); return true; }
         const teksSoal = textClean.substring(13).trim();
         if (!teksSoal) { await reply('Nn... Masukkan teks skenario kasusnya.'); return true; }
@@ -114,7 +114,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!list_soal', ',list_soal'].includes(textLower)) {
+    if ([',list_soal'].includes(textLower)) {
         if (!dbRole[senderId] || dbRole[senderId].role !== 'guru') { await reply('Nn... Akses ditolak.'); return true; }
         const soal = dbRole[senderId].bank_soal;
         let idGuruBersih = getCoreNumber(senderId);
@@ -123,12 +123,12 @@ async function handle(ctx) {
 
         let teks = `🏫 *BANK SOAL SENSEI ${dbRole[senderId].nama.toUpperCase()}* 🏫\n\n`;
         soal.forEach((s, i) => { teks += `*Babak ${i + 1}:* ${s}\n\n`; });
-        teks += `📢 *INFO UNTUK SISWA:*\nSuruh siswa ngetik ini buat ujian:\n*!ujian ${idGuruBersih}*`;
+        teks += `📢 *INFO UNTUK SISWA:*\nSuruh siswa ngetik ini buat ujian:\n*,ujian ${idGuruBersih}*`;
         await reply(teks);
         return true;
     }
 
-    if ((textLower.startsWith(',hapus_soal ') || textLower.startsWith('!hapus_soal '))) {
+    if (textLower.startsWith(',hapus_soal ')) {
         if (!dbRole[senderId] || dbRole[senderId].role !== 'guru') { await reply('Nn... Akses ditolak.'); return true; }
         const index = parseInt(textClean.split(' ')[1]) - 1;
         if (isNaN(index) || index < 0 || index >= dbRole[senderId].bank_soal.length) { await reply('Nn... Nomor tidak ditemukan.'); return true; }
@@ -143,7 +143,7 @@ async function handle(ctx) {
     // ==========================================
     // CABUT ROLE
     // ==========================================
-    if (['!cabut_role', ',cabut_role'].includes(textLower)) {
+    if ([',cabut_role'].includes(textLower)) {
         if (!isOwner) { await reply('Nn... Akses ditolak.'); return true; }
 
         const listUser = Object.keys(dbRole);
@@ -165,7 +165,7 @@ async function handle(ctx) {
     // ==========================================
     // RESIGN
     // ==========================================
-    if (['!resign', ',resign'].includes(textLower)) {
+    if ([',resign'].includes(textLower)) {
         if (!dbRole[senderId]) { await reply('Nn... Kamu tidak terdaftar.'); return true; }
         const namaLama = dbRole[senderId].nama;
         delete dbRole[senderId];
@@ -177,9 +177,9 @@ async function handle(ctx) {
     // ==========================================
     // UJIAN AKHLAK (INTERAKTIF ROLEPLAY)
     // ==========================================
-    if ((textLower.startsWith(',ujian') || textLower.startsWith('!ujian'))) {
+    if (textLower.startsWith(',ujian')) {
         const args = textClean.split(' ');
-        if (args.length < 2) { await reply('Nn... Format salah. Kouhai harus memasukkan ID Guru penguji.\nContoh: *!ujian 628123456789*'); return true; }
+        if (args.length < 2) { await reply('Nn... Format salah. Kouhai harus memasukkan ID Guru penguji.\nContoh: *,ujian 628123456789*'); return true; }
 
         const isSiswa = dbRole[senderId] && dbRole[senderId].role === 'siswa';
         if (!isSiswa && !isOwner) { await reply('Nn... Akses ditolak. Hanya Kouhai (Siswa) terdaftar yang bisa mengikuti ujian ini.'); return true; }

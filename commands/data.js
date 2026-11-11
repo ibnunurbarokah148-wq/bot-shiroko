@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: DATA INTEL
-// Handler: !tiktok, !pixiv, !waifu, !gacha, !neko + sesi handlers
+// Handler: ,tiktok, ,pixiv, ,waifu, ,gacha, ,neko + sesi handlers
 // ==========================================
 const axios = require('axios');
 const https = require('https');
@@ -78,7 +78,7 @@ async function handle(ctx) {
         const data = sesi.data;
         clearTimeout(sesi.timer);
 
-        if (((pilihan.startsWith(',') || pilihan.startsWith('!')) && pilihan !== '!batal' && pilihan !== ',batal')) {
+        if (pilihan.startsWith(',') && pilihan !== ',batal') {
             delete state.sesiTikTok[senderId];
             // Jatuh ke handler lain
         } else if (pilihan === 'batal' || pilihan === 'cancel') {
@@ -153,7 +153,7 @@ async function handle(ctx) {
     // ==========================================
     if (state.sesiWaifu[senderId]?.query) {
         const pilihan = textLower;
-        if (pilihan.startsWith('!')) {
+        if (pilihan.startsWith(',')) {
             delete state.sesiWaifu[senderId];
             // Jatuh ke handler lain
         } else {
@@ -168,7 +168,7 @@ async function handle(ctx) {
                 
                 if (isNsfw && !isPremium && !isOwner) {
                     delete state.sesiWaifu[senderId]; kembalikanLimit(senderId);
-                    await reply('❌ Nn... Mode NSFW (R-18) dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *!premium* untuk berlangganan.');
+                    await reply('❌ Nn... Mode NSFW (R-18) dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *,premium* untuk berlangganan.');
                     return true;
                 }
 
@@ -191,10 +191,10 @@ async function handle(ctx) {
     // ==========================================
     if (state.sesiPixiv[senderId]) {
         const pilihan = textLower;
-        if (((pilihan.startsWith(',') || pilihan.startsWith('!')) && pilihan !== '!next' && pilihan !== ',next')) {
+        if (pilihan.startsWith(',') && pilihan !== ',next') {
             delete state.sesiPixiv[senderId];
             // Jatuh ke handler lain
-        } else if (pilihan === ',next' || pilihan === '!next' || pilihan === 'next') {
+        } else if (pilihan === ',next' || pilihan === 'next') {
             if (!state.sesiPixiv[senderId].data) { await reply('Nn... Pilih SFW atau NSFW dulu.'); return true; }
             state.sesiPixiv[senderId].index += 1;
             const idx = state.sesiPixiv[senderId].index;
@@ -206,8 +206,8 @@ async function handle(ctx) {
                 await reply('Nn... Memuat gambar selanjutnya...');
                 const targetIllust = illusts[idx];
                 const imgRes = await axios.get(targetIllust.image_urls.large || targetIllust.image_urls.medium, { responseType: 'arraybuffer', headers: { 'Referer': 'https://app-api.pixiv.net/' } });
-                await sock.sendMessage(from, { image: Buffer.from(imgRes.data), caption: `*Title:* ${targetIllust.title}\n*Artist:* ${targetIllust.user.name}\n*Mode:* ${isNsfw ? 'NSFW 🔴' : 'SFW 🟢'}\n*Gambar:* ${idx + 1}/${illusts.length}\n\nNn... Ketik *!next* lagi jika kurang.` });
-            } catch (error) { await reply('Nn... Gagal memuat gambar ini. Ketik *!next* lagi.'); }
+                await sock.sendMessage(from, { image: Buffer.from(imgRes.data), caption: `*Title:* ${targetIllust.title}\n*Artist:* ${targetIllust.user.name}\n*Mode:* ${isNsfw ? 'NSFW 🔴' : 'SFW 🟢'}\n*Gambar:* ${idx + 1}/${illusts.length}\n\nNn... Ketik *,next* lagi jika kurang.` });
+            } catch (error) { await reply('Nn... Gagal memuat gambar ini. Ketik *,next* lagi.'); }
             return true;
         }
         else if (!state.sesiPixiv[senderId].data) {
@@ -220,7 +220,7 @@ async function handle(ctx) {
             const isPremium = dbPremium[senderId] && (dbPremium[senderId] === true || dbPremium[senderId] > Date.now());
             if (isNsfw && !isPremium && !isOwner) {
                 delete state.sesiPixiv[senderId]; kembalikanLimit(senderId);
-                await reply('❌ Nn... Mode NSFW (R-18) dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *!premium* untuk berlangganan.');
+                await reply('❌ Nn... Mode NSFW (R-18) dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *,premium* untuk berlangganan.');
                 return true;
             }
 
@@ -246,7 +246,7 @@ async function handle(ctx) {
                 state.sesiPixiv[senderId].isNsfw = isNsfw;
 
                 const imgRes = await axios.get(illusts[0].image_urls.large || illusts[0].image_urls.medium, { responseType: 'arraybuffer', headers: { 'Referer': 'https://app-api.pixiv.net/' } });
-                await sock.sendMessage(from, { image: Buffer.from(imgRes.data), caption: `*Title:* ${illusts[0].title}\n*Artist:* ${illusts[0].user.name}\n*Mode:* ${isNsfw ? 'NSFW 🔴' : 'SFW 🟢'}\n*Gambar:* 1/${illusts.length}\n\nNn... Ketik *!next* untuk gambar selanjutnya.` });
+                await sock.sendMessage(from, { image: Buffer.from(imgRes.data), caption: `*Title:* ${illusts[0].title}\n*Artist:* ${illusts[0].user.name}\n*Mode:* ${isNsfw ? 'NSFW 🔴' : 'SFW 🟢'}\n*Gambar:* 1/${illusts.length}\n\nNn... Ketik *,next* untuk gambar selanjutnya.` });
             } catch (error) {
                 console.error('🚨 ERROR PIXIV SEARCH:', error.message);
                 delete state.sesiPixiv[senderId];
@@ -260,7 +260,7 @@ async function handle(ctx) {
     // ==========================================
     // TIKTOK DOWNLOADER
     // ==========================================
-    if ((textLower.startsWith(',tiktok ') || textLower.startsWith('!tiktok '))) {
+    if (textLower.startsWith(',tiktok ')) {
         const url = textClean.split(' ')[1];
         if (!url) { await reply('Nn... Masukkan link TikTok-nya.'); return true; }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
@@ -289,7 +289,7 @@ async function handle(ctx) {
     // ==========================================
     // NEKO
     // ==========================================
-    if ((textLower.startsWith(',neko ') || textLower.startsWith('!neko '))) {
+    if (textLower.startsWith(',neko ')) {
         const kategori = textClean.substring(6).trim().toLowerCase();
         if (!kategori) { await reply('Nn... Masukkan kategori.'); return true; }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
@@ -304,13 +304,13 @@ async function handle(ctx) {
     // ==========================================
     // GACHA PIXIV
     // ==========================================
-    if ((textLower.startsWith(',gacha') || textLower.startsWith('!gacha'))) {
+    if (textLower.startsWith(',gacha')) {
         const isNsfwRequest = textLower.includes('nsfw');
         if (isNsfwRequest) {
             const { dbPremium } = require('../config/db');
             const isPremium = dbPremium[senderId] && (dbPremium[senderId] === true || dbPremium[senderId] > Date.now());
             if (!isPremium && !isOwner) {
-                await reply('❌ Nn... Mode *!gacha nsfw* dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *!premium* untuk berlangganan.');
+                await reply('❌ Nn... Mode *,gacha nsfw* dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *,premium* untuk berlangganan.');
                 return true;
             }
         }
@@ -364,7 +364,7 @@ async function handle(ctx) {
     // ==========================================
     // WAIFU (FIX BUG #5: Gunakan cekDanPotongLimit)
     // ==========================================
-    if ((textLower.startsWith(',waifu ') || textLower.startsWith('!waifu '))) {
+    if (textLower.startsWith(',waifu ')) {
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
         const query = textClean.substring(7).trim().replace(/ /g, '_');
         if (!query) { kembalikanLimit(senderId); await reply('Nn... Siapa targetnya?'); return true; }
@@ -376,7 +376,7 @@ async function handle(ctx) {
     // ==========================================
     // PIXIV SEARCH (FIX BUG #5: Gunakan cekDanPotongLimit)
     // ==========================================
-    if ((textLower.startsWith(',pixiv ') || textLower.startsWith('!pixiv '))) {
+    if (textLower.startsWith(',pixiv ')) {
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
         const query = textClean.substring(7).trim();
         if (!query) { kembalikanLimit(senderId); await reply('Nn... Apa yang mau dicari? Masukkan query-nya.'); return true; }

@@ -18,6 +18,10 @@ const jadibot = require('../commands/jadibot');
 const panitia = require('../commands/panitia');
 const general = require('../commands/general');
 const akademik = require('../commands/akademik');
+const downloader = require('../commands/downloader');
+const sticker = require('../commands/sticker');
+const tools = require('../commands/tools');
+const anime = require('../commands/anime');
 const media = require('../commands/media');
 const data = require('../commands/data');
 const minecraft = require('../commands/minecraft');
@@ -238,7 +242,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             }
         }
 
-        // Moderasi antispam dan antilink: admin dan owner dikecualikan.
+        // Moderasi antispam, antilink, dan antijudol: admin dan owner dikecualikan.
         if (isGroup && textClean && !textClean.startsWith(',')) {
             const groupService = require('../services/group.service');
             const settings = groupService.getSettings(from);
@@ -257,6 +261,18 @@ function registerMessageHandler(sock, isJadibot = false) {
                     }
                     await reply('Nn... Aktivitas spam terdeteksi. Kurangi frekuensi pesan.');
                     groupService.clearSpam(from, senderId);
+                    return;
+                }
+            }
+            if (settings.antijudol && groupService.isJudol(textClean) && !senderIsAdmin) {
+                if (await groupService.isBotAdmin(sock, from).catch(() => false)) {
+                    await sock.sendMessage(from, { delete: msg.key });
+                    const warning = groupService.addWarning(from, senderId, 'Antijudol: Pesan mengandung promosi judi online/phishing.', sock.user?.id);
+                    if (settings.autokickWarn && warning.count >= (settings.warnLimit || 3)) {
+                        await sock.groupParticipantsUpdate(from, [senderId], 'remove').catch(() => {});
+                        groupService.resetWarnings(from, senderId);
+                    }
+                    await reply(`Nn... @${senderId.split('@')[0]} dilarang membagikan konten judi online atau promosi slot di grup ini.`);
                     return;
                 }
             }
@@ -348,6 +364,10 @@ function registerMessageHandler(sock, isJadibot = false) {
             if (await games.handle(ctx)) return;
             if (await general.handle(ctx)) return;
             if (await akademik.handle(ctx)) return;
+            if (await downloader.handle(ctx)) return;
+            if (await sticker.handle(ctx)) return;
+            if (await tools.handle(ctx)) return;
+            if (await anime.handle(ctx)) return;
             if (await media.handle(ctx)) return;
             if (await data.handle(ctx)) return;
             if (await minecraft.handle(ctx)) return;

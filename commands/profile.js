@@ -52,17 +52,17 @@ function leaderboardText() {
 async function handle(ctx) {
     const { textLower, senderId, msg, reply } = ctx;
 
-    if (['!profile', '!profil', '!me', '!level', '!lvl', '!xp', ',profile', ',profil', ',me', ',level', ',lvl', ',xp'].includes(textLower)) {
+    if ([',profile', ',profil', ',me', ',level', ',lvl', ',xp'].includes(textLower)) {
         await reply(profileText(ctx, resolveTarget(ctx)));
         return true;
     }
 
-    if (['!top', '!leaderboard', '!rank', '!peringkat', ',top', ',leaderboard', ',rank', ',peringkat'].includes(textLower)) {
+    if ([',top', ',leaderboard', ',rank', ',peringkat'].includes(textLower)) {
         await reply(leaderboardText());
         return true;
     }
 
-    if (['!daily', '!harian', '!claim', ',daily', ',harian', ',claim'].includes(textLower)) {
+    if ([',daily', ',harian', ',claim'].includes(textLower)) {
         const result = xpService.claimDaily(senderId, msg.pushName);
 
         if (!result.ok) {

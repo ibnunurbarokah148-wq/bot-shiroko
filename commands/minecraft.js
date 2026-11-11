@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: MINECRAFT BOT CONTROL
-// Handler: !mc start, !mc stop, !mc status, !mc chat
+// Handler: ,mc start, ,mc stop, ,mc status, ,mc chat
 // Khusus Owner
 // ==========================================
 const { startMcBot, stopMcBot, getMinecraftStatus, getMinecraftBot } = require('../services/minecraft');
@@ -8,7 +8,7 @@ const { startMcBot, stopMcBot, getMinecraftStatus, getMinecraftBot } = require('
 async function handle(ctx) {
     const { sock, from, senderId, isOwner, textClean, textLower, reply } = ctx;
 
-    if ((!textLower.startsWith(',mc') && !textLower.startsWith('!mc'))) return false;
+    if (!textLower.startsWith(',mc')) return false;
 
     // HANYA OWNER YANG BISA MENGAKSES COMMAND INI
     if (!isOwner) {
@@ -26,7 +26,7 @@ async function handle(ctx) {
         if (success) {
             await reply(`🎮 *MINECRAFT BOT (ONLINE)* 🎮\n\nNn... Bot Minecraft mulai dihidupkan dan mencoba terhubung ke server *${host}:${port}*.`);
         } else {
-            await reply('Nn... Bot Minecraft sudah dalam keadaan menyala. Gunakan *!mc stop* dulu jika ingin restart/ganti server.');
+            await reply('Nn... Bot Minecraft sudah dalam keadaan menyala. Gunakan *,mc stop* dulu jika ingin restart/ganti server.');
         }
         return true;
     }
@@ -38,7 +38,7 @@ async function handle(ctx) {
         if (success) {
             await reply(`🎮 *MINECRAFT BOT (LOCAL TEST)* 🎮\n\nNn... Bot Minecraft mulai dihidupkan dalam mode LOKAL dan mencoba terhubung ke *${localHost}:${localPort}*.`);
         } else {
-            await reply('Nn... Bot Minecraft sudah dalam keadaan menyala. Gunakan *!mc stop* dulu jika ingin ganti server.');
+            await reply('Nn... Bot Minecraft sudah dalam keadaan menyala. Gunakan *,mc stop* dulu jika ingin ganti server.');
         }
         return true;
     }
@@ -149,7 +149,7 @@ async function handle(ctx) {
     if (cmd === 'chat') {
         const pesan = args.slice(2).join(' ');
         if (!pesan) {
-            await reply('Nn... Masukkan pesan yang ingin dikirim ke chat in-game.\nContoh: *!mc chat halo semuanya*');
+            await reply('Nn... Masukkan pesan yang ingin dikirim ke chat in-game.\nContoh: *,mc chat halo semuanya*');
             return true;
         }
 
@@ -168,8 +168,8 @@ async function handle(ctx) {
         return true;
     }
 
-    // Jika !mc tapi command tidak dikenali
-    await reply('Nn... Perintah Minecraft tidak dikenali.\n\nGunakan:\n- *!mc start* (Nyalakan bot server online)\n- *!mc lokal* (Nyalakan bot server lokal test)\n- *!mc stop* (Matikan bot)\n- *!mc status* (Cek status bot & server)\n- *!mc server* (Monitor RAM & Player)\n- *!mc chat <teks>* (Kirim chat ke game)');
+    // Jika ,mc tapi command tidak dikenali
+    await reply('Nn... Perintah Minecraft tidak dikenali.\n\nGunakan:\n- *,mc start* (Nyalakan bot server online)\n- *,mc lokal* (Nyalakan bot server lokal test)\n- *,mc stop* (Matikan bot)\n- *,mc status* (Cek status bot & server)\n- *,mc server* (Monitor RAM & Player)\n- *,mc chat <teks>* (Kirim chat ke game)');
     return true;
 }
 

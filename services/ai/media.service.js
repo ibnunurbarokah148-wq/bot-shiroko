@@ -67,7 +67,7 @@ function validateTranscript(text, provider = 'AI', model = 'selected') {
     const value = String(text || '').trim();
     if (!value) throw new Error(`Model ${provider}/${model} tidak mengembalikan transkrip.`);
     if (AUDIO_FAILURE_PATTERNS.test(value)) {
-        throw new Error(`Model ${provider}/${model} tidak menerima audio ini. Pilih model yang mendukung audio atau gunakan !aimode gemini.`);
+        throw new Error(`Model ${provider}/${model} tidak menerima audio ini. Pilih model yang mendukung audio atau gunakan ,aimode gemini.`);
     }
     return value;
 }

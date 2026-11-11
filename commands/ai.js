@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: AI CHAT & MODE
-// Handler: !aimode, !shiroko_pintar, !shiroko [pesan], !lupa,
+// Handler: ,aimode, ,shiroko_pintar, ,shiroko [pesan], ,lupa,
 //          sesiOllamaMode, obrolan AI, penangkapan gambar
 // ==========================================
 const axios = require('axios');
@@ -31,7 +31,7 @@ async function handle(ctx) {
             msgType, isQuoted, quotedMsg, quotedType, reply, replyNow, downloadMediaBaileys } = ctx;
     const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
 
-    if (['!callai', '!telponai', ',callai', ',telponai'].includes(textLower)) {
+    if ([',callai', ',telponai'].includes(textLower)) {
         if (!isOwner || isGroup) {
             await reply('Nn... POC telepon AI sementara hanya tersedia untuk Owner melalui chat pribadi.');
             return true;
@@ -52,7 +52,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!hangup', '!tutuptelepon', ',hangup', ',tutuptelepon'].includes(textLower)) {
+    if ([',hangup', ',tutuptelepon'].includes(textLower)) {
         if (!isOwner) {
             await reply('Nn... Perintah ini hanya tersedia untuk Owner.');
             return true;
@@ -67,7 +67,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!callstatus', ',callstatus'].includes(textLower)) {
+    if ([',callstatus'].includes(textLower)) {
         if (!isOwner) {
             await reply('Nn... Status telepon hanya tersedia untuk Owner.');
             return true;
@@ -82,7 +82,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if ((textLower.startsWith(',play ') || textLower.startsWith('!play '))) {
+    if (textLower.startsWith(',play ')) {
         if (isGroup) {
             await reply('Nn... Music Call hanya tersedia melalui chat pribadi.');
             return true;
@@ -109,35 +109,35 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!pause', '!pausemusic', ',pause', ',pausemusic'].includes(textLower)) {
+    if ([',pause', ',pausemusic'].includes(textLower)) {
         if (isGroup) { await reply('Nn... Kontrol musik call hanya tersedia melalui chat pribadi.'); return true; }
         try { await require('../services/call.service').pauseMusic(callTarget); await reply('⏸️ Musik call dijeda.'); }
         catch (error) { console.error('[MUSIC] Gagal menjeda musik:', error); await reply('Nn... Musik belum bisa dijeda sekarang.'); }
         return true;
     }
 
-    if (['!resume', '!resumemusic', ',resume', ',resumemusic'].includes(textLower)) {
+    if ([',resume', ',resumemusic'].includes(textLower)) {
         if (isGroup) { await reply('Nn... Kontrol musik call hanya tersedia melalui chat pribadi.'); return true; }
         try { await require('../services/call.service').resumeMusic(callTarget); await reply('▶️ Musik call dilanjutkan.'); }
         catch (error) { console.error('[MUSIC] Gagal melanjutkan musik:', error); await reply('Nn... Musik belum bisa dilanjutkan sekarang.'); }
         return true;
     }
 
-    if (['!skip', ',skip'].includes(textLower)) {
+    if ([',skip'].includes(textLower)) {
         if (isGroup) { await reply('Nn... Kontrol musik call hanya tersedia melalui chat pribadi.'); return true; }
         try { await require('../services/call.service').skipMusic(callTarget); await reply('⏭️ Musik dilewati.'); }
         catch (error) { console.error('[MUSIC] Gagal melewati musik:', error); await reply('Nn... Musik belum bisa dilewati sekarang.'); }
         return true;
     }
 
-    if (['!stopmusic', '!stop', ',stopmusic', ',stop'].includes(textLower)) {
+    if ([',stopmusic', ',stop'].includes(textLower)) {
         if (isGroup) { await reply('Nn... Kontrol musik call hanya tersedia melalui chat pribadi.'); return true; }
         try { await require('../services/call.service').stopMusic(callTarget); await reply('⏹️ Musik call dihentikan dan antrean dikosongkan.'); }
         catch (error) { console.error('[MUSIC] Gagal menghentikan musik:', error); await reply('Nn... Musik belum bisa dihentikan sekarang.'); }
         return true;
     }
 
-    if (['!queue', ',queue'].includes(textLower)) {
+    if ([',queue'].includes(textLower)) {
         if (isGroup) { await reply('Nn... Kontrol musik call hanya tersedia melalui chat pribadi.'); return true; }
         try {
             const queue = await require('../services/call.service').musicQueue(callTarget);
@@ -146,7 +146,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!mood', ',mood'].includes(textLower)) {
+    if ([',mood'].includes(textLower)) {
         if (!isOwner) {
             await reply('Nn... Status mood hanya bisa dilihat oleh Owner.');
             return true;
@@ -157,7 +157,7 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!resetmood', ',resetmood'].includes(textLower)) {
+    if ([',resetmood'].includes(textLower)) {
         if (!isOwner) {
             await reply('Nn... Mood hanya bisa direset oleh Owner.');
             return true;
@@ -168,7 +168,7 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER SESI MILIH WAIFU (!mybini)
+    // HANDLER SESI MILIH WAIFU (,mybini)
     // ==========================================
     if (state.sesiMybini && state.sesiMybini[senderId]) {
         const pilihan = textLower;
@@ -198,7 +198,7 @@ async function handle(ctx) {
             AIProvider.clearMemory(senderId);
             if (core) AIProvider.clearMemory(core);
 
-            await replyNow(`✅ *MODE WAIFU (${charName}) AKTIF*\n\nDi PM, cukup chat biasa. Di grup, gunakan *!chat [pesan]*. Otak AI: *${chosenModel.toUpperCase()}*.`);
+            await replyNow(`✅ *MODE WAIFU (${charName}) AKTIF*\n\nDi PM, cukup chat biasa. Di grup, gunakan *,chat [pesan]*. Otak AI: *${chosenModel.toUpperCase()}*.`);
             return true;
         }
     }
@@ -296,7 +296,7 @@ async function handle(ctx) {
             const family = modelCatalog.getFamilyByKey(sesi.familyKey);
             if (!family) {
                 delete state.sesiAIMode[senderId];
-                await reply('Nn... Sesi pemilihan mode sudah tidak valid. Ketik *!aimode* untuk mengulang.');
+                await reply('Nn... Sesi pemilihan mode sudah tidak valid. Ketik *,aimode* untuk mengulang.');
                 return true;
             }
 
@@ -519,7 +519,7 @@ async function handle(ctx) {
     // ==========================================
     // MY BINI / WAIFU MODE
     // ==========================================
-    if (['!mybini', '!waifu', '!bini', '!gantiwaifu', ',mybini', ',waifu', ',bini', ',gantiwaifu'].includes(textLower)) {
+    if ([',mybini', ',waifu', ',bini', ',gantiwaifu'].includes(textLower)) {
         if (!state.sesiMybini) state.sesiMybini = {};
         state.sesiMybini[senderId] = { step: 1 };
         let teks = `💖 *PILIH KARAKTER WAIFU* 💖\n\nNn... Pilih teman ngobrolmu hari ini:\n\n`;
@@ -529,13 +529,13 @@ async function handle(ctx) {
         return true;
     }
 
-    if (['!waifustatus', ',waifustatus'].includes(textLower)) {
+    if ([',waifustatus'].includes(textLower)) {
         const character = waifuService.get(senderId);
-        await reply(character ? `Nn... Karakter aktifmu: *${character.name}* (${character.franchise}).\n\nGunakan *!gantiwaifu* untuk mengganti.` : 'Nn... Belum ada karakter waifu aktif. Gunakan *!bini* untuk memilih.');
+        await reply(character ? `Nn... Karakter aktifmu: *${character.name}* (${character.franchise}).\n\nGunakan *,gantiwaifu* untuk mengganti.` : 'Nn... Belum ada karakter waifu aktif. Gunakan *,bini* untuk memilih.');
         return true;
     }
 
-    if (['!stopwaifu', ',stopwaifu'].includes(textLower)) {
+    if ([',stopwaifu'].includes(textLower)) {
         waifuService.clear(senderId);
         if (state.sesiMybini) delete state.sesiMybini[senderId];
         AIProvider.clearMemory(senderId);
@@ -548,7 +548,7 @@ async function handle(ctx) {
     // ==========================================
     // PERAN / PROFESI MODE
     // ==========================================
-    if (/^!(?:peran|profesi)(?:\s|$)/i.test(textClean)) {
+    if (/^,(?:peran|profesi)(?:\s|$)/i.test(textClean)) {
         const args = textClean.split(/\s+/)[1];
         const roleKeys = Object.keys(ROLE_PROMPTS);
         
@@ -559,7 +559,7 @@ async function handle(ctx) {
             teks += `3. 🎓 Akademisi (Tutor/Dosen)\n`;
             teks += `4. 🌐 Penerjemah (Translator Profesional)\n`;
             teks += `5. 🌸 Normal (Kembali jadi Waifu/Asisten)\n\n`;
-            teks += `Ketik *!peran [angka]* (contoh: *!peran 1*)`;
+            teks += `Ketik *,peran [angka]* (contoh: *,peran 1*)`;
             await reply(teks);
             return true;
         }
@@ -568,7 +568,7 @@ async function handle(ctx) {
         const chosenRole = roleMap[args] || (roleKeys.includes(args.toLowerCase()) ? args.toLowerCase() : null);
 
         if (!chosenRole) {
-            await reply('Nn... Pilihan peran tidak valid. Ketik *!peran* untuk melihat daftar.');
+            await reply('Nn... Pilihan peran tidak valid. Ketik *,peran* untuk melihat daftar.');
             return true;
         }
 
@@ -627,7 +627,7 @@ async function handle(ctx) {
         return filtered.length > 0 ? filtered : models;
     }
 
-    if ((textLower.startsWith(',aimode') || textLower.startsWith('!aimode'))) {
+    if (textLower.startsWith(',aimode')) {
         const core = getCoreNumber(senderId);
         const currentMode = AIProvider.getUserMode(senderId);
         const families = modelCatalog.getFamilies();
@@ -649,7 +649,7 @@ async function handle(ctx) {
     // ==========================================
     // SHIROKO PINTAR
     // ==========================================
-    if ((textLower.startsWith(',shiroko_pintar ') || textLower.startsWith('!shiroko_pintar '))) {
+    if (textLower.startsWith(',shiroko_pintar ')) {
         const core = getCoreNumber(senderId);
         const userMode = AIProvider.getUserMode(senderId);
         const pintarMode = AIProvider.resolveMode(userMode, senderId);
@@ -661,7 +661,7 @@ async function handle(ctx) {
         if (!pintarAccess.allowed) { await reply(`Nn... ${pintarAccess.reason}`); return true; }
         const cost = pintarMode.provider === 'unorouter' ? pintarAccess.cost : 3;
         if (!Number.isInteger(cost) || cost < 0) {
-            await reply('Nn... Biaya model ini tidak dapat ditentukan. Pilih ulang model lewat *!aimode*.');
+            await reply('Nn... Biaya model ini tidak dapat ditentukan. Pilih ulang model lewat *,aimode*.');
             return true;
         }
         if (!cekDanPotongLimit(senderId, cost)) { await reply(`Nn... Token habis. Butuh ${cost} limit.`); return true; }
@@ -669,7 +669,7 @@ async function handle(ctx) {
         const pesanInstruksi = textClean.substring(16).trim();
         if (!pesanInstruksi) {
             kembalikanLimit(senderId, cost);
-            await reply('Nn... Perintah akademis kosong. Contoh: *!shiroko_pintar tolong carikan referensi jurnal tentang IoT*');
+            await reply('Nn... Perintah akademis kosong. Contoh: *,shiroko_pintar tolong carikan referensi jurnal tentang IoT*');
             return true;
         }
 
@@ -724,11 +724,11 @@ async function handle(ctx) {
     // ==========================================
     let pemicuObrolan = false, pesanUser = "";
     let triggerType = null;
-    if ((textLower.startsWith(',shiroko ') || textLower.startsWith('!shiroko '))) {
+    if (textLower.startsWith(',shiroko ')) {
         pemicuObrolan = true;
         triggerType = 'shiroko';
         pesanUser = textClean.substring(9).trim();
-    } else if (isGroup && (textLower.startsWith(',chat ') || textLower.startsWith('!chat '))) {
+    } else if (isGroup && textLower.startsWith(',chat ')) {
         pemicuObrolan = true;
         triggerType = 'chat';
         pesanUser = textClean.substring(6).trim();
@@ -742,7 +742,7 @@ async function handle(ctx) {
         if (msgType === 'audioMessage' && normalizedMessage.audioMessage?.ptt === true && !sedangSesiLain) {
             pemicuObrolan = true;
             pesanUser = 'Transkripsikan dan jelaskan isi voice note ini.';
-        } else if (!textClean.startsWith('!') && !sedangSesiLain) { pemicuObrolan = true; pesanUser = textClean; }
+        } else if (!textClean.startsWith(',') && !sedangSesiLain) { pemicuObrolan = true; pesanUser = textClean; }
     }
 
     // ==========================================
@@ -866,7 +866,7 @@ async function handle(ctx) {
         }
         const cost = access.cost;
         if (!Number.isInteger(cost) || cost < 0) {
-            await reply('Nn... Biaya model ini tidak dapat ditentukan. Pilih ulang model lewat *!aimode*.');
+            await reply('Nn... Biaya model ini tidak dapat ditentukan. Pilih ulang model lewat *,aimode*.');
             return true;
         }
         if (!cekDanPotongLimit(senderId, cost)) { await reply(`Nn... Token habis. Butuh ${cost} limit.`); return true; }
@@ -981,8 +981,8 @@ async function handle(ctx) {
             const { incrementStat } = require('../config/database');
             incrementStat('aiRequests');
             
-            // !shiroko adalah trigger chat, bukan reset persona. Jika user sudah
-            // memilih istri lewat !mybini, persona karakter aktif harus tetap
+            // ,shiroko adalah trigger chat, bukan reset persona. Jika user sudah
+            // memilih istri lewat ,mybini, persona karakter aktif harus tetap
             // dipakai; Shiroko hanya menjadi fallback bila belum memilih.
             let finalSystemPrompt = state.userSystemPrompt
                 ? (state.userSystemPrompt[senderId] || (core && state.userSystemPrompt[core]))
@@ -1022,7 +1022,7 @@ async function handle(ctx) {
         } catch (error) {
             kembalikanLimit(senderId, cost);
             console.error('🚨 AI Chat Error:', error);
-            await reply(`${PESAN_GANGGUAN_AI}\n\n_(Coba ketik !lupa jika dirasa memori percakapan nyangkut)_`);
+            await reply(`${PESAN_GANGGUAN_AI}\n\n_(Coba ketik ,lupa jika dirasa memori percakapan nyangkut)_`);
         }
         return true;
     }
@@ -1030,7 +1030,7 @@ async function handle(ctx) {
     // ==========================================
     // LUPA (RESET MEMORI & RESET ALARM) — UNIFIED
     // ==========================================
-    if (['!lupa', ',lupa'].includes(textLower)) {
+    if ([',lupa'].includes(textLower)) {
         const core = getCoreNumber(senderId);
         let berhasilLupa = AIProvider.clearMemory(senderId);
         if (core) {
