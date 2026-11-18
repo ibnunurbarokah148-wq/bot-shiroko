@@ -40,26 +40,6 @@ function normalizeAudioMime(mime = '') {
     return formats[normalized] || { mime: 'audio/ogg', format: 'ogg', needsConversion: true };
 }
 
-// Konversi nyata audio (OGG/Opus VN WhatsApp, dsb) ke WAV 16kHz mono via ffmpeg-static.
-// Wajib sebelum dikirim ke endpoint OpenAI-compatible yang hanya menerima wav/mp3 asli.
-async function convertAudioToWav(buffer, mime = '') {
-    const { execFile } = require('child_process');
-    const ffmpegPath = require('ffmpeg-static');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-conv-'));
-    const inputPath = path.join(dir, `input.${audioFormat(mime)}`);
-    const outputPath = path.join(dir, 'output.wav');
-    try {
-        fs.writeFileSync(inputPath, buffer);
-        await new Promise((resolve, reject) => {
-            execFile(ffmpegPath, ['-y', '-i', inputPath, '-ar', '16000', '-ac', '1', outputPath],
-                { timeout: 60000 }, (err, _stdout, stderr) => err ? reject(new Error(`ffmpeg: ${stderr?.slice(-300) || err.message}`)) : resolve());
-        });
-        return fs.readFileSync(outputPath);
-    } finally {
-        cleanupTemp(dir);
-    }
-}
-
 // Pola respons provider yang sebenarnya gagal membaca audio tetapi HTTP sukses.
 const AUDIO_FAILURE_PATTERNS = /unggah file audio|upload.*audio|no audio|tidak ada (file )?audio|audio tidak (ditemukan|terlampir|valid)|cannot process audio|silakan unggah|silahkan unggah/i;
 
@@ -272,7 +252,6 @@ module.exports = {
     cleanupTemp,
     audioFormat,
     normalizeAudioMime,
-    convertAudioToWav,
     convertAudioForApi,
     prepareAudioForChatApi,
     splitAudioForTranscription,

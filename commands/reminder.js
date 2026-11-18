@@ -2,9 +2,10 @@
 // COMMAND: REMINDER & TODO
 // ==========================================
 const reminderService = require('../services/reminder.service');
-const { dbTodos } = require('../config/db');
+const { dbTodos, dbTugas } = require('../config/db');
 
 const REMINDER_COMMANDS = new Set([',remind', ',reminder', ',ingatkan', ',r']);
+const LEGACY_TUGAS_NOTE = '\n\n_Catatan: Fitur tugas kini terpusat di `,todo`._';
 const MAX_TODO_ITEMS = 20;
 
 function reminderUsage() {
@@ -28,8 +29,22 @@ function findReminder(userId, code) {
 
 function getTodos(userId) {
     const data = dbTodos[userId];
-    if (!data || !Array.isArray(data.items)) return { items: [] };
-    return data;
+    if (data && Array.isArray(data.items)) return data;
+
+    // Fallback migrasi malas bila data lama di user_tugas belum sempat dimigrasikan
+    const legacy = dbTugas[userId];
+    if (Array.isArray(legacy) && legacy.length > 0) {
+        const migrated = {
+            items: legacy
+                .map(item => String(item || '').trim().slice(0, 200))
+                .filter(Boolean)
+                .slice(0, MAX_TODO_ITEMS)
+                .map(text => ({ text, done: false, createdAt: Date.now() }))
+        };
+        dbTodos[userId] = migrated;
+        return migrated;
+    }
+    return { items: [] };
 }
 
 function saveTodos(userId, data) {
@@ -115,20 +130,20 @@ async function handleReminder(ctx, rest) {
     return true;
 }
 
-async function handleTodo(ctx, rest) {
+async function handleTodo(ctx, rest, legacyNote = '') {
     const { senderId, reply } = ctx;
     const data = getTodos(senderId);
     const lowered = rest.toLowerCase();
 
     if (!rest || lowered === 'list' || lowered === 'daftar') {
-        await reply(todoText(senderId));
+        await reply(todoText(senderId) + legacyNote);
         return true;
     }
 
     if (lowered.startsWith('add ') || lowered.startsWith('tambah ')) {
         const text = rest.split(/\s+/).slice(1).join(' ').trim();
         if (!text) {
-            await reply('❌ Tulis tugasnya. Contoh: `,todo add belajar fisika`.');
+            await reply('❌ Tulis tugasnya. Contoh: `,todo add belajar fisika`.' + legacyNote);
             return true;
         }
         if (data.items.length >= MAX_TODO_ITEMS) {
@@ -137,7 +152,7 @@ async function handleTodo(ctx, rest) {
         }
         data.items.push({ text: text.slice(0, 200), done: false, createdAt: Date.now() });
         saveTodos(senderId, data);
-        await reply(`✅ Tugas ditambahkan: *${text}*`);
+        await reply(`✅ Tugas ditambahkan: *${text}*${legacyNote}`);
         return true;
     }
 
@@ -150,7 +165,7 @@ async function handleTodo(ctx, rest) {
         }
         item.done = !item.done;
         saveTodos(senderId, data);
-        await reply(`${item.done ? '✅' : '⬜'} *${item.text}* — ${item.done ? 'selesai' : 'belum selesai'}.`);
+        await reply(`${item.done ? '✅' : '⬜'} *${item.text}* — ${item.done ? 'selesai' : 'belum selesai'}.${legacyNote}`);
         return true;
     }
 
@@ -163,13 +178,13 @@ async function handleTodo(ctx, rest) {
         }
         data.items.splice(index, 1);
         saveTodos(senderId, data);
-        await reply(`🗑️ Tugas *${item.text}* dihapus.`);
+        await reply(`🗑️ Tugas *${item.text}* dihapus.${legacyNote}`);
         return true;
     }
 
     if (lowered === 'reset' || lowered === 'hapus semua') {
         saveTodos(senderId, { items: [] });
-        await reply('🗑️ Semua tugas dihapus.');
+        await reply('🗑️ Semua tugas dihapus.' + legacyNote);
         return true;
     }
 
@@ -189,6 +204,19 @@ async function handle(ctx) {
     if (firstToken === ',todo' || firstToken === ',todos') {
         const rest = textClean.slice(firstToken.length).trim();
         return handleTodo(ctx, rest);
+    }
+
+    // Alias kompatibilitas dari modul tugas.js lama → ,todo
+    if (firstToken === ',tugas' || firstToken === ',list_tugas') {
+        return handleTodo(ctx, 'list', LEGACY_TUGAS_NOTE);
+    }
+    if (firstToken === ',simpan_tugas') {
+        const isi = textClean.slice(firstToken.length).trim();
+        return handleTodo(ctx, isi ? `add ${isi}` : 'add', LEGACY_TUGAS_NOTE);
+    }
+    if (firstToken === ',hapus_tugas') {
+        const arg = textClean.slice(firstToken.length).trim();
+        return handleTodo(ctx, `hapus ${arg}`, LEGACY_TUGAS_NOTE);
     }
 
     return false;

@@ -519,7 +519,7 @@ async function handle(ctx) {
     // ==========================================
     // MY BINI / WAIFU MODE
     // ==========================================
-    if ([',mybini', ',waifu', ',bini', ',gantiwaifu'].includes(textLower)) {
+    if ([',mybini', ',bini', ',gantiwaifu'].includes(textLower)) {
         if (!state.sesiMybini) state.sesiMybini = {};
         state.sesiMybini[senderId] = { step: 1 };
         let teks = `💖 *PILIH KARAKTER WAIFU* 💖\n\nNn... Pilih teman ngobrolmu hari ini:\n\n`;
@@ -734,11 +734,11 @@ async function handle(ctx) {
         pesanUser = textClean.substring(6).trim();
     } else if (!isGroup) {
         const sedangSesiLain = state.sesiUjian[senderId] || state.sesiTikTok[senderId] ||
-            state.sesiKaryaIlmiah[senderId] || state.sesiPixiv[senderId] || state.sesiWaifu[senderId] || state.sesiMybini[senderId] ||
+            state.sesiKaryaIlmiah[senderId] || state.sesiWaifu[senderId] || state.sesiMybini[senderId] ||
             state.sesiTopup[senderId] || state.sesiMeme[senderId] || state.sesiOllamaMode[senderId] ||
             state.sesiOpenRouterMode[senderId] || state.sesiCloudflareMode[senderId] ||
             state.sesiAIMode[senderId] ||
-            state.sesiCabutRole[senderId] || state.sesiModelGambar[senderId];
+            state.sesiCabutRole[senderId];
         if (msgType === 'audioMessage' && normalizedMessage.audioMessage?.ptt === true && !sedangSesiLain) {
             pemicuObrolan = true;
             pesanUser = 'Transkripsikan dan jelaskan isi voice note ini.';

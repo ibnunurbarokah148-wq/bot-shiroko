@@ -27,31 +27,6 @@ function getGeminiComponents() {
     return { genAI: new GoogleGenerativeAI(randomKey), fileManager: new GoogleAIFileManager(randomKey) };
 }
 
-/**
- * Mendapatkan model Shiroko roleplay.
- * @returns {GenerativeModel}
- */
-    function getShirokoModel() {
-        const { genAI } = getGeminiComponents();
-        return genAI.getGenerativeModel({
-            model: "gemini-2.5-flash-lite",
-            generationConfig: getShirokoGenerationConfig(),
-            systemInstruction: getShirokoSystemPrompt(true) // Default owner mode for Shiroko model
-        });
-    }
-
-    /**
-     * Mendapatkan model Akademik.
-     * @returns {GenerativeModel}
-     */
-    function getAkademikModel() {
-        const { genAI } = getGeminiComponents();
-        return genAI.getGenerativeModel({
-            model: "gemini-2.5-flash-lite",
-        generationConfig: { temperature: 0.7, topP: 0.9, maxOutputTokens: 8192 }
-    });
-}
-
 const PROVIDER_NAME = 'gemini';
 
 /**
@@ -162,8 +137,6 @@ async function transcribe({ audioBuffer, mimeType = 'audio/ogg' }) {
 module.exports = {
     generate,
     getGeminiComponents,
-    getShirokoModel,
-    getAkademikModel,
     transcribe,
     GEMINI_API_KEYS
 };

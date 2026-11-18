@@ -344,6 +344,16 @@ async function handle(ctx) {
         return true;
     }
 
+    // ==========================================
+    // QUOTES / GOMBALAN BUCIN (,bucin)
+    // ==========================================
+    if ([',bucin', ',gombal', ',quotesbucin'].includes(command)) {
+        const data = loadData('bucin.json');
+        const quote = pickRandom(data);
+        await reply(`💕 *BUCIN*\n\n"${cleanText(quote)}"`);
+        return true;
+    }
+
     const session = sessions.get(from);
     if (session && textClean && !textLower.startsWith(',') && isQuoted && quotedStanzaId === session.questionMessageId) {
         return handleAnswer(ctx, textClean);

@@ -187,10 +187,9 @@ async function startBot() {
 // Dijalankan SEKALI di luar startBot()
 // ==========================================
 cron.schedule('0 0 * * *', () => {
-    const { dbPremium } = require('./config/db');
+    const { hasActivePremium } = require('./services/ai/AIProvider');
     for (const { id, amount } of getDatabaseRows('user_limits')) {
-        const premiumValue = dbPremium[id];
-        const isPremium = premiumValue && (premiumValue === true || premiumValue > Date.now());
+        const isPremium = hasActivePremium(id);
         if (isPremium) {
             if (amount < 300) dbLimit[id] = 300;
         } else if (amount < JATAH_HARIAN) {

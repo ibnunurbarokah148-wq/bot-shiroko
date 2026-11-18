@@ -57,10 +57,10 @@ client.on('messageCreate', async (message) => {
 
     recordActivity({ platform: 'discord', type: 'message', message: `Pesan Discord dari ${message.author.username}.` });
 
-    const lower = message.content.toLowerCase();
+    const lower = message.content.toLowerCase().trim();
 
     // Deteksi command
-    if (lower === '!gacha' || lower === '!mybini' || lower.startsWith('!waifu') || lower.startsWith('!gambar ') || lower.startsWith('!bikin ') || lower.startsWith('!pixai') || lower === '!antrian') {
+    if (lower === '!gacha' || lower === '!mybini' || lower === '!waifu' || lower.startsWith('!waifu ') || lower === '!next' || lower.startsWith('!gambar ') || lower.startsWith('!bikin ') || lower.startsWith('!pixai') || lower === '!antrian') {
         incrementStat('commands');
         
         // Command yang memanggil AI secara langsung
@@ -71,7 +71,8 @@ client.on('messageCreate', async (message) => {
 
     if (lower === '!gacha') return cmdGacha.handle(message, { pixiv });
     if (lower === '!mybini') return cmdMybini.handle(message, { client });
-    if (lower.startsWith('!waifu')) return cmdWaifu.handle(message, { pixiv });
+    if (lower === '!waifu' || lower.startsWith('!waifu ')) return cmdWaifu.handle(message);
+    if (lower === '!next') return cmdWaifu.handleNext(message);
     if (lower.startsWith('!gambar ') || lower.startsWith('!bikin ')) return cmdGambar.handle(message);
     if (lower.startsWith('!pixai')) return cmdPixai.handle(message);
     if (lower === '!antrian') return cmdAntrian.handle(message);
@@ -94,4 +95,3 @@ if (process.env.DISCORD_TOKEN && process.env.DISCORD_TOKEN.trim() && !process.en
 } else {
     console.log('ℹ️ [DISCORD] DISCORD_TOKEN tidak terpasang di .env. Fitur Discord nonaktif.');
 }
-

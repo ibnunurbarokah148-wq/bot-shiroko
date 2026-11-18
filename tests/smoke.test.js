@@ -90,4 +90,64 @@ assert.strictEqual(reminderService.parseDuration('30m'), 30 * 60 * 1000, 'parseD
 const xpService = require('../services/xp.service');
 assert.strictEqual(xpService.levelFromXp(2000), 3, 'xpService harus mengonversi XP ke level dengan tepat');
 
+const stickerUtils = require('../utils/sticker');
+assert.strictEqual(typeof stickerUtils.imageToStickerBuffer, 'function', 'stickerUtils.imageToStickerBuffer harus tersedia');
+assert.strictEqual(typeof stickerUtils.stickerWebpToPngBuffer, 'function', 'stickerUtils.stickerWebpToPngBuffer harus tersedia');
+
+const qrisUtils = require('../utils/qris');
+assert.strictEqual(typeof qrisUtils.sendDynamicQris, 'function', 'qrisUtils.sendDynamicQris harus tersedia');
+
+const animeImageService = require('../services/anime-image.service');
+assert.deepStrictEqual(Object.keys(animeImageService.GATEWAYS), ['pixiv', 'zerochan', 'danbooru'], 'Gateway waifu harus Pixiv, Zerochan, Danbooru');
+assert.strictEqual(typeof animeImageService.searchTags, 'function');
+assert.strictEqual(typeof animeImageService.fetchPosts, 'function');
+assert.strictEqual(typeof animeImageService.downloadGatewayImage, 'function');
+
+const databaseConfig = require('../config/database');
+assert.strictEqual(typeof databaseConfig.migrateTugasToTodos, 'function', 'Helper migrasi user_tugas -> user_todos harus tersedia');
+assert.strictEqual(fs.existsSync(path.join(root, 'commands', 'tugas.js')), false, 'commands/tugas.js harus sudah dihapus');
+
+const mediaService = require('../services/ai/media.service');
+assert.strictEqual(mediaService.convertAudioToWav, undefined, 'convertAudioToWav tidak terpakai harus sudah dihapus');
+
+const geminiProvider = require('../services/ai/providers/gemini');
+assert.strictEqual(geminiProvider.getShirokoModel, undefined, 'getShirokoModel tidak terpakai harus sudah dihapus');
+assert.strictEqual(geminiProvider.getAkademikModel, undefined, 'getAkademikModel tidak terpakai harus sudah dihapus');
+
+const state = require('../config/state');
+for (const deadKey of ['afkStatus', 'sesiPixiv', 'sesiModelGambar', 'groupSettings', 'mentionCooldowns']) {
+    assert.strictEqual(deadKey in state, false, `Dead key state.${deadKey} harus sudah dibersihkan`);
+}
+
+const generalContent = fs.readFileSync(path.join(root, 'commands', 'general.js'), 'utf8');
+assert.strictEqual(/,neko\b/i.test(generalContent), false, ',neko harus sudah dihapus dari menu');
+assert.strictEqual(/,bucin\b/i.test(generalContent), true, ',bucin harus tercantum di menu');
+
+const aiContent = fs.readFileSync(path.join(root, 'commands', 'ai.js'), 'utf8');
+assert.strictEqual(/\b',waifu'/.test(aiContent), false, 'commands/ai.js tidak boleh mengklaim command ,waifu lagi');
+
+const messageHandler = require('../handlers/message');
+assert.strictEqual(typeof messageHandler.registerMessageHandler, 'function', 'handlers/message harus mengekspor registerMessageHandler');
+const discordWaifu = require('../commands-dc/waifu');
+assert.strictEqual(typeof discordWaifu.handle, 'function', 'commands-dc/waifu harus mengekspor handle');
+assert.strictEqual(typeof discordWaifu.handleNext, 'function', 'commands-dc/waifu harus mengekspor handleNext');
+
+// Pastikan seluruh command yang tertulis di menu commands/general.js memiliki handler di commands/*.js
+const menuMatch = generalContent.match(/const teksMenu = `([\s\S]*?)`;/);
+assert(menuMatch, 'teksMenu di commands/general.js harus ditemukan');
+const menuCommands = [...new Set([...menuMatch[1].matchAll(/,(?:[a-z0-9_]+)/gi)].map(m => m[0].toLowerCase()))];
+const allCommandSources = fs.readdirSync(path.join(root, 'commands'))
+    .filter(f => f.endsWith('.js'))
+    .map(f => fs.readFileSync(path.join(root, 'commands', f), 'utf8'))
+    .join('\n');
+const gameKeys = Object.keys(GAMES).map(k => `,${k}`);
+for (const cmd of menuCommands) {
+    if (gameKeys.includes(cmd)) continue;
+    assert(
+        allCommandSources.toLowerCase().includes(cmd),
+        `Command menu ${cmd} tidak ditemukan implementasinya di folder commands/`
+    );
+}
+
 console.log(`Smoke test lulus: ${files.length} file JavaScript valid, roster ${WAIFU_CHARACTERS.length} waifu, parser Companion, 13 mini-game, dan services valid.`);
+process.exit(0);

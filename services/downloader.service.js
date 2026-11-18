@@ -199,7 +199,7 @@ async function downloadYouTube(url, type = 'mp4') {
 // ==========================================
 // 2B. TIKTOK DOWNLOADER (Referensi Elaina-MD aio.js)
 // ==========================================
-async function downloadTikTok(url) {
+async function fetchTikTokDetail(url) {
     try {
         const { data: body } = await axios.post(
             'https://www.tikwm.com/api/',
@@ -219,31 +219,43 @@ async function downloadTikTok(url) {
         );
 
         const res = body?.data;
-        if (res) {
-            const media = [];
-            if (Array.isArray(res.images) && res.images.length > 0) {
-                for (const imgUrl of res.images) {
-                    media.push({ type: 'image', url: imgUrl });
-                }
-            } else {
-                const rawVid = res.hdplay || res.play || res.wmplay;
-                if (rawVid) {
-                    const fullVid = String(rawVid).startsWith('http') ? rawVid : `https://www.tikwm.com${rawVid}`;
-                    media.push({ type: 'video', url: fullVid });
-                }
-            }
-
-            if (media.length > 0) {
+        if (body?.code === 0 && res) {
+            const normalizeTikWmUrl = (raw) => {
+                if (!raw) return null;
+                return String(raw).startsWith('http') ? raw : `https://www.tikwm.com${raw}`;
+            };
+            const playUrl = normalizeTikWmUrl(res.hdplay || res.play || res.wmplay);
+            const musicUrl = normalizeTikWmUrl(res.music);
+            const images = Array.isArray(res.images) ? res.images.map(normalizeTikWmUrl).filter(Boolean) : [];
+            if (images.length > 0 || playUrl) {
                 return {
                     title: res.title || 'TikTok Media',
                     author: res.author?.nickname || res.author?.unique_id || 'TikTok User',
-                    media
+                    images,
+                    play: playUrl,
+                    music: musicUrl,
+                    raw: res
                 };
             }
         }
     } catch {}
 
     throw new Error('Gagal mengunduh media TikTok.');
+}
+
+async function downloadTikTok(url) {
+    const detail = await fetchTikTokDetail(url);
+    const media = detail.images.length > 0
+        ? detail.images.map(imgUrl => ({ type: 'image', url: imgUrl }))
+        : (detail.play ? [{ type: 'video', url: detail.play }] : []);
+
+    if (!media.length) throw new Error('Gagal mengunduh media TikTok.');
+    return {
+        title: detail.title,
+        author: detail.author,
+        media,
+        music: detail.music
+    };
 }
 
 // ==========================================
@@ -530,6 +542,7 @@ module.exports = {
     detectPlatform,
     downloadInstagram,
     downloadYouTube,
+    fetchTikTokDetail,
     downloadTikTok,
     downloadPinterest,
     downloadFacebook,

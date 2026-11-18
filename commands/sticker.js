@@ -9,7 +9,7 @@ const { execFile } = require('child_process');
 const sharp = require('sharp');
 const ffmpegPath = require('ffmpeg-static');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
-const { tambahMetadataStiker } = require('../utils/sticker');
+const { tambahMetadataStiker, imageToStickerBuffer, stickerWebpToPngBuffer } = require('../utils/sticker');
 
 const QC_COLORS = {
     pink: '#f68ac9', blue: '#6cace4', red: '#f44336', green: '#4caf50',
@@ -178,12 +178,11 @@ async function handle(ctx) {
                 headers: { 'Content-Type': 'application/json' }
             });
 
-            const webpBuffer = await sharp(Buffer.from(response.data))
-                .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-                .webp({ quality: 90 })
-                .toBuffer();
-
-            const stikerFinal = await tambahMetadataStiker(webpBuffer, 'Quote Chat', username);
+            const stikerFinal = await imageToStickerBuffer(Buffer.from(response.data), {
+                packName: 'Quote Chat',
+                authorName: username,
+                quality: 90
+            });
             await sock.sendMessage(from, { sticker: stikerFinal }, { quoted: msg });
         } catch (error) {
             console.error('[QC] Gagal membuat quote stiker:', error.message);
@@ -314,12 +313,11 @@ async function handle(ctx) {
                 return true;
             }
 
-            const webpBuffer = await sharp(imgBuffer)
-                .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-                .webp({ quality: 90 })
-                .toBuffer();
-
-            const stikerFinal = await tambahMetadataStiker(webpBuffer, 'Emoji Kitchen', `${emoji1}+${emoji2}`);
+            const stikerFinal = await imageToStickerBuffer(imgBuffer, {
+                packName: 'Emoji Kitchen',
+                authorName: `${emoji1}+${emoji2}`,
+                quality: 90
+            });
             await sock.sendMessage(from, { sticker: stikerFinal }, { quoted: msg });
         } catch (error) {
             console.error('[EMOJIMIX] Error:', error.message);
@@ -358,10 +356,10 @@ async function handle(ctx) {
             const animated = isAnimatedWebp(mediaBuffer) || (meta.pages && meta.pages > 1);
 
             if (!animated) {
-                const pngBuffer = await sharp(mediaBuffer).png().toBuffer();
+                const pngBuffer = await stickerWebpToPngBuffer(mediaBuffer);
                 await sock.sendMessage(from, {
                     image: pngBuffer,
-                    caption: 'Nn... Stiker tersebut statis (tidak bergerak), jadi Shiroko ubah menjadi gambar PNG! 🖼️'
+                    caption: 'Nn... Stiker tersebut statis (tidak bergerak), jadi Shiroko konversi ke gambar PNG (sama seperti *,toimg*)! 🖼️'
                 }, { quoted: msg });
                 return true;
             }
@@ -457,11 +455,12 @@ async function handle(ctx) {
                         responseType: 'arraybuffer',
                         timeout: 30000
                     });
-                    const webpBuffer = await sharp(Buffer.from(fileBuffer), { animated: true })
-                        .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-                        .webp({ quality: 82 })
-                        .toBuffer();
-                    const stikerFinal = await tambahMetadataStiker(webpBuffer, packName, 'Bot Shiroko');
+                    const stikerFinal = await imageToStickerBuffer(Buffer.from(fileBuffer), {
+                        packName,
+                        authorName: 'Bot Shiroko',
+                        animated: true,
+                        quality: 82
+                    });
                     await sock.sendMessage(from, { sticker: stikerFinal }, { quoted: msg });
                     sentCount++;
                 } catch {}

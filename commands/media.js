@@ -8,7 +8,7 @@ const { exec } = require('child_process');
 const axios = require('axios');
 const state = require('../config/state');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
-const { tambahMetadataStiker } = require('../utils/sticker');
+const { tambahMetadataStiker, imageToStickerBuffer, stickerWebpToPngBuffer } = require('../utils/sticker');
 const { antrianGambar, prosesAntrianGambar, isComfyUIActive } = require('../services/comfyui.service');
 const sharp = require('sharp');
 const pixaiService = require('../services/pixai.service');
@@ -48,6 +48,25 @@ async function handle(ctx) {
             getAlbumMessagesForMessage, getImageMessage, reply, downloadMediaBaileys } = ctx;
     const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
 
+    function dispatchPixaiRender({ targetFrom, targetMsg, prompt, cost }) {
+        return pixaiService.tambahAntrianPixAI({
+            prompt,
+            senderId,
+            reply,
+            onSuccess: async (buffer) => {
+                await sock.sendMessage(targetFrom, {
+                    image: buffer,
+                    caption: `🎨 *[ PIXAI.ART GENERATED ]*\n\n*Prompt:* ${prompt}\n*Engine:* PixAI.art Anime Generator`
+                }, { quoted: targetMsg });
+            },
+            onError: async (error) => {
+                console.error('🚨 ERROR PIXAI:', error.message);
+                kembalikanLimit(senderId, cost);
+                await reply('❌ Nn... Gambar belum bisa dibuat sekarang. Silakan coba lagi nanti.');
+            }
+        });
+    }
+
     // ==========================================
     // HANDLER ,PIXAI (PIXAI.ART ANIME GENERATOR)
     // ==========================================
@@ -64,23 +83,7 @@ async function handle(ctx) {
             return true;
         }
 
-        const pos = pixaiService.tambahAntrianPixAI({
-            prompt: prompt,
-            senderId: senderId,
-            reply: reply,
-            onSuccess: async (buffer) => {
-                await sock.sendMessage(from, {
-                    image: buffer,
-                    caption: `🎨 *[ PIXAI.ART GENERATED ]*\n\n*Prompt:* ${prompt}\n*Engine:* PixAI.art Anime Generator`
-                }, { quoted: msg });
-            },
-            onError: async (error) => {
-                console.error('🚨 ERROR PIXAI:', error.message);
-                kembalikanLimit(senderId, cost);
-                await reply('❌ Nn... Gambar belum bisa dibuat sekarang. Silakan coba lagi nanti.');
-            }
-        });
-
+        const pos = dispatchPixaiRender({ targetFrom: from, targetMsg: msg, prompt, cost });
         await reply(`🎨 *[ PIXAI.ART ANIME GENERATOR ]*\n\nNn... Pesanan diterima! Posisi antreanmu saat ini: *${pos}*.\nMohon tunggu sebentar ya, Sensei... 🐺✨`);
         return true;
     }
@@ -278,9 +281,7 @@ async function handle(ctx) {
                     return true;
                 }
 
-                const { dbPremium } = require('../config/db');
-                const dbEntry = dbPremium[senderId];
-                const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
+                const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
                 if (!isPremium && !isOwner) {
                     await reply('❌ Nn... Mesin ComfyUI ini mengkonsumsi daya render yang sangat besar. Akses ke mesin ini hanya diizinkan untuk pelanggan *VIP Premium*.\n\nKetik *,premium* untuk berlangganan.');
                     return true;
@@ -340,23 +341,7 @@ async function handle(ctx) {
                 const targetMsg = sesi.msg;
                 delete state.sesiArisu[senderId];
 
-                const pos = pixaiService.tambahAntrianPixAI({
-                    prompt: promptMentah,
-                    senderId: senderId,
-                    reply: reply,
-                    onSuccess: async (buffer) => {
-                        await sock.sendMessage(targetFrom, {
-                            image: buffer,
-                            caption: `🎨 *[ PIXAI.ART GENERATED ]*\n\n*Prompt:* ${promptMentah}\n*Engine:* PixAI.art Anime Generator`
-                        }, { quoted: targetMsg });
-                    },
-                    onError: async (error) => {
-                        console.error('🚨 ERROR PIXAI:', error.message);
-                        kembalikanLimit(senderId, cost);
-                        await reply('❌ Nn... Gambar belum bisa dibuat sekarang. Silakan coba lagi nanti.');
-                    }
-                });
-
+                const pos = dispatchPixaiRender({ targetFrom, targetMsg, prompt: promptMentah, cost });
                 await reply(`🎨 *[ PIXAI.ART ANIME GENERATOR ]*\n\nNn... Pesanan diterima! Posisi antreanmu saat ini: *${pos}*.\nMohon tunggu sebentar ya, Sensei... 🐺✨`);
                 return true;
 
@@ -929,9 +914,6 @@ async function handle(ctx) {
                 return true;
             }
             try {
-                const tempDir = path.join(__dirname, '..', 'temp');
-                if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir);
-
                 let failed = 0;
                 // Beri waktu bagi event album lain yang datang berurutan untuk
                 // masuk cache sebelum foto-foto mulai diproses.
@@ -946,24 +928,16 @@ async function handle(ctx) {
                     ? `Nn... Mencetak ${targets.length} foto album menjadi stiker. Mohon tunggu...`
                     : 'Nn... Sedang mencetak stiker di server lokal. Mohon tunggu...');
                 for (const [index, target] of targets.entries()) {
-                    const mediaBuffer = await downloadMediaBaileys(getImageMessage(target) || target, 'image');
-                    const namaFile = `stiker_${Date.now()}_${index}`;
-                    const tempInput = path.join(tempDir, `${namaFile}.jpg`);
-                    const tempOutput = path.join(tempDir, `${namaFile}.webp`);
                     try {
-                        fs.writeFileSync(tempInput, mediaBuffer);
-                        const command = `ffmpeg -y -i "${tempInput}" -vcodec libwebp -vf "scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -lossless 0 -qscale 50 -preset default -loop 0 -an -vsync 0 "${tempOutput}"`;
-                        await new Promise((resolve, reject) => exec(command, (err, _stdout, stderr) => err ? reject(new Error(stderr || err.message)) : resolve()));
-                        const webpBuffer = fs.readFileSync(tempOutput);
-                        const stikerFinal = await tambahMetadataStiker(webpBuffer, "Dibuat oleh", "Bot Shiroko");
+                        const mediaBuffer = await downloadMediaBaileys(getImageMessage(target) || target, 'image');
+                        const stikerFinal = await imageToStickerBuffer(mediaBuffer, {
+                            packName: 'Dibuat oleh',
+                            authorName: 'Bot Shiroko'
+                        });
                         await sock.sendMessage(from, { sticker: stikerFinal }, { quoted: msg });
                     } catch (stickerError) {
                         failed++;
                         console.error(`🚨 ERROR STIKER #${index + 1}:`, stickerError.message);
-                    } finally {
-                        for (const file of [tempInput, tempOutput]) {
-                            if (fs.existsSync(file)) fs.unlinkSync(file);
-                        }
                     }
                 }
                 if (failed > 0) await reply(`Nn... ${failed} foto gagal dicetak, tetapi stiker lainnya tetap dikirim.`);
@@ -996,10 +970,8 @@ async function handle(ctx) {
             const stickerMessageObject = quotedMsg.stickerMessage;
             const mediaBuffer = await downloadMediaBaileys(stickerMessageObject, 'sticker');
 
-            // Konversi dari WebP ke PNG berkualitas tinggi
-            const pngBuffer = await sharp(mediaBuffer)
-                .png({ quality: 100 })
-                .toBuffer();
+            // Konversi dari WebP ke PNG berkualitas tinggi via helper terpusat
+            const pngBuffer = await stickerWebpToPngBuffer(mediaBuffer);
 
             await sock.sendMessage(from,
                 {

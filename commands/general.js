@@ -2,13 +2,14 @@
 // COMMAND: GENERAL — Menu, Ping, Cekid, Limit, Nak Coba
 // ==========================================
 const { ID_OWNER, JATAH_HARIAN } = require('../config/constants');
-const { dbLimit, dbRole, dbCoba, dbPremium, simpanCoba } = require('../config/db');
+const { dbLimit, dbRole, dbCoba, simpanCoba } = require('../config/db');
 const prayerService = require('../services/prayer.service');
 const afkService = require('../services/afk.service');
 const xpService = require('../services/xp.service');
+const AIProvider = require('../services/ai/AIProvider');
 
 async function handle(ctx) {
-    const { sock, senderId, isOwner, isGroup, from, textClean, textLower, msg, reply } = ctx;
+    const { sock, senderId, isOwner, isGroup, from, textClean, textLower, msg, reply, callTarget } = ctx;
 
     // ==========================================
     // AFK GRUP
@@ -100,8 +101,7 @@ async function handle(ctx) {
         const profile = xpService.getProfile(senderId);
         const level = xpService.levelFromXp(profile.xp);
 
-        const dbEntry = dbPremium[senderId];
-        const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
+        const isPremium = AIProvider.hasActivePremium(senderId, callTarget ? `${callTarget}@s.whatsapp.net` : null);
         const statusPremium = isPremium ? 'Ya' : 'Tidak';
 
         const teksMenu = `*╔═══「 INFORMASI USER 」*
@@ -133,7 +133,7 @@ async function handle(ctx) {
 *║* ➸ ,capcut
 *║* ➸ ,spotify
 *║* ➸ ,mediafire
-*║* ➸ ,tiktok
+*║* ➸ ,tiktok / ,tt (Interaktif)
 *║* 
 *╠═══「 STIKER & KREATIF VIRAL 」*
 *║* ➸ ,qc (Quote Chat to Sticker)
@@ -169,6 +169,7 @@ async function handle(ctx) {
 *║* ➸ ,caklontong
 *║* ➸ ,family100
 *║* ➸ ,tod / ,truth / ,dare
+*║* ➸ ,bucin / ,gombal
 *║* ➸ ,tebakgambar
 *║* ➸ ,tebaklagu
 *║* ➸ ,tebaklirik
@@ -185,7 +186,7 @@ async function handle(ctx) {
 *║* ➸ ,nyerah
 *║* ➸ ,stopgame
 *║* 
-*╠═══「 AKADEMIK & TUGAS 」*
+*╠═══「 AKADEMIK 」*
 *║* ➸ ,pddikti (Cek Mahasiswa/Dosen/PT)
 *║* ➸ ,nulis (Tulis Kertas Folio)
 *║* ➸ ,humanize (AI Anti-Detector)
@@ -194,17 +195,13 @@ async function handle(ctx) {
 *║* ➸ ,para
 *║* ➸ ,ringkas
 *║* ➸ ,ide
-*║* ➸ ,simpan_tugas
-*║* ➸ ,tugas
-*║* ➸ ,hapus_tugas
 *║* 
 *╠═══「 ANIME & BLUE ARCHIVE 」*
 *║* ➸ ,bachar / ,schale (Info Murid Kivotos)
 *║* ➸ ,whatanime (Trace.moe)
-*║* ➸ ,pixiv / ,next
-*║* ➸ ,waifu
+*║* ➸ ,waifu <karakter> (Pixiv/Zerochan/Danbooru)
+*║* ➸ ,pixiv <karakter> / ,next
 *║* ➸ ,gacha
-*║* ➸ ,neko
 *║* 
 *╠═══「 USER & LEVELING 」*
 *║* ➸ ,profile

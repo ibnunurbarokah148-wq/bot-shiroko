@@ -11,7 +11,6 @@ const state = require('../config/state');
 const alarm = require('../commands/alarm');
 const lms = require('../commands/lms');
 const supervisi = require('../commands/supervisi');
-const tugas = require('../commands/tugas');
 const topup = require('../commands/topup');
 const premium = require('../commands/premium');
 const jadibot = require('../commands/jadibot');
@@ -289,9 +288,9 @@ function registerMessageHandler(sock, isJadibot = false) {
         // HANDLER KHUSUS GHOST MODE (,kepo)
         // ==========================================
         if (textLower === ',kepo' || textLower === ',snipe') {
-            const { dbPremium } = require('../config/db');
-            const dbEntry = dbPremium[senderId];
-            const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
+            const AIProvider = require('../services/ai/AIProvider');
+            const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
+            const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
             
             if (!isPremium && !isOwner) {
                 await reply('❌ Nn... Fitur *,kepo* (Ghost Mode) dikunci secara eksklusif untuk pengguna VIP Premium.\n\nKetik *,premium* untuk berlangganan.');
@@ -354,7 +353,6 @@ function registerMessageHandler(sock, isJadibot = false) {
             if (await reminder.handle(ctx)) return;
             if (await supervisi.handle(ctx)) return;
             if (await lms.handle(ctx)) return;
-            if (await tugas.handle(ctx)) return;
             if (await jadibot.handle(ctx)) return;
             if (await premium.handle(ctx)) return;
             if (await topup.handle(ctx)) return;

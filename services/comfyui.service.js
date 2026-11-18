@@ -102,7 +102,7 @@ async function prosesAntrianGambar() {
                         await reply('⚠️ *Mesin Vast.ai gagal merespons setelah menunggu lama.*\nNn... Silakan coba lagi atau gunakan mesin Arisu SDXL.');
                     } else {
                         if (process.env.ARISU_API_KEY) {
-                            state.sesiArisu[senderId] = { promptMentah, msg, from };
+                            state.sesiArisu[senderId] = { step: 2, provider: 'arisu', promptMentah, msg, from };
                             await reply('⚠️ *Mesin Vast.ai gagal merespons setelah menunggu lama.*\n\nNn... Shiroko mengalihkan ke satelit *ArisuSoft*.\nBalas dengan angka untuk memilih model:\n\n1️⃣ *SDXL Turbo* (Butuh tambahan 3 limit)\n2️⃣ *Agnes 2.0* (Butuh tambahan 1 limit)\n3️⃣ *Agnes 2.1* (Butuh tambahan 1 limit)\n\n_Ketik *batal* untuk mengembalikan token limit awalmu._');
                         } else {
                             kembalikanLimit(senderId);
@@ -267,7 +267,7 @@ async function prosesAntrianGambar() {
                             throw new Error("API Key ArisuSoft belum dikonfigurasi di .env (ARISU_API_KEY)");
                         }
                         // Set sesi interaktif
-                        state.sesiArisu[senderId] = { promptMentah, msg, from };
+                        state.sesiArisu[senderId] = { step: 2, provider: 'arisu', promptMentah, msg, from };
                         await reply('⚠️ *Mesin lokal sedang offline.*\n\nNn... Shiroko bisa mengalihkan render ini ke satelit *ArisuSoft*.\nBalas dengan angka untuk memilih model:\n\n1️⃣ *SDXL Turbo* (Butuh tambahan 3 limit)\n2️⃣ *Agnes 2.0* (Butuh tambahan 1 limit)\n3️⃣ *Agnes 2.1* (Butuh tambahan 1 limit)\n\n_Ketik *batal* untuk mengembalikan token limit awalmu._');
                     }
                 } catch (arisuErr) {

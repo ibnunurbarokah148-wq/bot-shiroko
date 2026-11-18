@@ -1,134 +1,145 @@
-# Bot Shiroko (Sunaookami Shiroko WhatsApp Multi-Device Assistant)
+# Bot Shiroko (Sunaookami Shiroko WhatsApp & Discord Multi-Device Assistant)
 
-Bot WhatsApp pintar berbasis **Node.js** dan **Baileys** dengan kepribadian karakter **Sunaookami Shiroko** (*Blue Archive*). Dirancang dengan arsitektur *multi-provider AI engine*, *All-in-One Media Downloader*, *Viral Sticker & Creative Studio*, integrasi sistem akademik kampus (SPADA / LMS & Supervisi Magang), *Voice/Music Call AI* interaktif, *Waifu Relationship System*, 13+ Mini Games & Leveling, hingga *Minecraft Bot Controller* dalam satu ekosistem terpadu.
+Bot WhatsApp berbasis **Node.js** dan **Baileys** (disertai integrasi **Discord** pada [`bot-dc.js`](bot-dc.js)) dengan kepribadian karakter **Sunaookami Shiroko** (*Blue Archive*). Dirancang dengan arsitektur *multi-provider AI engine*, *All-in-One Media Downloader*, *Viral Sticker & Creative Studio*, sistem akademik & ujian LMS, *Supervisi Magang*, *Voice/Music Call AI* interaktif, *Waifu Roleplay Companion*, **3-Gateway Anime Art Discovery** (*Pixiv / Zerochan / Danbooru*), 13+ Mini Games & Leveling, hingga *Minecraft Bot Controller* dalam satu ekosistem terpadu.
 
-> **Prefix Command Default:** Menggunakan tanda koma **`,`** (contoh: `,menu`, `,help`, `,dl`, `,qc`, `,brat`). Bot juga merespons sapaan natural seperti *"halo shiroko"* atau pesan teks biasa (chat AI langsung).
+> **Prefix Command Default:**
+> - **WhatsApp:** tanda koma **`,`** (contoh: `,menu`, `,dl`, `,qc`, `,waifu shiroko`). Bot juga merespons sapaan natural seperti *"halo shiroko"* atau pesan teks biasa (chat AI langsung).
+> - **Discord (`bot-dc.js`):** tetap mempertahankan tanda seru **`!`** (contoh: `!waifu shiroko`, `!next`, `!gacha`, `!gambar`).
 
 ---
 
 ## ✨ Update Terbaru (Major Feature & Stability Release)
 
-Berikut adalah pembaruan besar yang baru saja diimplementasikan dan diperbaiki:
+Berikut adalah pembaruan besar yang telah diimplementasikan:
 
-1. **Migrasi Prefix ke Koma (`,`)**: Seluruh command kini menggunakan prefix `,` yang lebih ergonomis di keyboard HP maupun PC.
+1. **Multi-Gateway Anime Visual & Tag Discovery (`,waifu` WA & `!waifu` Discord)**:
+   - Saat menjalankan `,waifu <karakter>` (WA) atau `!waifu <karakter>` (Discord), pengguna memilih salah satu dari 3 gateway: **Pixiv**, **Zerochan**, atau **Danbooru**.
+   - Bot terlebih dahulu melakukan pencarian daftar tag/karakter (Pixiv mendukung tag Jepang + prioritas artwork `100users入り` / bookmark populer; Zerochan list karakter/kostum; Danbooru tag terurut berdasarkan `post_count`).
+   - Pengguna cukup membalas nomor urut tag yang diinginkan, lalu dapat menekan/mengetik `,next` (WA) atau **`Next ⏭️` / `!next`** (Discord) untuk melanjutkan pencarian gambar berikutnya.
 2. **All-in-One (AIO) Media Downloader**:
    - **Auto-Detect Link** (`,dl` / `,aio`) untuk mengunduh otomatis dari TikTok, Instagram, YouTube, Twitter/X, Facebook, dan CapCut.
-   - **TikTok Downloader** (`,tiktok` / `,tt`) mendukung video *no-watermark* dan *slideshow* foto via TikWM.
-   - **YouTube Video & Audio** (`,ytmp4`, `,ytmp3`, `,play`) dengan *multi-fallback converter* + `yt-dlp`.
-   - **Instagram, Twitter/X, Facebook, Pinterest, CapCut, Google Drive, MediaFire** dengan *scraper* dan *fallback* API berlapis.
+   - **TikTok Downloader Interaktif** (`,tiktok` / `,tt`) berbagi backend `services/downloader.service.js` yang sama dengan `,dl`, dengan menu interaktif pilih kirim album foto, audio MP3, atau konversi thumbnail menjadi stiker.
+   - **YouTube Video & Audio** (`,ytmp4`, `,ytmp3`) dengan *multi-fallback converter* + `yt-dlp`.
+   - **Instagram, Twitter/X, Facebook, Pinterest, CapCut, Spotify, MediaFire** dengan *scraper* dan *fallback* API berlapis.
 3. **Sticker & Creative Viral Studio**:
-   - **Quote Chat (`,qc`)**: Pembuat stiker balon chat ala Telegram/WA dengan **45+ pilihan warna** (contoh: `,qc pink halo sensei`) dan deteksi foto profil otomatis.
-   - **Brat Generator Statis & Video Animasi (`,brat`, `,bratvid`, `,bratgreen`)**: Mendukung stiker teks Brat charli xcx statis, animasi teks berjalan (*animated WebP*), serta *local SVG fallback* anti-down.
+   - **Quote Chat (`,qc`)**: Pembuat stiker balon chat ala Telegram/WA dengan pilihan warna dan deteksi foto profil otomatis.
+   - **Brat Generator Statis & Video Animasi (`,brat`, `,bratvid`, `,bratgreen`)**: Mendukung stiker teks Brat statis, animasi teks berjalan (*animated WebP*), serta *local SVG fallback* anti-down.
    - **EmojiMix Kitchen (`,emojimix` / `,emix`)**: Menggabungkan 2 emoji menjadi 1 stiker unik langsung via *Google Emoji Kitchen CDN* (contoh: `,emix 😂+🔥`).
    - **Sticker to Video/Image (`,tovideo` / `,tovid` / `,toimg`)**: Mengubah stiker gerak (*animated WebP*) menjadi video `.mp4` (via `sharp` + `ffmpeg`) atau stiker statis menjadi `.png`.
    - **Telegram Sticker Importer (`,telestick`)**: Mengunduh satu pak stiker Telegram menjadi stiker WhatsApp.
 4. **WhatsApp Utility & OSINT Tools**:
-   - **Read View Once (`,rvo`)**: Membuka foto, video, atau voice note * sekali lihat (View Once)* secara instan.
+   - **Read View Once (`,rvo`)**: Membuka foto, video, atau voice note *sekali lihat (View Once)* secara instan.
    - **Multi-Host Media Uploader (`,tourl`)**: Mengubah foto/video/dokumen menjadi link publik via *Catbox.moe*, *Qu.ax*, dan *Litterbox*.
    - **Web Screenshot (`,ssweb`)**: Mengambil tangkapan layar website mode Desktop maupun HP (`--mobile`).
-   - **TempMail Generator & Inbox (`,tempmail`)**: Membuat email sementara instan (`temp-mail.io`) dengan memori sesi otomatis & pembaca kotak masuk OTP/pesan.
-   - **Music Recognizer (`,whatmusic` / `,shazam`)**: Mendeteksi judul lagu dari potongan audio/video (AudD + AI Audio Analysis fallback).
+   - **TempMail Generator & Inbox (`,tempmail`)**: Membuat email sementara instan dengan pembaca kotak masuk OTP/pesan.
+   - **Music Recognizer (`,whatmusic` / `,shazam`)**: Mendeteksi judul lagu dari potongan audio/video.
 5. **Blue Archive & Anime Intelligence**:
-   - **SchaleDB Character Info (`,bachar` / `,schale`)**: Database lengkap murid *Blue Archive* langsung dari SchaleDB resmi (stats, senjata, *school*, *role*, *mystic*, dan potret karakter).
-   - **WhatAnime Scene Finder (`,whatanime` / `,animeapaini`)**: Mencari judul anime, episode, dan *timestamp* dari tangkapan layar adegan anime (`trace.moe` + fallback checker).
-   - **Anime & Manga Info (`,anime`, `,manga`, `,waifu`, `,neko`)**.
+   - **SchaleDB Character Info (`,bachar` / `,schale`)**: Database murid *Blue Archive* langsung dari SchaleDB (stats, senjata, *school*, *role*, *mystic*, dan potret karakter).
+   - **WhatAnime Scene Finder (`,whatanime` / `,animeapaini`)**: Mencari judul anime, episode, dan *timestamp* dari tangkapan layar adegan anime (`trace.moe`).
 6. **Akademik & Produktivitas Kampus**:
    - **Cek Data PDDIKTI (`,pddikti`)**: Pencarian profil Mahasiswa, Dosen, dan Perguruan Tinggi seluruh Indonesia.
-   - **AI Text Humanizer (`,humanize`)**: Mengubah tulisan kaku/terdeteksi AI menjadi bahasa manusia natural.
-   - **Nulis Buku Otomatis (`,nulis`)**: Mengubah teks ketikan menjadi foto tulisan tangan di atas kertas buku tulis.
-7. **13+ Mini Games, XP/Leveling, Reminder & Moderasi Grup**:
-   - Penambahan game interaktif (`,susunkata`, `,asahotak`, `,siapakahaku`, `,tekateki`, `,math`, `,caklontong`, `,suit`, `,slot`, `,tod` Truth or Dare, `,family100`, `,tebakkata`, `,tebakgambar`, `,bom`).
-   - Sistem **Leveling & XP** otomatis tiap mengobrol (`,level`, `,rank`, `,leaderboard`).
-   - Sistem **Reminder & Todo List** pribadi (`,ingatkan 10m Matikan kompor`, `,todo`).
-   - **Anti-Judol & Anti-Phishing Otomatis (`,antijudol`)** untuk grup WhatsApp serta **Info Gempa BMKG Real-Time (`,gempa`)** beserta peta guncangan (*shakemap*).
+   - **AI Text Humanizer (`,humanize`)** & **Nulis Buku Otomatis (`,nulis`)**.
+   - **Asisten Riset & Parafrase**: `,karyailmiah`, `,jurnal`, `,para`, `,ringkas`, `,ide`.
+7. **13+ Mini Games, XP/Leveling, Reminder/Todo & Moderasi Grup**:
+   - **Game Kuis & Hiburan**: `,game`, `,caklontong`, `,family100`, `,tebakgambar`, `,tebaklagu`, `,tebaklirik`, `,tebakkata`, `,siapakahaku`, `,asahotak`, `,susunkata`, `,tekateki`, `,tebakhewan`, `,tebakfilm`, `,tebaktebakan`, `,tod` (*Truth or Dare*), dan `,bucin` / `,gombal`.
+   - **Leveling, Reminder & Todo**: `,level`, `,top`, `,daily`, `,remind` / `,ingatkan`, dan `,todo` (dengan alias kompatibilitas `,tugas`, `,list_tugas`, `,simpan_tugas`, `,hapus_tugas` yang datanya otomatis dimigrasikan ke SQLite `user_todos`).
+   - **Anti-Judol, Anti-Link, Anti-Spam (`,antijudol`, `,antilink`, `,antispam`)** serta **Info Gempa BMKG Real-Time (`,gempa`)**.
 
 ---
 
 ## 📋 Daftar Lengkap Fitur Bot Shiroko
 
-### 1. 🧠 Multi-Provider AI Engine & Vision
-- **Smart Auto-Routing & Fallback**: Mendukung **Groq** (`llama-3.3-70b`), **Google Gemini**, **OpenRouter**, **DeepSeek**, **Together AI**, **Mistral**, **Cohere**, **xAI (Grok)**, dan **Z.ai**.
-- **AI Multimodal & Vision**: Kirim foto/stiker untuk dianalisis, dibaca teksnya (OCR), atau dikomentari oleh Shiroko.
-- **Voice Note Recognition (STT & TTS)**: Kirim *Voice Note* ke bot, Shiroko akan mentranskripsi suara dan membalas dengan teks atau suara anime Jepang (Voicevox TTS).
-- **Web Search Real-Time**: Terintegrasi dengan **Tavily Search API** dan **Google Custom Search** untuk informasi berita/fakta terkini.
-- **Per-User Chat Memory**: Menyimpan riwayat konteks obrolan per pengguna (SQLite) dan merangkum memori jangka panjang secara otomatis.
+### 1. 🧠 Multi-Provider AI Engine & Roleplay Persona
+- **Smart Auto-Routing & Fallback**: Mendukung **Groq**, **Google Gemini**, **OpenRouter**, **DeepSeek**, **Together AI**, **Mistral**, **Cohere**, **xAI (Grok)**, **Z.ai**, dan **OpenAI**.
+- **AI Multimodal & Vision**: Kirim foto/stiker untuk dianalisis atau dikomentari oleh Shiroko.
+- **Voice Note Recognition (STT & TTS)**: Kirim *Voice Note* ke bot, atau gunakan `,dengar` / `,transkrip` untuk transkripsi audio dan `,tts` / `,suara` untuk suara AI.
+- **Persona & Memori**: `,aimode`, `,peran` / `,profesi`, `,mood` / `,resetmood`, `,mybini` / `,bini` / `,gantiwaifu`, `,waifustatus`, `,stopwaifu`, `,lupa` (hapus memori obrolan).
 
 ### 2. 📥 All-in-One (AIO) Media Downloader
-- `,dl <url>` / `,aio <url>` — Auto-detect link sosial media & unduh otomatis.
-- `,tiktok <url>` / `,tt <url>` — Unduh video TikTok tanpa watermark & album slide foto.
-- `,ig <url>` / `,igdl <url>` — Unduh Reels, Post, dan Story Instagram.
+- `,dl <url>` / `,aio <url>` — Auto-detect link sosial media & unduh langsung.
+- `,tiktok <url>` / `,tt <url>` — Mode interaktif TikTok (video no-watermark, slide album foto/stiker, & audio MP3).
+- `,ig <url>` / `,igdl <url>` / `,reels <url>` — Unduh Reels, Post, dan Story Instagram.
 - `,ytmp4 <url>` & `,ytmp3 <url>` — Unduh video MP4 atau audio MP3 dari YouTube.
-- `,play <judul lagu>` — Cari dan putar lagu langsung dari YouTube.
 - `,fb <url>` — Unduh video Facebook HD/SD.
-- `,tw <url>` / `,twitter <url>` — Unduh video/foto dari X (Twitter).
+- `,tw <url>` / `,twitter <url>` / `,x <url>` — Unduh video/foto dari X (Twitter).
 - `,pin <kata kunci / url>` — Cari gambar atau unduh video/foto dari Pinterest.
 - `,capcut <url>` — Unduh template video CapCut tanpa watermark.
-- `,gdrive <url>` & `,mediafire <url>` — Unduh file langsung dari Google Drive & MediaFire.
+- `,spotify <url / judul>` — Cari/unduh lagu Spotify.
+- `,mediafire <url>` — Unduh file dari MediaFire.
 
-### 3. 🎨 Sticker & Creative Viral Studio
-- `,s` / `,stiker` — Ubah foto, GIF, atau video pendek menjadi stiker WhatsApp.
-- `,qc [warna] <teks>` — Buat stiker *Quote Chat* (mendukung 45+ warna & reply pesan orang lain).
+### 3. 🎨 Sticker, Image Gen & Creative Viral Studio
+- `,stiker` — Ubah foto, GIF, atau video pendek menjadi stiker WhatsApp.
+- `,qc [warna] <teks>` — Buat stiker *Quote Chat* (reply pesan orang lain atau teks langsung).
 - `,brat <teks>` & `,bratgreen <teks>` — Buat stiker teks ala album *Brat* (putih & hijau neon).
 - `,bratvid <teks>` — Buat stiker animasi video teks *Brat* berjalan.
 - `,emojimix 😂+🔥` / `,emix` — Gabungkan dua emoji menjadi satu stiker baru.
-- `,smeme <atas>|<bawah>` — Buat stiker meme dengan teks atas dan bawah dari foto/stiker.
+- `,meme <atas|bawah>` — Buat gambar/stiker meme dengan teks atas dan bawah dari foto.
+- `,wm <author|pack>` — Ubah watermark/EXIF pack stiker.
 - `,tovideo` / `,tovid` — Ubah stiker bergerak (animated WebP) menjadi video MP4.
 - `,toimg` — Ubah stiker menjadi gambar PNG.
 - `,telestick <url>` — Import seluruh paket stiker dari link Telegram ke WhatsApp.
-- `,aiimg <prompt>` — Generate gambar ilustrasi AI dari deskripsi teks.
+- `,gambar <prompt>` — Generate gambar AI via multi-provider (Arisu / ComfyUI, Pollinations, SubNP, PixAI).
+- `,pixai`, `,buatpixai`, `,cekpixai`, `,setpixai` — Render ilustrasi PixAI dan pengelolaan token akun.
+- `,hd` — Tingkatkan resolusi & kejernihan foto (*upscale* AI).
 
 ### 4. 🛠️ WhatsApp Utility & Productivity Tools
 - `,rvo` — Buka pesan *View Once* (sekali lihat) untuk foto, video, dan audio.
-- `,tourl` — Upload media (foto/video/file) menjadi URL publik permanen/semi-permanen.
+- `,tourl` — Upload media (foto/video/file) menjadi URL publik (*Catbox*, *Qu.ax*, *Litterbox*).
 - `,ssweb <url> [--mobile]` — Ambil screenshot halaman website secara penuh.
-- `,tempmail` & `,tempmail inbox` — Buat email sementara & cek pesan/kode OTP masuk.
+- `,tempmail` — Buat email sementara & cek pesan/kode OTP masuk.
 - `,whatmusic` / `,shazam` — Identifikasi judul lagu dan penyanyi dari potongan audio/video.
-- `,tr <kode_bahasa> <teks>` — Terjemahkan bahasa secara instan.
-- `,kbbi <kata>` — Cek arti kata di Kamus Besar Bahasa Indonesia.
-- `,ocr` — Ekstrak tulisan dari gambar/foto secara akurat.
-- `,qr <teks/link>` — Buat kode QR dari teks atau tautan.
-- `,remini` / `,hd` — Perjelas dan tingkatkan resolusi foto buram.
-- `,removebg` / `,nobg` — Hapus latar belakang foto secara otomatis.
-- `,fetch <url>` — Inspeksi *response* HTTP / JSON / halaman dari sebuah URL.
+- `,pdf2jpg` — Konversi halaman file PDF menjadi gambar JPG.
+- `,kepo` / `,snipe` — Pantau pesan yang dihapus/diedit di grup (VIP).
+- `,jadwal`, `,afk`, `,afklist`, `,back`, `,ping`, `,limit`, `,cekid`, `,menu`.
 
-### 5. 🎓 Akademik, Kampus (LMS SPADA) & Supervisi Magang
-- `,akademik <pertanyaan>` — Asisten pengerjaan tugas kuliah, rangkuman jurnal, dan penjelasan materi.
+### 5. 🎓 Akademik, Kampus, Ujian & Supervisi Magang
+- `,karyailmiah`, `,jurnal`, `,para`, `,ringkas`, `,ide` — Asisten pengerjaan tugas kuliah, rangkuman jurnal, dan parafrase.
 - `,pddikti <nama/nim>` — Cari data mahasiswa, dosen, atau kampus terdaftar di PDDIKTI.
-- `,humanize <teks>` — Parafrase & humanisasi teks AI agar lolos deteksi AI detector.
-- `,nulis <teks>` — Konversi teks menjadi foto tulisan tangan di buku tulis.
-- `,dokumen` / `,buatpdf` / `,buatword` / `,buatppt` — Buat file laporan `.pdf`, `.docx`, atau presentasi `.pptx` otomatis.
-- `,lms` / `,spada` — Cek tugas aktif, jadwal kuis, dan pantau pengumuman dari LMS kampus (Moodle/SPADA).
-- `,supervisi` — Automasi pengisian logbook/laporan supervisi magang lengkap dengan titik koordinat GPS dan dokumentasi.
+- `,humanize <teks>` — Parafrase & humanisasi teks AI agar lebih natural.
+- `,nulis <teks>` — Konversi teks menjadi foto tulisan tangan di kertas folio.
+- `,reg_guru`, `,reg_siswa`, `,submit_reg`, `,tambah_soal`, `,list_soal`, `,hapus_soal`, `,ujian`, `,resign` — Sistem pendaftaran role dan ujian soal kampus.
+- `,daftar_anggota`, `,daftar_tugas`, `,tambah_panitia`, `,cabut_divisi`, `,tambah_tugas`, `,selesai_tugas` — Koordinasi divisi & tugas panitia.
+- `,supervisi`, `,ceknilai`, `,podcast` — Pendampingan & evaluasi supervisi magang.
 
-### 6. 🌸 Blue Archive, Anime Intel & Waifu Companion
+### 6. 🌸 Blue Archive, Anime Discovery & Discord Parity
 - `,bachar <nama>` / `,schale <nama>` — Lihat profil lengkap murid Blue Archive dari SchaleDB.
 - `,whatanime` / `,animeapaini` — Cari judul anime dan menit adegan dari potongan gambar.
-- `,anime <judul>` & `,manga <judul>` — Cari sinopsis, rating, dan info anime/manga dari MyAnimeList.
-- `,waifu` & `,neko` — Kirim gambar ilustrasi karakter anime acak berkualitas tinggi.
-- `,status` / `,afeksi` — Cek status hubungan (*Affection Points* & *Mood*) dengan Shiroko.
-- `,kencan` & `,gift` — Ajak Shiroko berkencan virtual atau berikan hadiah item untuk menaikkan level afeksi.
+- `,waifu <karakter>` (WA) & `!waifu <karakter>` (Discord) — Pencarian gambar interaktif 3 gateway (**Pixiv**, **Zerochan**, **Danbooru**) dengan list pilihan tag/karakter dulu dan dukungan tombol/command lanjutan (`,next` / `!next`).
+- `,pixiv <karakter>` & `,next` — Pintasan langsung mencari tag Jepang & artwork populer Pixiv.
+- `,gacha` (WA) & `!gacha` (Discord) — Tarik ilustrasi anime acak (*SFW/NSFW sesuai kebijakan VIP / channel NSFW*).
 
 ### 7. 📞 Interactive Voice Call AI & Music Call
-- `,callme` — Minta Shiroko menelepon nomor WhatsApp-mu dan mengobrol langsung lewat suara (via WebRTC Bridge + Whisper STT + AI TTS).
-- `,callmusic <judul lagu>` — Minta Shiroko meneleponmu dan memutarkan lagu pilihanmu langsung di dalam panggilan suara WhatsApp.
+- `,callai` / `,telponai` — Minta Shiroko menelepon nomor WhatsApp-mu dan mengobrol lewat suara (WebRTC Bridge + STT + TTS), `,callstatus`, `,hangup`.
+- `,play <judul lagu>` — Putar lagu di dalam panggilan suara WhatsApp, lengkap dengan kontrol `,pause`, `,resume`, `,skip`, `,stopmusic`, dan `,queue`.
 
-### 8. 🎮 13+ Mini Games, XP Leveling & Ekonomi
-- **Kuis & Teka-Teki**: `,family100`, `,tebakkata`, `,tebakgambar`, `,susunkata`, `,asahotak`, `,siapakahaku`, `,tekateki`, `,caklontong`, `,math`.
-- **Arcade & Party**: `,bom` (Ranjau angka), `,suit` (Batu-Gunting-Kertas), `,slot`, `,tod` (Truth or Dare).
-- **Progression & Sosial**: `,level` / `,rank`, `,leaderboard` (Top XP & Koin), `,profile`, `,daily` (Klaim hadiah harian).
-- **Reminder & Catatan**: `,ingatkan <waktu> <pesan>` (contoh: `,ingatkan 30m Rapat kelompok`) dan `,todo`.
+### 8. 🎮 13+ Mini Games, XP Leveling & Catatan
+- **Kuis & Teka-Teki**: `,game`, `,family100`, `,tebakkata`, `,tebakgambar`, `,tebaklagu`, `,tebaklirik`, `,tebakhewan`, `,tebakfilm`, `,tebaktebakan`, `,susunkata`, `,asahotak`, `,siapakahaku`, `,tekateki`, `,caklontong` (dilengkapi `,jawab`, `,hint`, `,nyerah`, `,stopgame`).
+- **Hiburan**: `,tod` (*Truth or Dare*), `,truth`, `,dare`, dan `,bucin` / `,gombal`.
+- **Progression**: `,profile`, `,level`, `,top` / `,leaderboard`, `,daily`.
+- **Reminder & Catatan**: `,remind` / `,ingatkan <waktu> <pesan>` dan `,todo` (kompatibel alias `,tugas`, `,list_tugas`, `,simpan_tugas`, `,hapus_tugas`).
 
-### 9. 🛡️ Moderasi Grup, Anti-Judol & Info Bencana
-- `,antijudol <on/off/kick/remove>` — Filter otomatis penghapus pesan promosi situs judi online & link phishing di grup.
-- `,antilink`, `,antitoxic`, `,antispam` — Proteksi grup dari spammer dan tautan liar.
-- `,kick`, `,add`, `,promote`, `,demote`, `,tagall`, `,hidetag`, `,grup <buka/tutup>`.
+### 9. 🛡️ Moderasi Grup, Alarm Sholat & Info Bencana
+- `,antijudol`, `,antilink`, `,antispam` — Filter otomatis penghapus pesan promosi judi online, spammer, dan tautan liar.
+- `,warn`, `,warnings`, `,unwarn`, `,resetwarn`, `,setwarnlimit`, `,autokickwarn` — Sistem peringatan pelanggaran anggota grup.
+- `,welcome`, `,goodbye`, `,setwelcome`, `,setgoodbye`, `,infogc`, `,listadmin`, `,tagall`, `,hidetag`, `,closegc`, `,opengc`.
 - `,gempa` / `,bmkg` — Informasi gempa bumi terkini langsung dari BMKG lengkap dengan peta *shakemap*.
+- `,alarmstatus`, `,aktifkanalarm`, `,matikanalarm` — Pengingat waktu sholat otomatis.
 
 ### 10. 💳 Sistem VIP, Topup QRIS, Jadibot & Minecraft Controller
-- **Ekonomi & VIP**: `,topup`, `,beli`, `,transfer` — Pembayaran otomatis terintegrasi **Pakasir QRIS** untuk upgrade VIP atau beli limit.
-- **Jadibot (Multi-Tenant)**: `,jadibot` — Sewa atau jadikan nomor WhatsApp lain sebagai cabang bot aktif.
+- **Ekonomi & VIP**: `,topup`, `,beli`, `,bukti`, `,premium` — Pembayaran QRIS untuk upgrade VIP atau beli limit.
+- **Jadibot (Multi-Tenant)**: `,jadibot`, `,stopbot` — Jalankan nomor WhatsApp lain sebagai cabang bot aktif.
 - **Minecraft Bot Controller**: `,mc start`, `,mc stop`, `,mc status`, `,mc cmd <perintah>` — Kendalikan bot *Mineflayer* di server Minecraft langsung dari WhatsApp.
 - **Web Dashboard & Auto-Backup**: Panel pemantauan web (`localhost:3000`) dan pencadangan database SQLite otomatis.
+
+---
+
+## 🗺️ Planned / Roadmap
+
+Fitur berikut direncanakan pada pengembangan mendatang (belum tersedia pada build saat ini):
+- Alias/command utility: `,s`, `,tr`, `,kbbi`, `,ocr`, `,qr`, `,remini`, `,removebg`, `,fetch`.
+- Downloader & dokumen lanjutan: `,gdrive`, `,dokumen` / `,buatpdf` / `,buatword` / `,buatppt`, `,smeme`.
+- Anime & sosial lanjutan: `,anime`, `,manga`, `,kencan`, `,gift`, `,transfer`.
+- Mini games & moderasi grup tambahan: `,math`, `,bom`, `,suit`, `,slot`, `,kick`, `,add`, `,promote`, `,demote`, `,antitoxic`.
 
 ---
 

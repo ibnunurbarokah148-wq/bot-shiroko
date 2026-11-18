@@ -76,7 +76,19 @@ function makeDynamicQris(staticQris, amount) {
     return reconstructed + crc;
 }
 
+async function sendDynamicQris({ sock, from, amount, caption, quoted }) {
+    const staticQris = process.env.STATIC_QRIS;
+    if (!staticQris) {
+        throw new Error('STATIC_QRIS not set in .env');
+    }
+    const dynamicQris = makeDynamicQris(staticQris, amount);
+    const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(dynamicQris)}`;
+    const payload = { image: { url: qrImageUrl }, caption };
+    return quoted ? sock.sendMessage(from, payload, { quoted }) : sock.sendMessage(from, payload);
+}
+
 module.exports = {
     calcCrc16,
-    makeDynamicQris
+    makeDynamicQris,
+    sendDynamicQris
 };

@@ -43,16 +43,9 @@ async function handle(ctx) {
         state.sesiTopup[senderId] = { token: paket.token, harga: paket.harga };
 
         try {
-            const staticQris = process.env.STATIC_QRIS;
-            if (!staticQris) {
-                throw new Error('STATIC_QRIS not set in .env');
-            }
-            const { makeDynamicQris } = require('../utils/qris');
-            const dynamicQris = makeDynamicQris(staticQris, paket.harga);
-            const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(dynamicQris)}`;
-
+            const { sendDynamicQris } = require('../utils/qris');
             let teks = `Nn... Sensei memilih paket *${paket.token} Token* seharga *Rp ${paket.harga.toLocaleString('id-ID')}*.\n\nSilakan scan QRIS di atas (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
-            await sock.sendMessage(from, { image: { url: qrImageUrl }, caption: teks });
+            await sendDynamicQris({ sock, from, amount: paket.harga, caption: teks });
         } catch (err) {
             console.error('Error generating dynamic QRIS for Topup:', err.message);
             await reply('Nn... Terjadi kegagalan saat membuat kode QRIS otomatis. Silakan lapor ke Komandan.');

@@ -59,6 +59,25 @@ async function handle(ctx) {
         });
     }
 
+    async function runAkademikPrompt({ preMessage = '', buildPrompt, formatResult, errorMessage }) {
+        let chargedCost = 0;
+        try {
+            if (preMessage) await reply(preMessage);
+            const access = resolveAkademikAccess();
+            if (!access.allowed) { await reply(`Nn... ${access.reason}`); return true; }
+            const cost = access.cost;
+            if (!cekDanPotongLimit(senderId, cost)) { await reply(`Nn... Token habis. Butuh ${cost} limit.`); return true; }
+            chargedCost = cost;
+
+            const hasilTeks = await prosesAkademikAI(buildPrompt());
+            await reply(formatResult(hasilTeks));
+        } catch (error) {
+            if (chargedCost > 0) kembalikanLimit(senderId, chargedCost);
+            await reply(errorMessage);
+        }
+        return true;
+    }
+
     // ==========================================
     // HANDLER SESI KARYA ILMIAH (INTERAKTIF)
     // ==========================================
@@ -141,24 +160,12 @@ async function handle(ctx) {
     if (textLower.startsWith(',para ') || textLower.startsWith(',paraphrase ')) {
         const teksAsli = textClean.replace(/^,(para|paraphrase)\s+/i, '').trim();
         if (!teksAsli) { await reply('Nn... Mana teks yang mau diparafrase?'); return true; }
-        let chargedCost = 0;
-        try {
-            await reply('Nn... Mengaktifkan protokol Anti-Plagiasi...');
-            const access = resolveAkademikAccess();
-            if (!access.allowed) { await reply(`Nn... ${access.reason}`); return true; }
-            const cost = access.cost;
-            if (!cekDanPotongLimit(senderId, cost)) { await reply(`Nn... Token habis. Butuh ${cost} limit.`); return true; }
-            chargedCost = cost;
-
-            const promptAI = `Parafrase teks ini ke bahasa Indonesia akademik formal: "${teksAsli}"`;
-            const hasilTeks = await prosesAkademikAI(promptAI);
-
-            await reply(`*📝 HASIL PARAFRASE*\n\n${hasilTeks}`);
-        } catch (error) {
-            if (chargedCost > 0) kembalikanLimit(senderId, chargedCost);
-            await reply('Nn... Mesin pengolah kata error.');
-        }
-        return true;
+        return runAkademikPrompt({
+            preMessage: 'Nn... Mengaktifkan protokol Anti-Plagiasi...',
+            buildPrompt: () => `Parafrase teks ini ke bahasa Indonesia akademik formal: "${teksAsli}"`,
+            formatResult: (hasilTeks) => `*📝 HASIL PARAFRASE*\n\n${hasilTeks}`,
+            errorMessage: 'Nn... Mesin pengolah kata error.'
+        });
     }
 
     // ==========================================
@@ -168,23 +175,11 @@ async function handle(ctx) {
         const teksInline = textClean.substring(8).trim();
         const teksAsli = teksInline || (isQuoted ? quotedText.trim() : '');
         if (!teksAsli) { await reply('Nn... Mana teks yang mau diringkas?'); return true; }
-        let chargedCost = 0;
-        try {
-            const access = resolveAkademikAccess();
-            if (!access.allowed) { await reply(`Nn... ${access.reason}`); return true; }
-            const cost = access.cost;
-            if (!cekDanPotongLimit(senderId, cost)) { await reply(`Nn... Token habis. Butuh ${cost} limit.`); return true; }
-            chargedCost = cost;
-
-            const promptAI = `Buatkan ringkasan bullet points dari teks ini: "${teksAsli}"`;
-            const hasilTeks = await prosesAkademikAI(promptAI);
-
-            await reply(`*📑 HASIL RINGKASAN*\n\n${hasilTeks}`);
-        } catch (error) {
-            if (chargedCost > 0) kembalikanLimit(senderId, chargedCost);
-            await reply('Nn... Gagal meringkas.');
-        }
-        return true;
+        return runAkademikPrompt({
+            buildPrompt: () => `Buatkan ringkasan bullet points dari teks ini: "${teksAsli}"`,
+            formatResult: (hasilTeks) => `*📑 HASIL RINGKASAN*\n\n${hasilTeks}`,
+            errorMessage: 'Nn... Gagal meringkas.'
+        });
     }
 
     // ==========================================
@@ -193,23 +188,11 @@ async function handle(ctx) {
     if (textLower.startsWith(',ide ')) {
         const jurusanTopik = textClean.substring(5).trim();
         if (!jurusanTopik) { await reply('Nn... Masukkan jurusan.'); return true; }
-        let chargedCost = 0;
-        try {
-            const access = resolveAkademikAccess();
-            if (!access.allowed) { await reply(`Nn... ${access.reason}`); return true; }
-            const cost = access.cost;
-            if (!cekDanPotongLimit(senderId, cost)) { await reply(`Nn... Token habis. Butuh ${cost} limit.`); return true; }
-            chargedCost = cost;
-
-            const promptAI = `Berikan 3 ide judul skripsi untuk jurusan "${jurusanTopik}" beserta fokus masalahnya.`;
-            const hasilTeks = await prosesAkademikAI(promptAI);
-
-            await reply(`*💡 REKOMENDASI PENELITIAN*\n\n${hasilTeks}`);
-        } catch (error) {
-            if (chargedCost > 0) kembalikanLimit(senderId, chargedCost);
-            await reply('Nn... Generator ide error.');
-        }
-        return true;
+        return runAkademikPrompt({
+            buildPrompt: () => `Berikan 3 ide judul skripsi untuk jurusan "${jurusanTopik}" beserta fokus masalahnya.`,
+            formatResult: (hasilTeks) => `*💡 REKOMENDASI PENELITIAN*\n\n${hasilTeks}`,
+            errorMessage: 'Nn... Generator ide error.'
+        });
     }
 
     // ==========================================

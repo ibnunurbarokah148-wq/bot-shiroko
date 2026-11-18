@@ -215,6 +215,13 @@ async function initDatabase() {
         console.warn('[DATABASE] Warning muat user_ai_roles:', e.message);
     }
 
+    // Gabungkan catatan lama user_tugas ke user_todos secara idempoten.
+    try {
+        migrateTugasToTodos();
+    } catch (e) {
+        console.warn('[DATABASE] Warning migrasi user_tugas ke user_todos:', e.message);
+    }
+
     // Simpan ke disk setelah init
     saveToDisk();
 
@@ -418,6 +425,43 @@ function setSetting(key, value) {
     });
 }
 
+function migrateTugasToTodos() {
+    if (!db) return 0;
+    const rows = getAll('user_tugas');
+    let migratedUsers = 0;
+
+    for (const row of rows) {
+        let oldItems;
+        try { oldItems = JSON.parse(row.data); } catch { oldItems = []; }
+        if (!Array.isArray(oldItems) || oldItems.length === 0) continue;
+
+        const existingTodoRow = getOne('user_todos', row.id);
+        let todoData = { items: [] };
+        if (existingTodoRow?.data) {
+            try {
+                const parsed = JSON.parse(existingTodoRow.data);
+                if (parsed && Array.isArray(parsed.items)) todoData = parsed;
+            } catch {}
+        }
+
+        const existingTexts = new Set(todoData.items.map(item => String(item?.text || '').trim().toLowerCase()));
+        let changed = false;
+        for (const rawTask of oldItems) {
+            const text = String(rawTask || '').trim().slice(0, 200);
+            if (!text || existingTexts.has(text.toLowerCase())) continue;
+            todoData.items.push({ text, done: false, createdAt: Date.now() });
+            existingTexts.add(text.toLowerCase());
+            changed = true;
+        }
+
+        if (changed) {
+            upsert('user_todos', { id: row.id, data: JSON.stringify(todoData) });
+            migratedUsers++;
+        }
+    }
+    return migratedUsers;
+}
+
 // ==========================================
 // EXPORT
 // ==========================================
@@ -432,6 +476,7 @@ module.exports = {
     deleteOne,
     incrementStat,
     migrateFromJSON,
+    migrateTugasToTodos,
     setSetting,
     getDb: () => db
 };

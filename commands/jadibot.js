@@ -34,16 +34,9 @@ async function handle(ctx) {
 
         state.sesiJadibot[senderId] = true;
         try {
-            const staticQris = process.env.STATIC_QRIS;
-            if (!staticQris) {
-                throw new Error('STATIC_QRIS not set in .env');
-            }
-            const { makeDynamicQris } = require('../utils/qris');
-            const dynamicQris = makeDynamicQris(staticQris, 20000);
-            const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(dynamicQris)}`;
-
+            const { sendDynamicQris } = require('../utils/qris');
             let teks = `Nn... Silakan scan QRIS di atas sebesar *Rp 20.000* untuk sewa Jadibot 30 Hari (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
-            await sock.sendMessage(from, { image: { url: qrImageUrl }, caption: teks });
+            await sendDynamicQris({ sock, from, amount: 20000, caption: teks });
         } catch (err) {
             console.error('Error generating dynamic QRIS for Jadibot:', err.message);
             await reply('Nn... Terjadi kegagalan saat membuat kode QRIS otomatis. Silakan lapor ke Komandan.');
