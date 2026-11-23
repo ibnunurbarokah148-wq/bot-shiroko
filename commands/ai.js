@@ -92,6 +92,10 @@ async function handle(ctx) {
             await reply('Nn... Masukkan URL YouTube atau direct audio .mp3, .wav, atau .opus.');
             return true;
         }
+        if (!callTarget) {
+            await reply('Nn... Nomor telepon akun ini belum bisa dipetakan dari LID WhatsApp. Simpan nomor tersebut di kontak utama lalu coba lagi.');
+            return true;
+        }
         const musicCost = 4;
         if (!isOwner && !cekDanPotongLimit(senderId, musicCost)) {
             await reply(`Nn... Butuh ${musicCost} limit untuk memutar satu lagu.`);

@@ -2,41 +2,28 @@
 // COMMAND: DATA INTEL & ANIME VISUAL
 // Handler: ,tiktok, ,pixiv, ,waifu, ,gacha, ,next + sesi handlers
 // ==========================================
-const axios = require('axios');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFile } = require('child_process');
-const { promisify } = require('util');
-const ffmpegPath = require('ffmpeg-static');
 const { imageToStickerBuffer } = require('../utils/sticker');
 const state = require('../config/state');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const AIProvider = require('../services/ai/AIProvider');
 const downloaderService = require('../services/downloader.service');
 const animeImageService = require('../services/anime-image.service');
+const { extractUrl } = require('./downloader');
 
-const execFileAsync = promisify(execFile);
-// ffmpeg-static belum menyediakan binary untuk sebagian arsitektur Termux.
-const ffmpegBinary = ffmpegPath || 'ffmpeg';
+const TIKTOK_SESSION_TIMEOUT_MS = 120000;
 
-async function normalizeTikTokVideo(videoBuffer) {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-tiktok-'));
-    const inputPath = path.join(tempDir, 'input-video');
-    const outputPath = path.join(tempDir, 'output.mp4');
-    fs.writeFileSync(inputPath, videoBuffer);
-    try {
-        await execFileAsync(ffmpegBinary, [
-            '-y', '-i', inputPath,
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
-            '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
-            '-c:a', 'aac', '-b:a', '128k', '-ar', '44100',
-            outputPath
-        ], { timeout: 120000, maxBuffer: 1024 * 1024 });
-        return fs.readFileSync(outputPath);
-    } finally {
-        fs.rmSync(tempDir, { recursive: true, force: true });
-    }
+function scheduleTikTokTimer(senderId, from, sock, timeoutMs = TIKTOK_SESSION_TIMEOUT_MS) {
+    const timer = setTimeout(() => {
+        delete state.sesiTikTok[senderId];
+        kembalikanLimit(senderId);
+        try {
+            Promise.resolve(sock.sendMessage(from, {
+                text: 'Nn... Sesi TikTok kedaluwarsa karena Sensei terlalu lama merespons. Token limit dikembalikan.'
+            })).catch(() => {});
+        } catch {}
+    }, timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+    return timer;
 }
 
 function formatTagDiscoveryText(gateway, tags) {
@@ -157,7 +144,7 @@ async function executeAnimeImageSearch(ctx, sesi, chosenTag, isNsfw) {
 }
 
 async function handle(ctx) {
-    const { sock, msg, from, senderId, callTarget, isOwner, textClean, textLower, isQuoted, quotedStanzaId, reply } = ctx;
+    const { sock, msg, from, senderId, callTarget, isOwner, textClean, textLower, isQuoted, quotedStanzaId, quotedText, reply } = ctx;
     const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
     const parts = textClean.trim().split(/\s+/);
     const command = parts[0].toLowerCase();
@@ -182,60 +169,110 @@ async function handle(ctx) {
             return true;
         } else {
             try {
+                const fetchSlideBuffers = async (urls) => {
+                    const settled = await Promise.allSettled(
+                        urls.map(u => downloaderService.fetchBuffer(u, { timeout: 60000, expectedKind: 'image' }))
+                    );
+                    const buffers = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
+                    if (!buffers.length) throw new Error('Semua gambar slide TikTok gagal diunduh.');
+                    return buffers;
+                };
+
+                const getTikTokVideoBuffer = async () => {
+                    if (Buffer.isBuffer(data.buffer)) return data.buffer;
+                    if (!data.play) throw new Error('Link video TikTok tidak tersedia.');
+                    const rawBuffer = await downloaderService.fetchBuffer(data.play, { timeout: 60000, expectedKind: 'video' });
+                    try {
+                        return await downloaderService.normalizeVideoForWhatsApp(rawBuffer);
+                    } catch (normErr) {
+                        console.warn('[TIKTOK][FFMPEG] Gagal normalisasi video, mengirim buffer asli:', normErr.message);
+                        return rawBuffer;
+                    }
+                };
+
                 if (sesi.isImage) {
                     if (pilihan === '1') {
                         const imageUrls = data.images.slice(0, 16);
-                        await reply(`Nn... Mengirim ${imageUrls.length} foto sebagai satu album...`);
-                        const imageBuffers = await Promise.all(imageUrls.map(imageUrl => downloaderService.fetchBuffer(imageUrl, 60000)));
-                        const album = await sock.sendMessage(from, {
-                            album: { expectedImageCount: imageBuffers.length },
-                            caption: `Gambar TikTok (${imageBuffers.length} foto)`
-                        }, { quoted: msg });
+                        await reply(`Nn... Mengunduh ${imageUrls.length} foto TikTok...`);
+                        const imageBuffers = await fetchSlideBuffers(imageUrls);
+                        if (imageBuffers.length === 1) {
+                            await sock.sendMessage(from, { image: imageBuffers[0], caption: 'Gambar TikTok' }, { quoted: msg });
+                        } else {
+                            const album = await sock.sendMessage(from, {
+                                album: { expectedImageCount: imageBuffers.length },
+                                caption: `Gambar TikTok (${imageBuffers.length} foto)`
+                            }, { quoted: msg });
 
-                        for (const [index, imageBuffer] of imageBuffers.entries()) {
-                            await sock.sendMessage(from, {
-                                image: imageBuffer,
-                                albumParentKey: album.key,
-                                ...(index === imageBuffers.length - 1 ? { caption: 'Nn... Semua foto sudah dikirim dalam satu album.' } : {})
-                            });
+                            for (const [index, imageBuffer] of imageBuffers.entries()) {
+                                await sock.sendMessage(from, {
+                                    image: imageBuffer,
+                                    albumParentKey: album.key,
+                                    ...(index === imageBuffers.length - 1 ? { caption: 'Nn... Semua foto sudah dikirim dalam satu album.' } : {})
+                                });
+                            }
                         }
                     } else if (pilihan === '2') {
                         const imageUrls = data.images.slice(0, 16);
                         await reply(`Nn... Mengubah ${imageUrls.length} foto menjadi stiker...`);
-                        const imageBuffers = await Promise.all(imageUrls.map(imageUrl => downloaderService.fetchBuffer(imageUrl, 60000)));
+                        const imageBuffers = await fetchSlideBuffers(imageUrls);
                         for (const imageBuffer of imageBuffers) {
                             await sock.sendMessage(from, { sticker: await imageToStickerBuffer(imageBuffer) }, { quoted: msg });
                         }
                     } else if (pilihan === '3') {
+                        if (!data.music) {
+                            sesi.timer = scheduleTikTokTimer(senderId, from, sock);
+                            await reply('Nn... Audio tidak tersedia untuk postingan TikTok ini. Pilih opsi lain atau ketik *batal*.');
+                            return true;
+                        }
                         await reply('Nn... Mengamankan audio...');
-                        await sock.sendMessage(from, { audio: { url: data.music }, mimetype: 'audio/mp4' });
-                    } else if (!isNaN(pilihan) && parseInt(pilihan) >= 4 && parseInt(pilihan) <= (data.images.length + 3)) {
-                        const i = parseInt(pilihan) - 4;
+                        const audioBuffer = await downloaderService.fetchBuffer(data.music, { timeout: 60000, expectedKind: 'audio' });
+                        await sock.sendMessage(from, { audio: audioBuffer, mimetype: 'audio/mp4', ptt: false }, { quoted: msg });
+                    } else if (!isNaN(pilihan) && parseInt(pilihan, 10) >= 4 && parseInt(pilihan, 10) <= (data.images.length + 3)) {
+                        const i = parseInt(pilihan, 10) - 4;
                         await reply(`Nn... Mengamankan gambar urutan ke-${i + 1}...`);
-                        await sock.sendMessage(from, { image: { url: data.images[i] } });
-                    } else if (!isNaN(pilihan) && parseInt(pilihan) >= data.images.length + 4 && parseInt(pilihan) <= (data.images.length * 2 + 3)) {
-                        const i = parseInt(pilihan) - data.images.length - 4;
+                        const imageBuffer = await downloaderService.fetchBuffer(data.images[i], { timeout: 60000, expectedKind: 'image' });
+                        await sock.sendMessage(from, { image: imageBuffer }, { quoted: msg });
+                    } else if (!isNaN(pilihan) && parseInt(pilihan, 10) >= data.images.length + 4 && parseInt(pilihan, 10) <= (data.images.length * 2 + 3)) {
+                        const i = parseInt(pilihan, 10) - data.images.length - 4;
                         await reply(`Nn... Mengubah gambar urutan ke-${i + 1} menjadi stiker...`);
-                        const imageBuffer = await downloaderService.fetchBuffer(data.images[i], 60000);
+                        const imageBuffer = await downloaderService.fetchBuffer(data.images[i], { timeout: 60000, expectedKind: 'image' });
                         await sock.sendMessage(from, { sticker: await imageToStickerBuffer(imageBuffer) }, { quoted: msg });
                     } else {
+                        sesi.timer = scheduleTikTokTimer(senderId, from, sock);
                         await reply('Nn... Pilihan tidak valid.');
                         return true;
                     }
                 } else {
                     if (pilihan === '1') {
                         await reply('Nn... Mengamankan dan mengonversi video...');
-                        const video = await normalizeTikTokVideo(await downloaderService.fetchBuffer(data.play, 60000));
-                        await sock.sendMessage(from, { video, mimetype: 'video/mp4', caption: 'Nn... Video tanpa watermark.' });
+                        const video = await getTikTokVideoBuffer();
+                        await sock.sendMessage(from, { video, mimetype: 'video/mp4', caption: 'Nn... Video tanpa watermark.' }, { quoted: msg });
                     } else if (pilihan === '2') {
+                        if (!data.music) {
+                            sesi.timer = scheduleTikTokTimer(senderId, from, sock);
+                            await reply('Nn... Audio tidak tersedia untuk video TikTok ini. Pilih *1* untuk video atau ketik *batal*.');
+                            return true;
+                        }
                         await reply('Nn... Mengirim audio...');
-                        await sock.sendMessage(from, { audio: { url: data.music }, mimetype: 'audio/mp4' });
+                        const audioBuffer = await downloaderService.fetchBuffer(data.music, { timeout: 60000, expectedKind: 'audio' });
+                        await sock.sendMessage(from, { audio: audioBuffer, mimetype: 'audio/mp4', ptt: false }, { quoted: msg });
                     } else if (pilihan === '3') {
                         await reply('Nn... Mengamankan video dan audio...');
-                        const video = await normalizeTikTokVideo(await downloaderService.fetchBuffer(data.play, 60000));
-                        await sock.sendMessage(from, { video, mimetype: 'video/mp4', caption: 'Nn... Video tanpa watermark.' });
-                        await sock.sendMessage(from, { audio: { url: data.music }, mimetype: 'audio/mp4' });
+                        const video = await getTikTokVideoBuffer();
+                        await sock.sendMessage(from, { video, mimetype: 'video/mp4', caption: 'Nn... Video tanpa watermark.' }, { quoted: msg });
+                        if (data.music) {
+                            try {
+                                const audioBuffer = await downloaderService.fetchBuffer(data.music, { timeout: 60000, expectedKind: 'audio' });
+                                await sock.sendMessage(from, { audio: audioBuffer, mimetype: 'audio/mp4', ptt: false }, { quoted: msg });
+                            } catch (audioErr) {
+                                console.error('[TIKTOK][AUDIO]', audioErr.message);
+                                await reply('Nn... Video berhasil dikirim, tetapi audionya gagal diunduh.');
+                            }
+                        } else {
+                            await reply('Nn... Video berhasil dikirim, namun audio terpisah tidak tersedia dari penyedia.');
+                        }
                     } else {
+                        sesi.timer = scheduleTikTokTimer(senderId, from, sock);
                         await reply('Nn... Pilihan tidak valid. Pilih 1, 2, atau 3.');
                         return true;
                     }
@@ -243,9 +280,10 @@ async function handle(ctx) {
                 delete state.sesiTikTok[senderId];
                 return true;
             } catch (error) {
+                console.error('[TIKTOK]', error.message);
                 delete state.sesiTikTok[senderId];
                 kembalikanLimit(senderId);
-                await reply('Nn... Gagal mengunduh.');
+                await reply(`Nn... Gagal mengunduh (${error.message}).`);
                 return true;
             }
         }
@@ -373,10 +411,13 @@ async function handle(ctx) {
     // TIKTOK DOWNLOADER (via downloader.service.js)
     // ==========================================
     if ([',tiktok', ',tt'].includes(command)) {
-        const urlMatch = textClean.match(/https?:\/\/[^\s]+/i);
-        const url = urlMatch ? urlMatch[0] : '';
+        const url = extractUrl(textClean, quotedText);
         if (!url) {
             await reply('Nn... Masukkan link TikTok-nya. Contoh: *,tiktok https://vt.tiktok.com/...*');
+            return true;
+        }
+        if (downloaderService.detectPlatform(url) !== 'tiktok') {
+            await reply('Nn... Link tersebut bukan URL TikTok yang valid. Gunakan *,dl <url>* untuk platform lain.');
             return true;
         }
         if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token habis.'); return true; }
@@ -385,10 +426,10 @@ async function handle(ctx) {
             await reply('Nn... Menganalisis target TikTok...');
             const data = await downloaderService.fetchTikTokDetail(url);
             const isImage = data.images && data.images.length > 0;
-            const timeoutId = setTimeout(() => {
-                delete state.sesiTikTok[senderId];
-                try { sock.sendMessage(from, { text: 'Nn... Sesi TikTok kedaluwarsa karena Sensei terlalu lama merespons.' }); } catch {}
-            }, 120000);
+            if (state.sesiTikTok[senderId]?.timer) {
+                clearTimeout(state.sesiTikTok[senderId].timer);
+            }
+            const timeoutId = scheduleTikTokTimer(senderId, from, sock);
 
             state.sesiTikTok[senderId] = { isImage, data, timer: timeoutId };
 
@@ -396,6 +437,7 @@ async function handle(ctx) {
             if (isImage) teks += `\nNomor stiker tertentu: *${data.images.length + 4}* sampai *${data.images.length * 2 + 3}*.\n`;
             await reply(teks);
         } catch (error) {
+            console.error('[TIKTOK]', error.message);
             kembalikanLimit(senderId);
             await reply('Nn... Gagal menembus TikTok.');
         }
@@ -508,4 +550,4 @@ async function handle(ctx) {
     return false;
 }
 
-module.exports = { handle };
+module.exports = { handle, scheduleTikTokTimer };

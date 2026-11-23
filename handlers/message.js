@@ -1,11 +1,124 @@
 // ==========================================
 // MESSAGE HANDLER — Routing Pesan ke Command Modules
 // ==========================================
-const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { downloadMediaMessage, downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const { ID_OWNER } = require('../config/constants');
 const { getCoreNumber } = require('../config/db');
 const { cacheMessage, getAlbumParentId, getMessageFromCache, getAlbumMessages, getImageMessage, saveDeletedMessage, getLastDeletedMessage } = require('../config/cache');
 const state = require('../config/state');
+
+const WRAPPER_MESSAGE_KEYS = [
+    'ephemeralMessage',
+    'viewOnceMessage',
+    'viewOnceMessageV2',
+    'viewOnceMessageV2Extension',
+    'documentWithCaptionMessage',
+    'editedMessage',
+    'associatedChildMessage',
+    'deviceSentMessage'
+];
+const PRIORITY_MESSAGE_KEYS = [
+    'imageMessage',
+    'videoMessage',
+    'ptvMessage',
+    'audioMessage',
+    'documentMessage',
+    'documentWithCaptionMessage',
+    'stickerMessage',
+    'protocolMessage',
+    'extendedTextMessage',
+    'conversation'
+];
+const METADATA_MESSAGE_KEYS = new Set(['messageContextInfo', 'senderKeyDistributionMessage']);
+const MEDIA_NODE_KEYS = ['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage', 'documentMessage', 'stickerMessage'];
+
+function hasNonEmptyBytes(value) {
+    if (!value) return false;
+    if (Buffer.isBuffer(value) || ArrayBuffer.isView(value)) return value.byteLength > 0;
+    if (Array.isArray(value)) return value.length > 0;
+    if (typeof value === 'object') return Object.keys(value).length > 0;
+    return true;
+}
+
+function hasDownloadableMedia(node) {
+    return Boolean(node && hasNonEmptyBytes(node.mediaKey) && (node.url || node.directPath));
+}
+
+// Buka wrapper pesan WhatsApp agar audio/image dalam ephemeral/view-once tetap terdeteksi.
+function unwrapMessage(message) {
+    let current = message;
+    for (let i = 0; i < 10 && current && typeof current === 'object'; i++) {
+        let next = null;
+        for (const key of WRAPPER_MESSAGE_KEYS) {
+            if (current[key]?.message) {
+                next = current[key].message;
+                break;
+            }
+        }
+        if (!next) break;
+        current = next;
+    }
+    return current || message;
+}
+
+function getPrimaryMessageType(messageObj) {
+    if (!messageObj || typeof messageObj !== 'object') return null;
+    for (const key of PRIORITY_MESSAGE_KEYS) {
+        if (messageObj[key]) return key;
+    }
+    const keys = Object.keys(messageObj);
+    const nonMetaKey = keys.find(key =>
+        !METADATA_MESSAGE_KEYS.has(key) &&
+        !WRAPPER_MESSAGE_KEYS.includes(key) &&
+        messageObj[key] !== undefined &&
+        messageObj[key] !== null
+    );
+    if (nonMetaKey) return nonMetaKey;
+    const wrapperKey = WRAPPER_MESSAGE_KEYS.find(key => key in messageObj);
+    return wrapperKey || keys[0] || null;
+}
+
+function mergeMediaNode(rawNode, cachedNode) {
+    if (!rawNode) return cachedNode;
+    if (!cachedNode) return rawNode;
+    if (!hasDownloadableMedia(rawNode) && hasDownloadableMedia(cachedNode)) {
+        return {
+            ...rawNode,
+            ...cachedNode,
+            caption: rawNode.caption || cachedNode.caption,
+            mimetype: rawNode.mimetype || cachedNode.mimetype
+        };
+    }
+    const merged = { ...cachedNode };
+    for (const [key, val] of Object.entries(rawNode)) {
+        if (val !== undefined && val !== null && val !== '' && ((!Buffer.isBuffer(val) && !ArrayBuffer.isView(val)) || val.byteLength > 0)) {
+            merged[key] = val;
+        }
+    }
+    return merged;
+}
+
+function mergeQuotedMessages(rawQuoted, cachedQuoted) {
+    if (!rawQuoted) return cachedQuoted || null;
+    if (!cachedQuoted) return rawQuoted;
+
+    const merged = { ...cachedQuoted, ...rawQuoted };
+    for (const mediaKey of MEDIA_NODE_KEYS) {
+        if (rawQuoted[mediaKey] || cachedQuoted[mediaKey]) {
+            merged[mediaKey] = mergeMediaNode(rawQuoted[mediaKey], cachedQuoted[mediaKey]);
+        }
+    }
+
+    const hasContent = PRIORITY_MESSAGE_KEYS.some(key => Boolean(merged[key]));
+    if (hasContent) {
+        for (const wrapperKey of WRAPPER_MESSAGE_KEYS) {
+            if (merged[wrapperKey] && !merged[wrapperKey].message) {
+                delete merged[wrapperKey];
+            }
+        }
+    }
+    return merged;
+}
 
 // Command modules (urutan penting — AI harus terakhir karena punya catch-all chat)
 const alarm = require('../commands/alarm');
@@ -49,13 +162,15 @@ function wasAlreadyProcessed(messageId) {
 
 function registerMessageHandler(sock, isJadibot = false) {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify') return;
-
-        // Cache semua pesan dalam batch terlebih dahulu. Album dikirim sebagai
-        // beberapa pesan, termasuk pesan fromMe jika albumnya berasal dari bot.
-        for (const batchMessage of messages) {
-            if (batchMessage?.message) cacheMessage(batchMessage.key.remoteJid, batchMessage);
+        // Cache semua pesan dalam batch terlebih dahulu (termasuk event append/history).
+        // Penting agar pesan View Once atau album tetap memiliki mediaKey utuh saat di-reply.
+        for (const batchMessage of (messages || [])) {
+            if (batchMessage?.message && batchMessage?.key?.remoteJid) {
+                cacheMessage(batchMessage.key.remoteJid, batchMessage);
+            }
         }
+
+        if (type !== 'notify') return;
 
         async function processMessage(msg) {
         if (!msg || !msg.message) return;
@@ -94,21 +209,9 @@ function registerMessageHandler(sock, isJadibot = false) {
 
         const callTarget = await resolveCallTarget();
 
-        // Buka wrapper pesan WhatsApp agar audio/image dalam ephemeral/view-once tetap terdeteksi.
-        function unwrapMessage(message) {
-            let current = message;
-            while (current) {
-                const wrapper = current.ephemeralMessage || current.viewOnceMessage ||
-                    current.viewOnceMessageV2 || current.viewOnceMessageV2Extension;
-                if (!wrapper?.message) break;
-                current = wrapper.message;
-            }
-            return current || message;
-        }
-
         const normalizedMessage = unwrapMessage(msg.message);
         const unwrapQuotedMessage = (message) => unwrapMessage(message);
-        const msgType = Object.keys(normalizedMessage)[0];
+        const msgType = getPrimaryMessageType(normalizedMessage);
 
         // LOGIKA CACHE & GHOST MODE (REVOKE)
         if (msgType === 'protocolMessage') {
@@ -124,6 +227,7 @@ function registerMessageHandler(sock, isJadibot = false) {
         else if (normalizedMessage.extendedTextMessage) textClean = normalizedMessage.extendedTextMessage.text;
         else if (normalizedMessage.imageMessage) textClean = normalizedMessage.imageMessage.caption || '';
         else if (normalizedMessage.videoMessage) textClean = normalizedMessage.videoMessage.caption || '';
+        else if (normalizedMessage.ptvMessage) textClean = normalizedMessage.ptvMessage.caption || '';
         else if (normalizedMessage.documentMessage) textClean = normalizedMessage.documentMessage.caption || '';
         else if (normalizedMessage.documentWithCaptionMessage) textClean = normalizedMessage.documentWithCaptionMessage.message?.documentMessage?.caption || '';
 
@@ -134,14 +238,17 @@ function registerMessageHandler(sock, isJadibot = false) {
         const contextInfo = normalizedMessage?.extendedTextMessage?.contextInfo ||
             normalizedMessage?.imageMessage?.contextInfo ||
             normalizedMessage?.videoMessage?.contextInfo ||
+            normalizedMessage?.ptvMessage?.contextInfo ||
             normalizedMessage?.audioMessage?.contextInfo ||
             normalizedMessage?.documentMessage?.contextInfo ||
             normalizedMessage?.documentWithCaptionMessage?.message?.documentMessage?.contextInfo || null;
-        const isQuoted = !!contextInfo?.quotedMessage;
-        const quotedMsg = contextInfo?.quotedMessage ? unwrapQuotedMessage(contextInfo.quotedMessage) : null;
-        const quotedType = quotedMsg ? Object.keys(quotedMsg)[0] : null;
-
+        const rawQuotedMsg = contextInfo?.quotedMessage ? unwrapQuotedMessage(contextInfo.quotedMessage) : null;
         const repliedOriginal = contextInfo?.stanzaId ? getMessageFromCache(from, contextInfo.stanzaId) : null;
+        const cachedQuotedMsg = repliedOriginal?.message ? unwrapQuotedMessage(repliedOriginal.message) : null;
+        const quotedMsg = mergeQuotedMessages(rawQuotedMsg, cachedQuotedMsg);
+        const isQuoted = Boolean(contextInfo?.quotedMessage || quotedMsg);
+        const quotedType = quotedMsg ? getPrimaryMessageType(quotedMsg) : null;
+
         const albumParentId = getAlbumParentId(msg) || getAlbumParentId(quotedMsg) ||
             getAlbumParentId(repliedOriginal) || null;
         const albumMessages = albumParentId ? getAlbumMessages(from, albumParentId) : [];
@@ -152,6 +259,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             else if (quotedMsg.extendedTextMessage) quotedText = quotedMsg.extendedTextMessage.text || '';
             else if (quotedMsg.imageMessage) quotedText = quotedMsg.imageMessage.caption || '';
             else if (quotedMsg.videoMessage) quotedText = quotedMsg.videoMessage.caption || '';
+            else if (quotedMsg.ptvMessage) quotedText = quotedMsg.ptvMessage.caption || '';
             else if (quotedMsg.documentMessage) quotedText = quotedMsg.documentMessage.caption || '';
             else if (quotedMsg.documentWithCaptionMessage) quotedText = quotedMsg.documentWithCaptionMessage.message?.documentMessage?.caption || '';
         }
@@ -164,20 +272,41 @@ function registerMessageHandler(sock, isJadibot = false) {
 
         // Helper function: download media dari Baileys
         async function downloadMediaBaileys(messageObj, type) {
-            const mediaMessage = messageObj?.message || messageObj;
-            const payload = mediaMessage?.[`${type}Message`] ? mediaMessage : { [`${type}Message`]: mediaMessage };
+            const mediaKeyName = `${type}Message`;
+            const mediaMessage = messageObj?.message ? unwrapMessage(messageObj.message) : messageObj;
+            let mediaNode = mediaMessage?.[mediaKeyName]
+                || (type === 'video' ? mediaMessage?.ptvMessage : null)
+                || (mediaMessage && typeof mediaMessage === 'object' && !mediaMessage.conversation && !mediaMessage.extendedTextMessage ? mediaMessage : null);
+
+            const isQuotedMedia = messageObj === quotedMsg ||
+                messageObj === rawQuotedMsg ||
+                (quotedMsg && (messageObj === quotedMsg?.[mediaKeyName] || (type === 'video' && messageObj === quotedMsg?.ptvMessage))) ||
+                (rawQuotedMsg && (messageObj === rawQuotedMsg?.[mediaKeyName] || (type === 'video' && messageObj === rawQuotedMsg?.ptvMessage)));
+
+            if (isQuotedMedia && !hasDownloadableMedia(mediaNode) && cachedQuotedMsg) {
+                const cachedNode = cachedQuotedMsg?.[mediaKeyName] || (type === 'video' ? cachedQuotedMsg?.ptvMessage : null);
+                if (hasDownloadableMedia(cachedNode)) {
+                    mediaNode = mergeMediaNode(mediaNode, cachedNode);
+                }
+            }
+
             // Pesan media lama/tidak lengkap bisa kehilangan mediaKey sehingga Baileys
             // melempar "Cannot derive from empty media key". Tolak lebih awal agar
             // stack trace panjang tidak membanjiri log.
-            const mediaNode = payload?.[`${type}Message`];
-            if (!mediaNode?.mediaKey || !(mediaNode.url || mediaNode.directPath)) {
+            if (!hasDownloadableMedia(mediaNode)) {
                 throw new Error(`Media ${type} tidak lengkap atau sudah kedaluwarsa di server WhatsApp.`);
             }
-            const isQuotedMedia = messageObj === quotedMsg ||
-                (quotedMsg && messageObj?.[`${type}Message`] === quotedMsg?.[`${type}Message`]);
+
+            const normalizedMediaNode = {
+                ...mediaNode,
+                url: mediaNode.url || (mediaNode.directPath
+                    ? `https://mmg.whatsapp.net${mediaNode.directPath.startsWith('/') ? '' : '/'}${mediaNode.directPath}`
+                    : undefined)
+            };
+            const payload = { [mediaKeyName]: normalizedMediaNode };
             const sourceMessage = isQuotedMedia ? {
-                ...msg,
-                key: {
+                ...(repliedOriginal || msg),
+                key: repliedOriginal?.key || {
                     ...msg.key,
                     remoteJid: contextInfo?.remoteJid || msg.key.remoteJid,
                     participant: contextInfo?.participant || msg.key.participant,
@@ -185,7 +314,19 @@ function registerMessageHandler(sock, isJadibot = false) {
                 },
                 message: payload
             } : (messageObj?.key ? { ...messageObj, message: payload } : { ...msg, message: payload });
-            return downloadMediaMessage(sourceMessage, 'buffer', {});
+
+            try {
+                return await downloadMediaMessage(sourceMessage, 'buffer', {});
+            } catch (primaryErr) {
+                const stream = await downloadContentFromMessage(normalizedMediaNode, type);
+                const chunks = [];
+                for await (const chunk of stream) {
+                    chunks.push(chunk);
+                }
+                const buffer = Buffer.concat(chunks);
+                if (!buffer.length) throw primaryErr;
+                return buffer;
+            }
         }
 
         // Helper function: reply ke pesan
@@ -207,7 +348,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             text: textClean, textClean, textLower, msgType,
             isQuoted, quotedMsg, quotedType, quotedText, quotedTextLower,
             quotedStanzaId: contextInfo?.stanzaId || null,
-             quotedParticipant: contextInfo?.participant || null,
+             quotedParticipant: contextInfo?.participant || repliedOriginal?.key?.participant || null,
              mentionedJid, albumMessages, albumParentId, requestGeneration,
              getImageMessage,
              getAlbumMessagesForMessage: parentId => getAlbumMessages(from, parentId),
@@ -385,7 +526,7 @@ function registerMessageHandler(sock, isJadibot = false) {
         }
         }
 
-        for (const batchMessage of messages) {
+        for (const batchMessage of (messages || [])) {
             try {
                 await processMessage(batchMessage);
             } catch (error) {
@@ -395,4 +536,10 @@ function registerMessageHandler(sock, isJadibot = false) {
     });
 }
 
-module.exports = { registerMessageHandler };
+module.exports = {
+    registerMessageHandler,
+    unwrapMessage,
+    getPrimaryMessageType,
+    mergeQuotedMessages,
+    hasDownloadableMedia
+};

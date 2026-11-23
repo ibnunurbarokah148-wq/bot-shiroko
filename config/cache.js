@@ -6,8 +6,9 @@
 const messageCache = {};
 const deletedMessages = {}; // groupId -> deletedMsgObj
 
-const MAX_CACHE_PER_GROUP = 50;
+const MAX_CACHE_PER_GROUP = 200;
 const ALBUM_CACHE_TTL = 10 * 60 * 1000;
+const MESSAGE_CACHE_TTL = 2 * 60 * 60 * 1000;
 
 function getAlbumParentId(message) {
     const visited = new Set();
@@ -31,18 +32,20 @@ function getAlbumParentId(message) {
 }
 
 function cacheMessage(groupId, msgObj) {
+    if (!groupId || !msgObj) return;
     if (!messageCache[groupId]) {
         messageCache[groupId] = [];
     }
-    
+
+    const now = Date.now();
     messageCache[groupId] = messageCache[groupId].filter(message =>
-        !message.cachedAt || Date.now() - message.cachedAt < ALBUM_CACHE_TTL
+        !message.cachedAt || now - message.cachedAt < MESSAGE_CACHE_TTL
     );
-    const cachedMessage = { ...msgObj, cachedAt: Date.now() };
+    const cachedMessage = { ...msgObj, cachedAt: now };
     if (!messageCache[groupId].some(message => message.key?.id === msgObj.key?.id)) {
         messageCache[groupId].push(cachedMessage);
     }
-    
+
     // Batasi ukuran cache
     if (messageCache[groupId].length > MAX_CACHE_PER_GROUP) {
         messageCache[groupId].shift();
@@ -50,13 +53,23 @@ function cacheMessage(groupId, msgObj) {
 }
 
 function getMessageFromCache(groupId, messageId) {
-    if (!messageCache[groupId]) return null;
-    return messageCache[groupId].find(m => m.key.id === messageId);
+    if (!messageId) return null;
+    const directHit = messageCache[groupId]?.find(m => m.key?.id === messageId);
+    if (directHit) return directHit;
+
+    // Fallback ke seluruh cache chat jika JID berbeda (mis. @lid vs @s.whatsapp.net)
+    for (const messages of Object.values(messageCache)) {
+        const match = messages.find(m => m.key?.id === messageId);
+        if (match) return match;
+    }
+    return null;
 }
 
 function getAlbumMessages(groupId, parentMessageId) {
     if (!messageCache[groupId] || !parentMessageId) return [];
+    const now = Date.now();
     return messageCache[groupId].filter(message => {
+        if (message.cachedAt && now - message.cachedAt >= ALBUM_CACHE_TTL) return false;
         return message.key?.id === parentMessageId || getAlbumParentId(message) === parentMessageId;
     });
 }

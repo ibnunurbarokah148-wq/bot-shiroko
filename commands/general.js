@@ -126,8 +126,8 @@ async function handle(ctx) {
 *╠═══「 DOWNLOADER & SOSMED 」*
 *║* ➸ ,dl (AIO Auto Downloader)
 *║* ➸ ,ig / ,reels
-*║* ➸ ,ytmp4 / ,ytmp3
-*║* ➸ ,pin / ,pindl
+*║* ➸ ,yt / ,ytmp4 / ,ytmp3
+*║* ➸ ,pin / ,pindl (URL / Cari)
 *║* ➸ ,fb / ,facebook
 *║* ➸ ,tw / ,twitter
 *║* ➸ ,capcut

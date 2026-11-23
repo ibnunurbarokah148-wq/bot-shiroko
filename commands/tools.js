@@ -125,26 +125,47 @@ async function handle(ctx) {
             return true;
         }
 
-        const isMedia = ['imageMessage', 'videoMessage', 'audioMessage'].includes(quotedType);
-        if (!isMedia) {
+        const isEmptyViewOnce = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'].includes(quotedType);
+        const isMedia = ['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage'].includes(quotedType);
+        if (!isMedia && !isEmptyViewOnce) {
             await reply('Nn... Pesan yang di-reply bukan media (foto, video, atau voice note).');
+            return true;
+        }
+
+        const mediaObj = isMedia ? quotedMsg?.[quotedType] : null;
+        const hasMediaKey = Boolean(
+            mediaObj?.mediaKey &&
+            (typeof mediaObj.mediaKey === 'string'
+                ? mediaObj.mediaKey.length > 0
+                : (mediaObj.mediaKey.byteLength ?? mediaObj.mediaKey.length ?? Object.keys(mediaObj.mediaKey).length) > 0)
+        );
+        if (isEmptyViewOnce || !hasMediaKey || !(mediaObj?.url || mediaObj?.directPath)) {
+            await reply('Nn... Media sekali lihat tidak bisa dibuka karena kunci medianya tidak tersedia (mungkin pesan dikirim sebelum bot aktif, sudah dibuka sebelum bot menerimanya, atau sudah kedaluwarsa dari cache/server WhatsApp).');
             return true;
         }
 
         await reply('Nn... Sedang mengekstraksi media sekali lihat... ⏳');
         try {
-            const mediaType = quotedType === 'imageMessage' ? 'image' : quotedType === 'videoMessage' ? 'video' : 'audio';
-            const buffer = await downloadMediaBaileys(quotedMsg[quotedType], mediaType);
+            const mediaType = quotedType === 'imageMessage'
+                ? 'image'
+                : (quotedType === 'videoMessage' || quotedType === 'ptvMessage')
+                    ? 'video'
+                    : 'audio';
+            const buffer = await downloadMediaBaileys(mediaObj, mediaType);
 
             const authorJid = ctx.quotedParticipant || senderId;
-            const caption = `👁️ *Pesan Sekali Lihat (View Once)*\n\n*Pengirim:* @${String(authorJid).split('@')[0]}\n*Caption Asli:* ${quotedMsg[quotedType]?.caption || '-'}`;
+            const caption = `👁️ *Pesan Sekali Lihat (View Once)*\n\n*Pengirim:* @${String(authorJid).split('@')[0]}\n*Caption Asli:* ${mediaObj?.caption || '-'}`;
 
             if (mediaType === 'image') {
                 await sock.sendMessage(from, { image: buffer, caption, mentions: [authorJid] }, { quoted: msg });
             } else if (mediaType === 'video') {
                 await sock.sendMessage(from, { video: buffer, caption, mentions: [authorJid] }, { quoted: msg });
             } else if (mediaType === 'audio') {
-                await sock.sendMessage(from, { audio: buffer, mimetype: quotedMsg[quotedType]?.mimetype || 'audio/mp4' }, { quoted: msg });
+                await sock.sendMessage(from, {
+                    audio: buffer,
+                    mimetype: mediaObj?.mimetype || 'audio/mp4',
+                    ptt: Boolean(mediaObj?.ptt)
+                }, { quoted: msg });
             }
         } catch (error) {
             console.error('[RVO] Error:', error.message);
