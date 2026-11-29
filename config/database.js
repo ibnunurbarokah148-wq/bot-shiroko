@@ -162,6 +162,54 @@ async function initDatabase() {
             data TEXT
         )
     `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS group_absen (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS group_chat_stats (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS group_custom_replies (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS sticker_commands (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS group_schedules (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS user_image_prefs (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS store_lists (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS store_products (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
 
     // Migrasi jika tabel lama terlanjur dibuat dengan kolom 'key'
     try {

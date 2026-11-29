@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: STICKER & KREATIF VIRAL
-// Handler: ,qc, ,brat, ,bratvid, ,emojimix, ,tovideo, ,telestick
+// Handler: ,qc, ,brat, ,bratvid, ,emojimix, ,tovideo, ,telestick, ,saudio
 // ==========================================
 const axios = require('axios');
 const fs = require('fs');
@@ -8,8 +8,19 @@ const path = require('path');
 const { execFile } = require('child_process');
 const sharp = require('sharp');
 const ffmpegPath = require('ffmpeg-static');
+const { prepareWAMessageMedia, generateWAMessageFromContent } = require('@whiskeysockets/baileys');
+require('../utils/proto-patch').patchSoundStickerProto();
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
-const { tambahMetadataStiker, imageToStickerBuffer, stickerWebpToPngBuffer } = require('../utils/sticker');
+const {
+    tambahMetadataStiker,
+    imageToStickerBuffer,
+    stickerWebpToPngBuffer,
+    isAnimatedWebp,
+    compressAnimatedWebp,
+    videoToStickerBuffer,
+    convertAudioToOpusBuffer,
+    extractStickerPngThumb
+} = require('../utils/sticker');
 
 const QC_COLORS = {
     pink: '#f68ac9', blue: '#6cace4', red: '#f44336', green: '#4caf50',
@@ -98,13 +109,221 @@ async function renderLocalBratWebp(text, bgColor = '#ffffff') {
         .toBuffer();
 }
 
-function isAnimatedWebp(buffer) {
-    if (!buffer || buffer.length < 50) return false;
-    return buffer.includes(Buffer.from('ANIM')) || buffer.includes(Buffer.from('ANMF'));
+function resolveVisualMedia(messageObj) {
+    if (!messageObj || typeof messageObj !== 'object') return null;
+    if (messageObj.stickerMessage) return { kind: 'sticker', dlType: 'sticker', node: messageObj.stickerMessage };
+    if (messageObj.videoMessage) return { kind: 'video', dlType: 'video', node: messageObj.videoMessage };
+    if (messageObj.ptvMessage) return { kind: 'video', dlType: 'video', node: messageObj.ptvMessage };
+    if (messageObj.imageMessage) return { kind: 'image', dlType: 'image', node: messageObj.imageMessage };
+    return null;
+}
+
+function resolveAudioMedia(messageObj) {
+    if (!messageObj || typeof messageObj !== 'object') return null;
+    if (messageObj.audioMessage) return { dlType: 'audio', node: messageObj.audioMessage };
+    if (messageObj.documentMessage && /^audio\//i.test(messageObj.documentMessage.mimetype || '')) {
+        return { dlType: 'document', node: messageObj.documentMessage };
+    }
+    return null;
+}
+
+async function fetchAudioFromUrl(audioUrl) {
+    const audioRes = await axios.get(audioUrl, {
+        responseType: 'arraybuffer',
+        timeout: 25000,
+        maxContentLength: 15 * 1024 * 1024,
+        maxBodyLength: 15 * 1024 * 1024,
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        }
+    });
+
+    const contentType = String(audioRes.headers?.['content-type'] || '').toLowerCase();
+    const rawAudioBuffer = Buffer.from(audioRes.data || []);
+    if (!rawAudioBuffer.length) {
+        throw new Error('File audio dari URL kosong.');
+    }
+    if (contentType.includes('text/html') || contentType.includes('application/json')) {
+        throw new Error('URL tidak mengembalikan file audio langsung (terdeteksi HTML/JSON).');
+    }
+
+    const head = rawAudioBuffer.subarray(0, 64).toString('utf8').trim().toLowerCase();
+    if (head.startsWith('<!doctype html') || head.startsWith('<html')) {
+        throw new Error('URL mengembalikan halaman HTML, bukan file audio langsung.');
+    }
+
+    return rawAudioBuffer;
+}
+
+async function prepareStickerWebp(visual, rawVisual, packName, authorName) {
+    if (visual.kind === 'video') {
+        const stickerWebpBuffer = await videoToStickerBuffer(rawVisual, { packName, authorName, maxSeconds: 10 });
+        return { stickerWebpBuffer, isAnimated: true };
+    }
+    if (visual.kind === 'image') {
+        const stickerWebpBuffer = await imageToStickerBuffer(rawVisual, { packName, authorName });
+        return { stickerWebpBuffer, isAnimated: false };
+    }
+
+    const isAnimated = Boolean(visual.node?.isAnimated) || isAnimatedWebp(rawVisual);
+    const meta = await sharp(rawVisual).metadata().catch(() => ({}));
+    const needsSquare = Boolean(meta.width && meta.height && meta.width !== meta.height);
+    let stickerWebpBuffer = rawVisual;
+
+    if (!isAnimated && needsSquare) {
+        stickerWebpBuffer = await imageToStickerBuffer(rawVisual, { packName, authorName });
+        return { stickerWebpBuffer, isAnimated: false };
+    }
+
+    if (isAnimated && (needsSquare || stickerWebpBuffer.length > 480 * 1024)) {
+        stickerWebpBuffer = await compressAnimatedWebp(stickerWebpBuffer, 480 * 1024, {
+            forceSquare: needsSquare,
+            maxSeconds: 10
+        });
+    }
+    try {
+        stickerWebpBuffer = await tambahMetadataStiker(stickerWebpBuffer, packName, authorName);
+    } catch {}
+    return { stickerWebpBuffer, isAnimated };
+}
+
+async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, selfMsg, qMsg, reply, downloadMediaBaileys }) {
+    const useAudioStickerWrapper = /(?:^|\s)--wrap(?=\s|$)/i.test(rawArgs);
+    const argsWithoutWrap = rawArgs.replace(/(?:^|\s)--wrap(?=\s|$)/gi, ' ').trim();
+    const urlMatch = argsWithoutWrap.match(/https?:\/\/[^\s]+/i);
+    const audioUrl = urlMatch ? urlMatch[0].replace(/[).,\]!?;:'"]+$/, '') : null;
+
+    const selfVisual = resolveVisualMedia(selfMsg);
+    const quotedVisual = resolveVisualMedia(qMsg);
+    const quotedAudio = resolveAudioMedia(qMsg);
+
+    let visual = null;
+    let audioSource = null;
+
+    if (audioUrl) {
+        visual = quotedVisual || selfVisual;
+        audioSource = { mode: 'url', url: audioUrl };
+    } else if (selfVisual && quotedAudio) {
+        visual = selfVisual;
+        audioSource = { mode: 'quoted', dlType: quotedAudio.dlType, node: quotedAudio.node };
+    } else {
+        const candidateVisual = quotedVisual || selfVisual;
+        if (candidateVisual && candidateVisual.kind === 'video') {
+            visual = candidateVisual;
+            audioSource = { mode: 'self_video' };
+        }
+    }
+
+    if (!visual || !audioSource) {
+        await reply(
+            `🔊 *SOUND STICKER MAKER (,saudio)* 🎵\n\n` +
+            `Nn... Format penggunaan:\n` +
+            `1️⃣ *Reply stiker/foto/video* dengan:\n` +
+            `   \`,saudio <URL Audio MP3/OGG>\`\n` +
+            `2️⃣ *Reply audio/VN* lalu kirim foto/video dengan caption:\n` +
+            `   \`,saudio\`\n` +
+            `3️⃣ *Reply atau kirim video* (otomatis pakai suara video):\n` +
+            `   \`,saudio\`\n\n` +
+            `_Opsional: tambahkan \`--wrap\` bila klien WhatsApp memerlukan pembungkus \`audioStickerMessage\`._`
+        );
+        return true;
+    }
+
+    if (!cekDanPotongLimit(senderId)) {
+        await reply('Nn... Token limit habis.');
+        return true;
+    }
+
+    await reply('⏳ Nn... Sedang membuat Sound Sticker...');
+
+    try {
+        const rawVisual = await downloadMediaBaileys(visual.node, visual.dlType);
+        if (!rawVisual || !Buffer.isBuffer(rawVisual) || rawVisual.length === 0) {
+            throw new Error('Gagal mengunduh media visual target. Pastikan media belum kedaluwarsa di WhatsApp.');
+        }
+
+        const { stickerWebpBuffer, isAnimated } = await prepareStickerWebp(
+            visual,
+            rawVisual,
+            'Sound Sticker',
+            'Bot Shiroko'
+        );
+
+        let rawAudioBuffer;
+        if (audioSource.mode === 'url') {
+            rawAudioBuffer = await fetchAudioFromUrl(audioSource.url);
+        } else if (audioSource.mode === 'quoted') {
+            rawAudioBuffer = await downloadMediaBaileys(audioSource.node, audioSource.dlType);
+        } else {
+            rawAudioBuffer = rawVisual;
+        }
+
+        if (!rawAudioBuffer || !Buffer.isBuffer(rawAudioBuffer) || rawAudioBuffer.length === 0) {
+            throw new Error('Gagal memperoleh data audio untuk stiker.');
+        }
+
+        const { buffer: opusBuffer, seconds: opusSeconds } = await convertAudioToOpusBuffer(rawAudioBuffer, {
+            maxSeconds: 10
+        });
+
+        const [stickerMedia, audioMedia] = await Promise.all([
+            prepareWAMessageMedia({ sticker: stickerWebpBuffer }, { upload: sock.waUploadToServer }),
+            prepareWAMessageMedia(
+                { audio: opusBuffer, mimetype: 'audio/ogg; codecs=opus', ptt: true, seconds: opusSeconds },
+                { upload: sock.waUploadToServer }
+            )
+        ]);
+
+        const stickerMsg = stickerMedia?.stickerMessage;
+        const audioMsg = audioMedia?.audioMessage;
+        if (!stickerMsg || !audioMsg) {
+            throw new Error('Gagal mengunggah media stiker atau audio ke server WhatsApp.');
+        }
+
+        if (isAnimated) {
+            stickerMsg.isAnimated = true;
+            try {
+                const pngThumb = await extractStickerPngThumb(stickerWebpBuffer, 64);
+                if (pngThumb && pngThumb.length) {
+                    stickerMsg.pngThumbnail = pngThumb;
+                }
+            } catch {}
+        }
+
+        stickerMsg.stickerSentTs = Date.now();
+        audioMsg.mimetype = 'audio/ogg; codecs=opus';
+        audioMsg.ptt = true;
+        if (!audioMsg.seconds && opusSeconds) {
+            audioMsg.seconds = opusSeconds;
+        }
+        stickerMsg.audioMessage = audioMsg;
+
+        const waMsg = generateWAMessageFromContent(
+            from,
+            { stickerMessage: stickerMsg },
+            { quoted: msg?.message ? msg : undefined, userJid: sock.user?.id || from }
+        );
+
+        if (useAudioStickerWrapper) {
+            await sock.relayMessage(
+                from,
+                { audioStickerMessage: { message: waMsg.message } },
+                { messageId: waMsg.key.id, additionalAttributes: { mediatype: 'sticker' } }
+            );
+        } else {
+            await sock.relayMessage(from, waMsg.message, { messageId: waMsg.key.id });
+        }
+    } catch (error) {
+        console.error('[SAUDIO] Error:', error.message);
+        kembalikanLimit(senderId);
+        await reply(`Nn... Gagal membuat Sound Sticker: ${error.message || 'Terjadi kesalahan sistem.'}`);
+    }
+
+    return true;
 }
 
 async function handle(ctx) {
-    const { sock, msg, from, senderId, textClean, isQuoted, quotedMsg, quotedType, quotedText, reply, downloadMediaBaileys } = ctx;
+    const { sock, msg, normalizedMessage, from, senderId, textClean, isQuoted, quotedMsg, quotedType, quotedText, reply, downloadMediaBaileys } = ctx;
 
     const parts = textClean.trim().split(/\s+/);
     const command = parts[0].toLowerCase();
@@ -181,7 +400,8 @@ async function handle(ctx) {
             const stikerFinal = await imageToStickerBuffer(Buffer.from(response.data), {
                 packName: 'Quote Chat',
                 authorName: username,
-                quality: 90
+                quality: 90,
+                fit: 'contain'
             });
             await sock.sendMessage(from, { sticker: stikerFinal }, { quoted: msg });
         } catch (error) {
@@ -476,6 +696,24 @@ async function handle(ctx) {
             await reply('Nn... Gagal mengambil stiker dari Telegram.');
         }
         return true;
+    }
+
+    // ==========================================
+    // 6. SOUND STICKER (,saudio / ,stikersuara / ,soundsticker)
+    // ==========================================
+    if ([',saudio', ',stikersuara', ',soundsticker'].includes(command)) {
+        const rawArgs = textClean.slice(command.length).trim();
+        return handleSoundStickerCommand({
+            sock,
+            msg,
+            from,
+            senderId,
+            rawArgs,
+            selfMsg: normalizedMessage || msg?.message || {},
+            qMsg: isQuoted ? quotedMsg : null,
+            reply,
+            downloadMediaBaileys
+        });
     }
 
     return false;

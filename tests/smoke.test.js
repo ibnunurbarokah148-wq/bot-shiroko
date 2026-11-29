@@ -120,8 +120,11 @@ for (const deadKey of ['afkStatus', 'sesiPixiv', 'sesiModelGambar', 'groupSettin
 }
 
 const generalContent = fs.readFileSync(path.join(root, 'commands', 'general.js'), 'utf8');
-assert.strictEqual(/,neko\b/i.test(generalContent), false, ',neko harus sudah dihapus dari menu');
-assert.strictEqual(/,bucin\b/i.test(generalContent), true, ',bucin harus tercantum di menu');
+const commandCatalog = require('../config/command-catalog');
+const catalogNames = commandCatalog.getAllCommands(true).flatMap(c => [c.cmd, ...(c.aliases || [])]).map(s => s.toLowerCase());
+assert.strictEqual(catalogNames.includes(',neko'), false, ',neko harus sudah dihapus dari catalog');
+assert.strictEqual(catalogNames.includes(',bucin'), true, ',bucin harus tercantum di catalog');
+assert.strictEqual(generalContent.includes('commandCatalog'), true, 'commands/general.js harus menggunakan commandCatalog');
 
 const aiContent = fs.readFileSync(path.join(root, 'commands', 'ai.js'), 'utf8');
 assert.strictEqual(/\b',waifu'/.test(aiContent), false, 'commands/ai.js tidak boleh mengklaim command ,waifu lagi');
@@ -132,20 +135,22 @@ const discordWaifu = require('../commands-dc/waifu');
 assert.strictEqual(typeof discordWaifu.handle, 'function', 'commands-dc/waifu harus mengekspor handle');
 assert.strictEqual(typeof discordWaifu.handleNext, 'function', 'commands-dc/waifu harus mengekspor handleNext');
 
-// Pastikan seluruh command yang tertulis di menu commands/general.js memiliki handler di commands/*.js
-const menuMatch = generalContent.match(/const teksMenu = `([\s\S]*?)`;/);
-assert(menuMatch, 'teksMenu di commands/general.js harus ditemukan');
-const menuCommands = [...new Set([...menuMatch[1].matchAll(/,(?:[a-z0-9_]+)/gi)].map(m => m[0].toLowerCase()))];
-const allCommandSources = fs.readdirSync(path.join(root, 'commands'))
-    .filter(f => f.endsWith('.js'))
-    .map(f => fs.readFileSync(path.join(root, 'commands', f), 'utf8'))
-    .join('\n');
+// Pastikan seluruh command yang tertulis di config/command-catalog.js memiliki handler di commands/*.js atau services/board-games.service.js
+const allCommandSources = [
+    ...fs.readdirSync(path.join(root, 'commands')).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(root, 'commands', f), 'utf8')),
+    fs.readFileSync(path.join(root, 'services', 'board-games.service.js'), 'utf8'),
+    fs.readFileSync(path.join(root, 'services', 'audio.service.js'), 'utf8'),
+    fs.readFileSync(path.join(root, 'handlers', 'message.js'), 'utf8')
+].join('\n').toLowerCase();
 const gameKeys = Object.keys(GAMES).map(k => `,${k}`);
-for (const cmd of menuCommands) {
-    if (gameKeys.includes(cmd)) continue;
+const audioEffects = Object.keys(require('../services/audio.service').EFFECTS).map(k => `,${k}`);
+for (const cmd of [...new Set(catalogNames)]) {
+    if (gameKeys.includes(cmd) || audioEffects.includes(cmd)) continue;
+    const bare = cmd.slice(1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regexGroupMatch = new RegExp(`(?:,|\\|)${bare}(?:[^a-z0-9_-]|$)`, 'i').test(allCommandSources);
     assert(
-        allCommandSources.toLowerCase().includes(cmd),
-        `Command menu ${cmd} tidak ditemukan implementasinya di folder commands/`
+        allCommandSources.includes(cmd) || regexGroupMatch,
+        `Command catalog ${cmd} tidak ditemukan implementasinya di commands/ atau services/`
     );
 }
 

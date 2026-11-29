@@ -18,6 +18,7 @@
     "@google/generative-ai": "^0.24.1",
     "@huggingface/inference": "^4.13.22",
     "@img/sharp-wasm32": "^0.35.3",
+    "@napi-rs/canvas": "^1.2.1",
     "@whiskeysockets/baileys": "^7.0.0-rc13",
     "adm-zip": "^0.6.0",
     "axios": "^1.16.1",
@@ -26,6 +27,7 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "ffmpeg-static": "^5.3.0",
+    "jsqr": "^1.4.0",
     "mammoth": "^1.12.0",
     "minecraft-data": "^3.111.0",
     "minecrafthawkeye": "^1.3.9",
@@ -35,11 +37,15 @@
     "node-webpmux": "^3.2.1",
     "openai": "^6.38.0",
     "pdf-parse": "^2.4.5",
+    "pdfkit": "^0.21.0",
     "pino": "^10.3.1",
     "pixiv-api-client": "^0.27.0",
+    "pngjs": "^7.0.0",
+    "qrcode": "^1.5.4",
     "sharp": "^0.35.3",
     "socket.io": "^4.8.3",
     "sql.js": "^1.14.2",
-    "vec3": "^0.2.0"
+    "vec3": "^0.2.0",
+    "zqbaileys_helper": "file:vendor/zqbaileys_helper"
   }
 }

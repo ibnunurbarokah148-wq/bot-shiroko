@@ -6,6 +6,7 @@ const path = require('path');
 const axios = require('axios');
 const { checkAnswer, normalizeAnswer } = require('../utils/similarity');
 const xpService = require('../services/xp.service');
+const boardGames = require('../services/board-games.service');
 
 const DATA_DIR = path.join(__dirname, '..', 'config', 'game-data');
 const DEFAULT_DURATION_MS = 120 * 1000;
@@ -283,8 +284,18 @@ function gameListText() {
         '',
         ...lines,
         '',
+        '🎲 *BOARD & MULTIPLAYER*',
+        '• *,ttt* [@teman] — TicTacToe 3x3',
+        '• *,suit* [batu/gunting/kertas] — Suit cepat',
+        '• *,blackjack* (,hit / ,stand) — Kartu 21',
+        '• *,hangman* — Tebak kata huruf demi huruf',
+        '• *,math* [easy/medium/hard] — Berhitung cepat',
+        '• *,cerdascermat* — Kuis pilihan ganda A/B/C/D',
+        '• *,ulartangga* [@teman] — Papan visual + dadu (,lempar)',
+        '• *,akinator* — Tebak tokoh lewat pertanyaan AI',
+        '',
         'Cara main: ketik command game, lalu balas pesan soalnya dengan jawaban.',
-        '*,hint* bantuan • *,nyerah* menyerah • *,stopgame* hentikan'
+        '*,hint* bantuan • *,nyerah* menyerah • *,stopgame* / *,stopboard* hentikan'
     ].join('\n');
 }
 
@@ -358,6 +369,8 @@ async function handle(ctx) {
     if (session && textClean && !textLower.startsWith(',') && isQuoted && quotedStanzaId === session.questionMessageId) {
         return handleAnswer(ctx, textClean);
     }
+
+    if (await boardGames.handle(ctx)) return true;
 
     return false;
 }

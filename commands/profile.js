@@ -1,7 +1,10 @@
 // ==========================================
-// COMMAND: USER PROFILE, XP, DAILY & LEADERBOARD
+// COMMAND: USER PROFILE, XP, DAILY & LEADERBOARD (With Canvas Visual Card)
 // ==========================================
+const axios = require('axios');
 const xpService = require('../services/xp.service');
+const canvasService = require('../services/canvas.service');
+const AIProvider = require('../services/ai/AIProvider');
 
 function resolveTarget(ctx) {
     if (ctx.mentionedJid?.length) return ctx.mentionedJid[0];
@@ -50,10 +53,35 @@ function leaderboardText() {
 }
 
 async function handle(ctx) {
-    const { textLower, senderId, msg, reply } = ctx;
+    const { sock, textLower, senderId, msg, from, reply } = ctx;
 
     if ([',profile', ',profil', ',me', ',level', ',lvl', ',xp'].includes(textLower)) {
-        await reply(profileText(ctx, resolveTarget(ctx)));
+        const targetId = resolveTarget(ctx);
+        const caption = profileText(ctx, targetId);
+        try {
+            const profile = xpService.getProfile(targetId);
+            const level = xpService.levelFromXp(profile.xp);
+            const role = xpService.getRole(level);
+            const rank = xpService.getRank(targetId);
+            const nextXp = xpService.xpForLevel(level + 1);
+            const name = displayName(profile, ctx, targetId);
+            const isPremium = AIProvider.hasActivePremium(targetId);
+
+            let avatarBuffer = null;
+            if (typeof sock?.profilePictureUrl === 'function') {
+                try {
+                    const url = await sock.profilePictureUrl(targetId, 'image');
+                    if (url) avatarBuffer = Buffer.from((await axios.get(url, { responseType: 'arraybuffer', timeout: 8000 })).data);
+                } catch {}
+            }
+
+            const card = await canvasService.renderProfileCard({
+                name, avatarBuffer, level, role, rank, xp: profile.xp, nextXp, wins: profile.wins, streak: profile.streak, isPremium
+            });
+            await sock.sendMessage(from, { image: card, caption }, { quoted: msg });
+        } catch {
+            await reply(caption);
+        }
         return true;
     }
 

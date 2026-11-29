@@ -4,6 +4,7 @@
 // ==========================================
 require('dotenv').config();
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+require('./utils/proto-patch').patchSoundStickerProto();
 const pino = require('pino');
 const cron = require('node-cron');
 const express = require('express');
@@ -22,6 +23,10 @@ const { initPrayerScheduler } = require('./services/prayer.service');
 const { startBackupScheduler } = require('./services/backup.service');
 const reminderService = require('./services/reminder.service');
 const watchdog = require('./services/watchdog.service');
+const autoBio = require('./services/auto-bio.service');
+const bmkgWatcher = require('./services/bmkg-watcher.service');
+const groupService = require('./services/group.service');
+const commandCatalog = require('./config/command-catalog');
 
 // Services (auto-init saat di-require: Pixiv login, AI memory cleanup)
 require('./services/pixiv.service');
@@ -162,6 +167,7 @@ async function startBot() {
             recordActivity({ platform: 'whatsapp', type: 'connection', message: 'WhatsApp Bot berhasil terhubung.' });
             emitServiceStatus();
             watchdog.handleReconnect().catch(error => console.error('[WATCHDOG] Gagal memproses reconnect:', error.message));
+            autoBio.start(sock);
             console.log('✅ Bot Shiroko terhubung ke WhatsApp!');
         }
     });
@@ -205,6 +211,10 @@ cron.schedule('0 0 * * *', () => {
 // Dijalankan SEKALI di luar startBot()
 // ==========================================
 initPrayerScheduler();
+bmkgWatcher.init();
+cron.schedule('* * * * *', () => {
+    groupService.tickGroupSchedules(getSocket()).catch(() => {});
+}, { timezone: 'Asia/Jakarta' });
 
 // ==========================================
 // EXPRESS API (Laporan Minecraft / Webhook)
@@ -441,13 +451,16 @@ app.get('/api/dashboard', (req, res) => {
     }
     
     // Data statistik (Kini murni real-time dari database)
+    const catalogStats = commandCatalog.countStats(false);
     const stats = {
         totalChat: totalChat,
         imageGenerated: imageGenerated,
         discordUsers: discordUsers,
         whatsappUsers: whatsappUsers,
         aiRequests: aiRequests,
-        commands: commandsCount
+        commands: commandsCount,
+        totalCommands: catalogStats.uniqueCommands,
+        totalAliases: catalogStats.totalWithAliases
     };
     
     const minecraftStatus = getMinecraftStatus();
@@ -474,11 +487,12 @@ app.get('/api/dashboard', (req, res) => {
             maxPlayers: minecraftServer.maxPlayers,
             version: minecraftServer.version
         },
+        { name: 'UnoRouter AI', status: process.env.UNOROUTER_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-route' },
+        { name: 'TokenMurah AI', status: process.env.TOKENMURAH_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-gem' },
+        { name: 'PixAI Engine', status: process.env.PIXAI_TOKEN ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-palette' },
+        { name: 'ComfyUI GPU', status: state.comfyUIEnabled ? 'ONLINE' : 'STANDBY', icon: 'fas fa-microchip' },
         { name: 'Google Gemini', status: process.env.GEMINI_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-brain' },
         { name: 'OpenRouter AI', status: process.env.OPENROUTER_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-network-wired' },
-        { name: 'Cloudflare AI', status: process.env.CLOUDFLARE_API_TOKEN ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-cloud' },
-        { name: 'ArisuSoft AI', status: process.env.ARISU_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-robot' },
-        { name: 'PixAI Engine', status: process.env.PIXAI_TOKEN ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-palette' },
         { name: 'Local AI (Ollama)', status: ollamaStatus || 'STANDBY', icon: 'fas fa-server' }
     ];
 
@@ -499,6 +513,15 @@ app.get('/api/dashboard', (req, res) => {
             minecraftBot: minecraftStatus.online,
             minecraftServer: minecraftServer.online
         }
+    });
+});
+
+// Endpoint Katalog Fitur untuk Portal Web Shiroko
+app.get('/api/catalog', (req, res) => {
+    if (!requireApiKey(req, res)) return;
+    res.json({
+        status: 'ok',
+        ...commandCatalog.getCatalogPayload()
     });
 });
 
@@ -691,6 +714,8 @@ async function gracefulShutdown(signal) {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[SHUTDOWN] Menerima ${signal}, menyimpan database dan menutup koneksi...`);
+    autoBio.stop();
+    try { if (activeSocket) await autoBio.updateBio(activeSocket, false); } catch (_) { }
     try { flushPendingSave(); } catch (error) { console.error('[SHUTDOWN] Gagal menyimpan database:', error.message); }
     try { if (activeSocket) activeSocket.end(undefined); } catch (_) { }
     try { reminderService.stop(); } catch (_) { }

@@ -527,7 +527,251 @@ const { dbTodos } = require('../config/db');
         delete state.sesiTikTok[mockUser];
     }
 
-    console.log('Unit tests untuk fitur-fitur baru (Downloader, Judol filter, Stickers, Tools, Anime, Waifu 3-Gateway, Bucin, Todo, RVO) LULUS 100%! 🎉');
+    // 15. Test Sound Sticker (,saudio): WAProto runtime patch, FFmpeg helpers, dan command handler
+    const os = require('os');
+    const { proto, encodeWAMessage, generateWAMessageFromContent } = require('@whiskeysockets/baileys');
+    const { patchSoundStickerProto } = require('../utils/proto-patch');
+    const stickerUtils = require('../utils/sticker');
+    const { unwrapMessage: unwrapWaMsg } = require('../handlers/message');
+
+    // 15a. Idempotency & WAProto StickerMessage.audioMessage round-trip
+    patchSoundStickerProto();
+    const secondPatch = patchSoundStickerProto();
+    assert.deepStrictEqual(secondPatch, { stickerPatched: false, messagePatched: false }, 'patchSoundStickerProto harus idempoten');
+
+    const sampleStickerObj = {
+        url: 'https://mmg.whatsapp.net/test-sticker',
+        directPath: '/v/test-sticker',
+        mediaKey: Buffer.from([1, 2, 3, 4]),
+        fileSha256: Buffer.from([5, 6, 7, 8]),
+        fileEncSha256: Buffer.from([9, 10, 11, 12]),
+        mimetype: 'image/webp',
+        isAnimated: true,
+        premium: 1,
+        emojis: '🐺',
+        audioMessage: {
+            url: 'https://mmg.whatsapp.net/test-audio',
+            directPath: '/v/test-audio',
+            mediaKey: Buffer.from([13, 14, 15, 16]),
+            mimetype: 'audio/ogg; codecs=opus',
+            ptt: true,
+            seconds: 3
+        }
+    };
+
+    const fromObjMsg = proto.Message.StickerMessage.fromObject(sampleStickerObj);
+    assert.strictEqual(fromObjMsg.audioMessage?.url, 'https://mmg.whatsapp.net/test-audio', 'StickerMessage.fromObject harus mempertahankan audioMessage');
+    assert.strictEqual(fromObjMsg.premium, 1);
+    assert.strictEqual(fromObjMsg.emojis, '🐺');
+
+    const toObjWithOneof = proto.Message.StickerMessage.toObject(fromObjMsg, { oneofs: true });
+    assert.strictEqual(toObjWithOneof.audioMessage?.ptt, true, 'StickerMessage.toObject harus mempertahankan audioMessage');
+    assert.strictEqual(toObjWithOneof.audio, 'audioMessage');
+
+    const generatedSoundSticker = generateWAMessageFromContent(
+        mockUser,
+        { stickerMessage: fromObjMsg },
+        {
+            quoted: { key: { id: 'q-saudio', remoteJid: mockUser, fromMe: false }, message: { conversation: 'halo' } },
+            userJid: mockUser
+        }
+    );
+    const encodedRaw = proto.Message.encode(generatedSoundSticker.message).finish();
+    const paddedWire = encodeWAMessage(generatedSoundSticker.message);
+    assert(Buffer.isBuffer(paddedWire) && paddedWire.length > encodedRaw.length, 'encodeWAMessage harus menghasilkan wire buffer dengan padding');
+
+    const decodedSoundSticker = proto.Message.decode(encodedRaw);
+    assert.strictEqual(decodedSoundSticker.stickerMessage?.url, 'https://mmg.whatsapp.net/test-sticker');
+    assert.strictEqual(decodedSoundSticker.stickerMessage?.isAnimated, true);
+    assert.strictEqual(decodedSoundSticker.stickerMessage?.audioMessage?.url, 'https://mmg.whatsapp.net/test-audio');
+    assert.strictEqual(decodedSoundSticker.stickerMessage?.audioMessage?.mimetype, 'audio/ogg; codecs=opus');
+    assert.strictEqual(decodedSoundSticker.stickerMessage?.audioMessage?.ptt, true);
+    assert.strictEqual(decodedSoundSticker.stickerMessage?.audioMessage?.seconds, 3);
+    assert.strictEqual(decodedSoundSticker.stickerMessage?.contextInfo?.stanzaId, 'q-saudio');
+
+    // 15b. audioStickerMessage (tag 134) encode/decode round-trip & unwrapMessage
+    const wrappedProtoMsg = proto.Message.fromObject({
+        audioStickerMessage: {
+            message: { stickerMessage: sampleStickerObj }
+        }
+    });
+    const encodedWrapped = proto.Message.encode(wrappedProtoMsg).finish();
+    const decodedWrapped = proto.Message.decode(encodedWrapped);
+    assert.strictEqual(decodedWrapped.audioStickerMessage?.message?.stickerMessage?.audioMessage?.ptt, true, 'audioStickerMessage tag 134 harus bertahan saat encode/decode');
+    const unwrappedAudioSticker = unwrapWaMsg(decodedWrapped);
+    assert.strictEqual(unwrappedAudioSticker.stickerMessage?.audioMessage?.url, 'https://mmg.whatsapp.net/test-audio', 'unwrapMessage harus membuka audioStickerMessage ke stickerMessage');
+
+    // 15c. Real FFmpeg media helpers test (synthetic MP4 non-square -> WebP 1:1 animasi, PNG thumb, OGG Opus)
+    const sharpLib = require('sharp');
+    const saudioTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-saudio-test-'));
+    let sampleMp4Buf;
+    try {
+        const sampleMp4Path = path.join(saudioTmpDir, 'sample.mp4');
+        await stickerUtils.runFfmpeg([
+            '-hide_banner',
+            '-loglevel', 'error',
+            '-y',
+            '-f', 'lavfi', '-i', 'color=c=blue:s=240x120:d=1',
+            '-f', 'lavfi', '-i', 'sine=f=440:d=1',
+            '-c:v', 'libx264',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-shortest',
+            sampleMp4Path
+        ], 30000);
+        sampleMp4Buf = fs.readFileSync(sampleMp4Path);
+
+        const webpAnimBuf = await stickerUtils.videoToStickerBuffer(sampleMp4Buf, {
+            packName: 'Test Sound Sticker',
+            authorName: 'Bot Shiroko'
+        });
+        assert.strictEqual(webpAnimBuf.subarray(0, 4).toString('ascii'), 'RIFF');
+        assert.strictEqual(webpAnimBuf.subarray(8, 12).toString('ascii'), 'WEBP');
+        assert.strictEqual(stickerUtils.isAnimatedWebp(webpAnimBuf), true, 'videoToStickerBuffer harus menghasilkan WebP animasi');
+        assert(webpAnimBuf.length <= 480 * 1024, 'videoToStickerBuffer harus menjaga ukuran WebP animasi <= 480 KB');
+        const animMeta = await sharpLib(webpAnimBuf).metadata();
+        assert.strictEqual(animMeta.width, animMeta.height, 'videoToStickerBuffer harus menghasilkan rasio 1:1');
+
+        const widePng = await sharpLib({
+            create: { width: 300, height: 150, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } }
+        }).png().toBuffer();
+        const staticSquareWebp = await stickerUtils.imageToStickerBuffer(widePng);
+        const staticMeta = await sharpLib(staticSquareWebp).metadata();
+        assert.strictEqual(staticMeta.width, 512, 'imageToStickerBuffer harus menghasilkan lebar 512');
+        assert.strictEqual(staticMeta.height, 512, 'imageToStickerBuffer harus menghasilkan tinggi 512 (1:1)');
+
+        const pngThumbBuf = await stickerUtils.extractStickerPngThumb(webpAnimBuf, 64);
+        assert.deepStrictEqual(pngThumbBuf.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'extractStickerPngThumb harus menghasilkan PNG valid');
+
+        const opusRes = await stickerUtils.convertAudioToOpusBuffer(sampleMp4Buf, { maxSeconds: 10 });
+        assert.strictEqual(opusRes.buffer.subarray(0, 4).toString('ascii'), 'OggS', 'convertAudioToOpusBuffer harus menghasilkan OGG Opus valid');
+        assert(opusRes.seconds >= 1, 'convertAudioToOpusBuffer harus mengembalikan durasi >= 1 detik');
+
+        const longAudioPath = path.join(saudioTmpDir, 'long.wav');
+        await stickerUtils.runFfmpeg([
+            '-hide_banner',
+            '-loglevel', 'error',
+            '-y',
+            '-f', 'lavfi', '-i', 'sine=f=440:d=8',
+            longAudioPath
+        ], 30000);
+        const longAudioBuf = fs.readFileSync(longAudioPath);
+        const fullTenRes = await stickerUtils.convertAudioToOpusBuffer(longAudioBuf, { maxSeconds: 10 });
+        assert.strictEqual(fullTenRes.buffer.subarray(0, 4).toString('ascii'), 'OggS');
+        assert.strictEqual(fullTenRes.seconds, 8, 'convertAudioToOpusBuffer maxSeconds=10 harus mempertahankan durasi 8 detik');
+        assert(fullTenRes.buffer.length < 40 * 1024, 'convertAudioToOpusBuffer 24k voip 8 detik harus < 40 KB');
+
+        const cappedOpus = await stickerUtils.convertAudioToOpusBuffer(longAudioBuf, { maxSeconds: 5 });
+        assert.strictEqual(cappedOpus.buffer.subarray(0, 4).toString('ascii'), 'OggS');
+        assert(cappedOpus.seconds <= 5, 'convertAudioToOpusBuffer dengan maxSeconds=5 harus membatasi durasi <= 5 detik');
+        assert(cappedOpus.buffer.length < 40 * 1024, 'convertAudioToOpusBuffer 24k voip 5 detik harus < 40 KB');
+    } finally {
+        fs.rmSync(saudioTmpDir, { recursive: true, force: true });
+    }
+
+    // 15d. Handler ,saudio (missing target & Mode 3 video-to-sound-sticker + --wrap)
+    const stickerCmdPath = require.resolve('../commands/sticker');
+    const origStickerCache = require.cache[stickerCmdPath];
+    try {
+        let saudioCutCount = 0;
+        let saudioRefundCount = 0;
+        const origDbExports = origDbCache.exports;
+        require.cache[dbPath] = {
+            ...origDbCache,
+            exports: {
+                ...origDbExports,
+                cekDanPotongLimit: () => { saudioCutCount++; return true; },
+                kembalikanLimit: () => { saudioRefundCount++; }
+            }
+        };
+        delete require.cache[stickerCmdPath];
+        const isolatedSticker = require('../commands/sticker');
+
+        // Tanpa media / URL -> tampilkan panduan, tidak memotong limit
+        const helpReplies = [];
+        const helpHandled = await isolatedSticker.handle({
+            sock: {},
+            msg: { key: { id: 'saudio-help' } },
+            normalizedMessage: { conversation: ',saudio' },
+            from: mockUser,
+            senderId: mockUser,
+            textClean: ',saudio',
+            isQuoted: false,
+            quotedMsg: null,
+            reply: async (t) => helpReplies.push(t),
+            downloadMediaBaileys: async () => Buffer.alloc(0)
+        });
+        assert.strictEqual(helpHandled, true);
+        assert(/SOUND STICKER MAKER/i.test(helpReplies[0]));
+        assert.strictEqual(saudioCutCount, 0, ',saudio tanpa media tidak boleh memotong limit');
+
+        // Mode 3: reply video -> ambil visual + audio dari video yang sama
+        const relayCalls = [];
+        const mockSock = {
+            user: { id: '628999999999@s.whatsapp.net' },
+            waUploadToServer: async (_filePath, { mediaType }) => ({
+                mediaUrl: `https://mmg.whatsapp.net/v/mock-${mediaType}`,
+                directPath: `/v/mock-${mediaType}`
+            }),
+            relayMessage: async (jid, payload, opts) => {
+                relayCalls.push({ jid, payload, opts });
+            }
+        };
+
+        const mode3Handled = await isolatedSticker.handle({
+            sock: mockSock,
+            msg: { key: { id: 'saudio-m3', remoteJid: mockUser }, message: { conversation: ',saudio' } },
+            normalizedMessage: { conversation: ',saudio' },
+            from: mockUser,
+            senderId: mockUser,
+            textClean: ',saudio',
+            isQuoted: true,
+            quotedMsg: { videoMessage: { mimetype: 'video/mp4', mediaKey: Buffer.from([1]), url: 'https://mmg.whatsapp.net/v/src.mp4' } },
+            quotedType: 'videoMessage',
+            reply: async () => {},
+            downloadMediaBaileys: async () => sampleMp4Buf
+        });
+        assert.strictEqual(mode3Handled, true);
+        assert.strictEqual(saudioCutCount, 1);
+        assert.strictEqual(saudioRefundCount, 0);
+        assert.strictEqual(relayCalls.length, 1);
+
+        const relayedEncoded = proto.Message.encode(relayCalls[0].payload).finish();
+        const relayedDecoded = proto.Message.decode(relayedEncoded);
+        assert.strictEqual(relayedDecoded.stickerMessage?.isAnimated, true);
+        assert(relayedDecoded.stickerMessage?.pngThumbnail?.length > 0, 'pngThumbnail harus disertakan pada stiker animasi');
+        assert.strictEqual(relayedDecoded.stickerMessage?.audioMessage?.ptt, true);
+        assert.strictEqual(relayedDecoded.stickerMessage?.audioMessage?.mimetype, 'audio/ogg; codecs=opus');
+        assert(relayedDecoded.stickerMessage?.audioMessage?.seconds >= 1);
+
+        // Mode 3 + --wrap -> kirim dalam wrapper audioStickerMessage
+        const wrapRelayCalls = [];
+        mockSock.relayMessage = async (jid, payload, opts) => {
+            wrapRelayCalls.push({ jid, payload, opts });
+        };
+        await isolatedSticker.handle({
+            sock: mockSock,
+            msg: { key: { id: 'saudio-wrap', remoteJid: mockUser }, message: { conversation: ',saudio --wrap' } },
+            normalizedMessage: { conversation: ',saudio --wrap' },
+            from: mockUser,
+            senderId: mockUser,
+            textClean: ',saudio --wrap',
+            isQuoted: true,
+            quotedMsg: { videoMessage: { mimetype: 'video/mp4', mediaKey: Buffer.from([1]), url: 'https://mmg.whatsapp.net/v/src.mp4' } },
+            quotedType: 'videoMessage',
+            reply: async () => {},
+            downloadMediaBaileys: async () => sampleMp4Buf
+        });
+        assert.strictEqual(wrapRelayCalls.length, 1);
+        assert.strictEqual(wrapRelayCalls[0].opts?.additionalAttributes?.mediatype, 'sticker');
+        const wrappedDecoded = proto.Message.decode(proto.Message.encode(wrapRelayCalls[0].payload).finish());
+        assert.strictEqual(wrappedDecoded.audioStickerMessage?.message?.stickerMessage?.audioMessage?.ptt, true);
+    } finally {
+        require.cache[dbPath] = origDbCache;
+        require.cache[stickerCmdPath] = origStickerCache;
+    }
+
+    console.log('Unit tests untuk fitur-fitur baru (Downloader, Judol filter, Stickers, Tools, Anime, Waifu 3-Gateway, Bucin, Todo, RVO, Sound Sticker) LULUS 100%! 🎉');
     process.exit(0);
 })().catch((err) => {
     console.error(err);

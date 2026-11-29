@@ -2,10 +2,12 @@
 // MESSAGE HANDLER — Routing Pesan ke Command Modules
 // ==========================================
 const { downloadMediaMessage, downloadContentFromMessage } = require('@whiskeysockets/baileys');
+require('../utils/proto-patch').patchSoundStickerProto();
 const { ID_OWNER } = require('../config/constants');
-const { getCoreNumber } = require('../config/db');
+const { getCoreNumber, dbStickerCommands } = require('../config/db');
 const { cacheMessage, getAlbumParentId, getMessageFromCache, getAlbumMessages, getImageMessage, saveDeletedMessage, getLastDeletedMessage } = require('../config/cache');
 const state = require('../config/state');
+const { extractButtonCommand } = require('../utils/interactive');
 
 const WRAPPER_MESSAGE_KEYS = [
     'ephemeralMessage',
@@ -15,9 +17,15 @@ const WRAPPER_MESSAGE_KEYS = [
     'documentWithCaptionMessage',
     'editedMessage',
     'associatedChildMessage',
-    'deviceSentMessage'
+    'deviceSentMessage',
+    'audioStickerMessage',
+    'lottieStickerMessage'
 ];
 const PRIORITY_MESSAGE_KEYS = [
+    'interactiveResponseMessage',
+    'buttonsResponseMessage',
+    'listResponseMessage',
+    'templateButtonReplyMessage',
     'imageMessage',
     'videoMessage',
     'ptvMessage',
@@ -135,6 +143,12 @@ const sticker = require('../commands/sticker');
 const tools = require('../commands/tools');
 const anime = require('../commands/anime');
 const media = require('../commands/media');
+const aiStyle = require('../commands/ai-style');
+const audio = require('../commands/audio');
+const islamic = require('../commands/islamic');
+const canvas = require('../commands/canvas');
+const social = require('../commands/social');
+const store = require('../commands/store');
 const data = require('../commands/data');
 const minecraft = require('../commands/minecraft');
 const group = require('../commands/group');
@@ -209,6 +223,11 @@ function registerMessageHandler(sock, isJadibot = false) {
 
         const callTarget = await resolveCallTarget();
 
+        const isViewOnceOriginal = Boolean(
+            msg.message?.viewOnceMessage ||
+            msg.message?.viewOnceMessageV2 ||
+            msg.message?.viewOnceMessageV2Extension
+        );
         const normalizedMessage = unwrapMessage(msg.message);
         const unwrapQuotedMessage = (message) => unwrapMessage(message);
         const msgType = getPrimaryMessageType(normalizedMessage);
@@ -221,7 +240,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             }
         }
 
-        // Ekstrak teks dari berbagai tipe pesan
+        // Ekstrak teks dari berbagai tipe pesan (termasuk balasan tombol interaktif & sticker cmd)
         let textClean = '';
         if (normalizedMessage.conversation) textClean = normalizedMessage.conversation;
         else if (normalizedMessage.extendedTextMessage) textClean = normalizedMessage.extendedTextMessage.text;
@@ -230,8 +249,17 @@ function registerMessageHandler(sock, isJadibot = false) {
         else if (normalizedMessage.ptvMessage) textClean = normalizedMessage.ptvMessage.caption || '';
         else if (normalizedMessage.documentMessage) textClean = normalizedMessage.documentMessage.caption || '';
         else if (normalizedMessage.documentWithCaptionMessage) textClean = normalizedMessage.documentWithCaptionMessage.message?.documentMessage?.caption || '';
+        else textClean = extractButtonCommand(normalizedMessage);
 
-        textClean = textClean.trim();
+        if (!textClean && msgType === 'stickerMessage' && normalizedMessage.stickerMessage?.fileSha256) {
+            const rawSha = normalizedMessage.stickerMessage.fileSha256;
+            const sha = Buffer.isBuffer(rawSha) ? rawSha.toString('base64') : Buffer.from(rawSha).toString('base64');
+            if (sha && dbStickerCommands[sha]?.command) {
+                textClean = dbStickerCommands[sha].command;
+            }
+        }
+
+        textClean = String(textClean || '').trim();
         const textLower = textClean.toLowerCase();
 
         // Identifikasi pesan yang di-reply (quoted)
@@ -382,45 +410,100 @@ function registerMessageHandler(sock, isJadibot = false) {
             }
         }
 
-        // Moderasi antispam, antilink, dan antijudol: admin dan owner dikecualikan.
-        if (isGroup && textClean && !textClean.startsWith(',')) {
+        // Moderasi grup (mute, slowmode, antivirtex, antitagsw, antisticker, antispam, antitoxic, antijudol, antilink, antiviewonce)
+        if (isGroup) {
             const groupService = require('../services/group.service');
             const settings = groupService.getSettings(from);
             const senderIsAdmin = isOwner || await groupService.isAdmin(sock, from, senderId).catch(() => false);
-            if (settings.spamEnabled && !senderIsAdmin) {
-                const fingerprint = textClean.toLowerCase().replace(/\s+/g, ' ').trim();
-                const spam = groupService.recordSpam(from, senderId, fingerprint, settings);
-                if (spam.triggered) {
-                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) await sock.sendMessage(from, { delete: msg.key });
-                    if (settings.spamAction === 'warn' || settings.spamAction === 'kick') {
-                        const warning = groupService.addWarning(from, senderId, 'Antispam: terlalu banyak pesan berulang.', sock.user?.id);
-                        if (settings.spamAction === 'kick' && settings.autokickWarn && warning.count >= (settings.warnLimit || 3) && await groupService.isBotAdmin(sock, from).catch(() => false)) {
-                            await sock.groupParticipantsUpdate(from, [senderId], 'remove').catch(() => {});
-                            groupService.resetWarnings(from, senderId);
-                        }
+
+            // Auto-buka View Once jika diaktifkan
+            if (isViewOnceOriginal && settings.antiviewonce && ['imageMessage', 'videoMessage', 'audioMessage'].includes(msgType)) {
+                try {
+                    const mediaType = msgType.replace('Message', '');
+                    const buf = await downloadMediaBaileys(normalizedMessage[msgType], mediaType);
+                    const cap = `👁️ *ANTI VIEW ONCE*\nDari: @${senderId.split('@')[0]}`;
+                    if (mediaType === 'image') await sock.sendMessage(from, { image: buf, caption: cap, mentions: [senderId] }, { quoted: msg });
+                    else if (mediaType === 'video') await sock.sendMessage(from, { video: buf, caption: cap, mentions: [senderId] }, { quoted: msg });
+                    else await sock.sendMessage(from, { audio: buf, mimetype: normalizedMessage[msgType]?.mimetype || 'audio/mp4', ptt: Boolean(normalizedMessage[msgType]?.ptt) }, { quoted: msg });
+                } catch {}
+            }
+
+            if (!senderIsAdmin) {
+                if (groupService.isMuted(from, senderId)) {
+                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
+                    return;
+                }
+                if (settings.slowmodeSeconds > 0) {
+                    const slow = groupService.checkSlowmode(from, senderId, settings.slowmodeSeconds);
+                    if (slow.limited) {
+                        if (await groupService.isBotAdmin(sock, from).catch(() => false)) await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
+                        return;
                     }
-                    await reply('Nn... Aktivitas spam terdeteksi. Kurangi frekuensi pesan.');
-                    groupService.clearSpam(from, senderId);
+                }
+                if (settings.antivirtex && textClean && groupService.isVirtex(textClean)) {
+                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
+                    await reply('🛡️ Pesan terdeteksi sebagai Virtex/spam karakter panjang dan telah dihapus.');
+                    return;
+                }
+                if (settings.antitagsw && (normalizedMessage.groupStatusMentionMessage || msg.message?.groupStatusMentionMessage)) {
+                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
+                    await reply('🛡️ Mention status ke grup (TagSW) dilarang di grup ini.');
+                    return;
+                }
+                if (settings.antisticker && msgType === 'stickerMessage' && !textClean) {
+                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
                     return;
                 }
             }
-            if (settings.antijudol && groupService.isJudol(textClean) && !senderIsAdmin) {
-                if (await groupService.isBotAdmin(sock, from).catch(() => false)) {
-                    await sock.sendMessage(from, { delete: msg.key });
-                    const warning = groupService.addWarning(from, senderId, 'Antijudol: Pesan mengandung promosi judi online/phishing.', sock.user?.id);
-                    if (settings.autokickWarn && warning.count >= (settings.warnLimit || 3)) {
+
+            if (textClean && !textClean.startsWith(',') && !senderIsAdmin) {
+                if (settings.spamEnabled) {
+                    const fingerprint = textClean.toLowerCase().replace(/\s+/g, ' ').trim();
+                    const spam = groupService.recordSpam(from, senderId, fingerprint, settings);
+                    if (spam.triggered) {
+                        if (await groupService.isBotAdmin(sock, from).catch(() => false)) await sock.sendMessage(from, { delete: msg.key });
+                        if (settings.spamAction === 'warn' || settings.spamAction === 'kick') {
+                            const warning = groupService.addWarning(from, senderId, 'Antispam: terlalu banyak pesan berulang.', sock.user?.id);
+                            if (settings.spamAction === 'kick' && settings.autokickWarn && warning.count >= (settings.warnLimit || 3) && await groupService.isBotAdmin(sock, from).catch(() => false)) {
+                                await sock.groupParticipantsUpdate(from, [senderId], 'remove').catch(() => {});
+                                groupService.resetWarnings(from, senderId);
+                            }
+                        }
+                        await reply('Nn... Aktivitas spam terdeteksi. Kurangi frekuensi pesan.');
+                        groupService.clearSpam(from, senderId);
+                        return;
+                    }
+                }
+                if (settings.antitoxic && groupService.hasToxicWord(textClean, from)) {
+                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) {
+                        await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
+                    }
+                    const warning = groupService.addWarning(from, senderId, 'Antitoxic: penggunaan kata terlarang.', sock.user?.id);
+                    if (settings.autokickWarn && warning.count >= (settings.warnLimit || 3) && await groupService.isBotAdmin(sock, from).catch(() => false)) {
                         await sock.groupParticipantsUpdate(from, [senderId], 'remove').catch(() => {});
                         groupService.resetWarnings(from, senderId);
                     }
-                    await reply(`Nn... @${senderId.split('@')[0]} dilarang membagikan konten judi online atau promosi slot di grup ini.`);
+                    await sock.sendMessage(from, { text: `🛡️ @${senderId.split('@')[0]} jaga ketikan di grup ini! (Warn ${warning.count}/${settings.warnLimit || 3})`, mentions: [senderId] }, { quoted: msg });
                     return;
                 }
-            }
-            if (settings.antilink && groupService.hasLink(textClean) && !groupService.isWhitelistedLink(textClean, from) && !senderIsAdmin) {
-                if (await groupService.isBotAdmin(sock, from).catch(() => false)) {
-                    await sock.sendMessage(from, { delete: msg.key });
-                    await reply('Nn... Link tidak diizinkan di grup ini.');
-                    return;
+                if (settings.antijudol && groupService.isJudol(textClean)) {
+                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) {
+                        await sock.sendMessage(from, { delete: msg.key });
+                        const warning = groupService.addWarning(from, senderId, 'Antijudol: Pesan mengandung promosi judi online/phishing.', sock.user?.id);
+                        if (settings.autokickWarn && warning.count >= (settings.warnLimit || 3)) {
+                            await sock.groupParticipantsUpdate(from, [senderId], 'remove').catch(() => {});
+                            groupService.resetWarnings(from, senderId);
+                        }
+                        await reply(`Nn... @${senderId.split('@')[0]} dilarang membagikan konten judi online atau promosi slot di grup ini.`);
+                        return;
+                    }
+                }
+                if (settings.antilink && groupService.hasLink(textClean) && !groupService.isWhitelistedLink(textClean, from)) {
+                    if (await groupService.isBotAdmin(sock, from).catch(() => false)) {
+                        await sock.sendMessage(from, { delete: msg.key });
+                        await reply('Nn... Link tidak diizinkan di grup ini.');
+                        return;
+                    }
                 }
             }
         }
@@ -473,12 +556,17 @@ function registerMessageHandler(sock, isJadibot = false) {
             incrementStat('commands');
         }
 
-        // Berikan XP obrolan (cooldown 1 menit per user diatur di service)
+        // Berikan XP obrolan & catat statistik chat grup
         if (textClean) {
             try {
                 xpService.addChatXp(senderId, msg.pushName);
             } catch (xpErr) {
                 console.error('[XP] Gagal menambah chat XP:', xpErr.message);
+            }
+            if (isGroup) {
+                try {
+                    require('../services/group.service').recordChatActivity(from, senderId, msg.pushName);
+                } catch {}
             }
         }
 
@@ -505,11 +593,21 @@ function registerMessageHandler(sock, isJadibot = false) {
             if (await akademik.handle(ctx)) return;
             if (await downloader.handle(ctx)) return;
             if (await sticker.handle(ctx)) return;
+            if (await audio.handle(ctx)) return;
             if (await tools.handle(ctx)) return;
+            if (await islamic.handle(ctx)) return;
+            if (await canvas.handle(ctx)) return;
             if (await anime.handle(ctx)) return;
+            if (await aiStyle.handle(ctx)) return;
             if (await media.handle(ctx)) return;
+            if (await store.handle(ctx)) return;
             if (await data.handle(ctx)) return;
             if (await minecraft.handle(ctx)) return;
+            if (await social.handle(ctx)) return;
+            if (isGroup && textClean && !textLower.startsWith(',')) {
+                const customReply = require('../services/group.service').matchCustomReply(from, textClean);
+                if (customReply) { await reply(customReply); return; }
+            }
             if (await ai.handle(ctx)) return;  // HARUS TERAKHIR — punya catch-all chat
         } catch (error) {
             console.error('🚨 ERROR HANDLER PESAN:', error);

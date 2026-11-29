@@ -6,6 +6,7 @@ const axios = require('axios');
 const FormData = require('form-data');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const { transcribeAudio } = require('../services/ai/media.service');
+const toolsService = require('../services/tools.service');
 
 const userTempMail = new Map();
 
@@ -354,6 +355,247 @@ async function handle(ctx) {
             console.error('[WHATMUSIC] Error:', error.message);
             kembalikanLimit(senderId);
             await reply('Nn... Gagal mengidentifikasi lagu.');
+        }
+        return true;
+    }
+
+    // ==========================================
+    // 6. QR CODE GENERATOR & SCANNER (,qr, ,scanqr)
+    // ==========================================
+    if (command === ',qr') {
+        const text = textClean.slice(',qr'.length).trim() || ctx.quotedText;
+        if (!text) { await reply('📱 Format: *,qr <teks atau link>*'); return true; }
+        try {
+            const buf = await toolsService.generateQr(text);
+            await sock.sendMessage(from, { image: buf, caption: `📱 *QR Code Generated*\n\nIsi: \`${text.slice(0, 120)}\`` }, { quoted: msg });
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',scanqr') {
+        const isImg = ctx.msgType === 'imageMessage' || (isQuoted && quotedType === 'imageMessage');
+        if (!isImg) { await reply('📷 Kirim atau reply gambar QR Code dengan *,scanqr*.'); return true; }
+        try {
+            const node = (isQuoted && quotedType === 'imageMessage') ? quotedMsg.imageMessage : ctx.normalizedMessage.imageMessage;
+            const buf = await downloadMediaBaileys(node, 'image');
+            const decoded = await toolsService.scanQr(buf);
+            await reply(`🔍 *HASIL SCAN QR CODE*\n\n${decoded}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    // ==========================================
+    // 7. IMG2PDF & COMPRESS (,img2pdf, ,compress)
+    // ==========================================
+    if (command === ',img2pdf') {
+        const buffers = [];
+        try {
+            if (ctx.albumMessages?.length) {
+                for (const item of ctx.albumMessages) {
+                    const imgNode = item.message?.imageMessage || item.imageMessage;
+                    if (imgNode) buffers.push(await downloadMediaBaileys(imgNode, 'image'));
+                }
+            } else if (ctx.msgType === 'imageMessage') {
+                buffers.push(await downloadMediaBaileys(ctx.normalizedMessage.imageMessage, 'image'));
+            } else if (isQuoted && quotedType === 'imageMessage') {
+                buffers.push(await downloadMediaBaileys(quotedMsg.imageMessage, 'image'));
+            }
+            if (!buffers.length) {
+                await reply('📄 Kirim atau reply gambar/album foto dengan caption *,img2pdf*.');
+                return true;
+            }
+            const pdfBuf = await toolsService.imagesToPdf(buffers);
+            await sock.sendMessage(from, {
+                document: pdfBuf,
+                mimetype: 'application/pdf',
+                fileName: `shiroko-${Date.now()}.pdf`,
+                caption: `📄 PDF berhasil dibuat dari *${buffers.length} gambar*.`
+            }, { quoted: msg });
+        } catch (err) {
+            await reply(`❌ Gagal membuat PDF: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',compress') {
+        const targetType = (isQuoted && ['imageMessage', 'videoMessage'].includes(quotedType))
+            ? quotedType
+            : ['imageMessage', 'videoMessage'].includes(ctx.msgType) ? ctx.msgType : null;
+        if (!targetType) { await reply('🗜️ Kirim atau reply gambar/video dengan *,compress*.'); return true; }
+        try {
+            const node = isQuoted ? quotedMsg[targetType] : ctx.normalizedMessage[targetType];
+            const mediaType = targetType === 'imageMessage' ? 'image' : 'video';
+            const buf = await downloadMediaBaileys(node, mediaType);
+            const res = mediaType === 'image' ? await toolsService.compressImage(buf) : await toolsService.compressVideo(buf);
+            const savedPct = Math.max(0, Math.round((1 - res.afterBytes / Math.max(1, res.beforeBytes)) * 100));
+            const cap = `🗜️ *Kompresi Selesai*\nSebelum: *${(res.beforeBytes / 1024).toFixed(1)} KB*\nSesudah: *${(res.afterBytes / 1024).toFixed(1)} KB* (-${savedPct}%)`;
+            if (mediaType === 'image') await sock.sendMessage(from, { image: res.buffer, caption: cap }, { quoted: msg });
+            else await sock.sendMessage(from, { video: res.buffer, caption: cap }, { quoted: msg });
+        } catch (err) {
+            await reply(`❌ Gagal kompresi media: ${err.message}`);
+        }
+        return true;
+    }
+
+    // ==========================================
+    // 8. CALCULATOR & UNIT CONVERTER (,calc, ,konversi)
+    // ==========================================
+    if (command === ',calc') {
+        const expr = textClean.slice(',calc'.length).trim();
+        if (!expr) { await reply('🧮 Contoh: *,calc (25 + 15) * 3 / sqrt(16)*'); return true; }
+        try {
+            const result = toolsService.evaluateMath(expr);
+            await reply(`🧮 *HASIL PERHITUNGAN*\n\n\`${expr}\` = *${result}*`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',konversi') {
+        if (args.length < 3) {
+            await reply('📐 Format: *,konversi <nilai> <asal> <tujuan>*\nContoh: *,konversi 100 c f*, *,konversi 5 km m*, *,konversi 2 gb mb*, *,konversi 10 kg lb*');
+            return true;
+        }
+        try {
+            const res = toolsService.convertUnit(args[0], args[1], args[2]);
+            await reply(`📐 *KONVERSI SATUAN*\n\n*${args[0]} ${res.from}* = *${res.value} ${res.to}*`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    // ==========================================
+    // 9. TRANSLATE, KBBI, WIKI, CUACA, KURS, CRYPTO, LIRIK, CHORD, SHORTLINK
+    // ==========================================
+    if (command === ',tr') {
+        const targetLang = args[0] || 'id';
+        const bodyText = args.slice(1).join(' ').trim() || ctx.quotedText;
+        if (!bodyText) { await reply('🌐 Format: *,tr <kode_bahasa> <teks>*\nContoh: *,tr en Selamat pagi Sensei!* (atau reply pesan dengan *,tr id*)'); return true; }
+        try {
+            const res = await toolsService.translateText(targetLang, bodyText);
+            await reply(`🌐 *TERJEMAHAN (${res.detected} → ${res.target})*\n\n${res.translated}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',kbbi') {
+        const word = args.join(' ').trim();
+        if (!word) { await reply('📖 Format: *,kbbi <kata>*'); return true; }
+        try {
+            const res = await toolsService.lookupKbbi(word);
+            await reply(`📖 *KBBI: ${res.word}*\n\n${res.definitions.map((d, i) => `${i + 1}. ${d}`).join('\n')}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',wiki') {
+        const q = args.join(' ').trim();
+        if (!q) { await reply('📚 Format: *,wiki <topik>*'); return true; }
+        try {
+            const res = await toolsService.searchWikipedia(q);
+            await reply(`📚 *WIKIPEDIA: ${res.title}*\n${res.description ? `_${res.description}_\n` : ''}\n${res.extract}\n\n🔗 ${res.url}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',cuaca') {
+        const city = args.join(' ').trim() || 'Jakarta';
+        try {
+            const w = await toolsService.fetchWeather(city);
+            await reply(`🌤️ *CUACA SAAT INI: ${w.name}*\n\n• 🌡️ Suhu: *${w.temp}°C* (terasa ${w.feelsLike}°C)\n• 💧 Kelembapan: *${w.humidity}%*\n• 💨 Kecepatan Angin: *${w.wind} km/j*`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',kurs') {
+        if (args.length < 3) { await reply('💱 Format: *,kurs <jumlah> <dari> <ke>*\nContoh: *,kurs 10 USD IDR*'); return true; }
+        try {
+            const res = await toolsService.convertCurrency(args[0], args[1], args[2]);
+            await reply(`💱 *KURS MATA UANG*\n\n*${res.amount.toLocaleString('id-ID')} ${res.from}* = *${res.converted.toLocaleString('id-ID', { maximumFractionDigits: 2 })} ${res.to}*\n_Rate: 1 ${res.from} = ${res.rate.toLocaleString('id-ID')} ${res.to}_`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',crypto') {
+        const coin = args[0] || 'bitcoin';
+        try {
+            const c = await toolsService.fetchCrypto(coin);
+            const chg = typeof c.change24h === 'number' ? `${c.change24h >= 0 ? '📈 +' : '📉 '}${c.change24h.toFixed(2)}%` : '-';
+            await reply(`🪙 *HARGA KRIPTO: ${c.id.toUpperCase()}*\n\n• 🇮🇩 IDR: *Rp ${Number(c.idr || 0).toLocaleString('id-ID')}*\n• 🇺🇸 USD: *\$${Number(c.usd || 0).toLocaleString('en-US')}*\n• 24j: ${chg}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',lirik') {
+        const q = args.join(' ').trim();
+        if (!q) { await reply('🎶 Format: *,lirik <judul lagu / artis>*'); return true; }
+        try {
+            const res = await toolsService.searchLyrics(q);
+            await reply(`🎶 *${res.title} — ${res.artist}*\n\n${res.lyrics.slice(0, 3500)}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',chord') {
+        const q = args.join(' ').trim();
+        if (!q) { await reply('🎸 Format: *,chord <judul lagu>*'); return true; }
+        try {
+            const res = await toolsService.searchChord(q);
+            await reply(`🎸 *${res.title}*\n\n${res.chord}\n\n🔗 ${res.url}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',shortlink') {
+        const url = args[0] || ctx.quotedText;
+        if (!url) { await reply('🔗 Format: *,shortlink https://contoh.com/panjang*'); return true; }
+        try {
+            const short = await toolsService.createShortlink(url);
+            await reply(`🔗 *SHORTLINK BERHASIL*\n\n${short}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    // ==========================================
+    // 10. OCR VIA AI VISION (,ocr)
+    // ==========================================
+    if (command === ',ocr') {
+        const isImg = ctx.msgType === 'imageMessage' || (isQuoted && quotedType === 'imageMessage');
+        if (!isImg) { await reply('📝 Kirim atau reply gambar berisi teks dengan perintah *,ocr*.'); return true; }
+        if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token limit kamu habis.'); return true; }
+        await reply('📝 Nn... Sedang membaca teks pada gambar via AI Vision...');
+        try {
+            const node = (isQuoted && quotedType === 'imageMessage') ? quotedMsg.imageMessage : ctx.normalizedMessage.imageMessage;
+            const buf = await downloadMediaBaileys(node, 'image');
+            const text = await toolsService.extractTextOcr(buf, node?.mimetype || 'image/jpeg');
+            await reply(`📝 *HASIL OCR*\n\n${text}`);
+        } catch (err) {
+            kembalikanLimit(senderId);
+            await reply(`❌ Gagal membaca teks: ${err.message}`);
         }
         return true;
     }
