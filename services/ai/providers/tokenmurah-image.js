@@ -55,25 +55,37 @@ async function fetchImageModels({ forceRefresh = false } = {}) {
     return fallback;
 }
 
-async function generateImage({ prompt, model = null, size = '1024x1024', quality = 'standard' }) {
-    const modelId = model || process.env.TOKENMURAH_IMAGE_MODEL || 'dall-e-3';
+async function generateImage({ prompt, model = null, size = '1024x1024' }) {
+    const modelId = model || process.env.TOKENMURAH_IMAGE_MODEL || 'gemini-3.1-flash-image';
     const baseUrl = getBaseUrl();
-    const res = await axios.post(`${baseUrl}/images/generations`, {
-        model: modelId,
-        prompt,
-        n: 1,
-        size,
-        quality
-    }, {
-        headers: { Authorization: `Bearer ${getRandomKey()}`, 'Content-Type': 'application/json' },
-        timeout: 120000
-    });
-    const resolved = await resolveImagePayloadToBuffer(res.data);
-    return { ...resolved, model: modelId, provider: 'tokenmurah' };
+    const key = getRandomKey();
+    const timeout = Number(process.env.TOKENMURAH_TIMEOUT || 120000);
+    const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+
+    try {
+        const res = await axios.post(`${baseUrl}/images/generations`, {
+            model: modelId,
+            prompt,
+            n: 1,
+            size
+        }, { headers, timeout });
+        const resolved = await resolveImagePayloadToBuffer(res.data);
+        return { ...resolved, model: modelId, provider: 'tokenmurah' };
+    } catch (err) {
+        const status = err.response?.status;
+        if (status && status >= 500 && status !== 502) throw err;
+        // Fallback ke multimodal /chat/completions jika gateway mengarahkan model Gemini/Nano-Banana ke endpoint chat
+        const chatRes = await axios.post(`${baseUrl}/chat/completions`, {
+            model: modelId,
+            messages: [{ role: 'user', content: `Generate an image: ${prompt}` }]
+        }, { headers, timeout });
+        const resolved = await resolveImagePayloadToBuffer(chatRes.data);
+        return { ...resolved, model: modelId, provider: 'tokenmurah' };
+    }
 }
 
 async function editImage({ imageBuffer, imageMimeType = 'image/png', prompt, model = null }) {
-    const modelId = model || process.env.TOKENMURAH_IMAGE_EDIT_MODEL || process.env.TOKENMURAH_IMAGE_MODEL || 'gpt-image-1';
+    const modelId = model || process.env.TOKENMURAH_IMAGE_EDIT_MODEL || process.env.TOKENMURAH_IMAGE_MODEL || 'gemini-3.1-flash-image';
     const baseUrl = getBaseUrl();
     const key = getRandomKey();
 

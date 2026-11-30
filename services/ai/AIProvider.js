@@ -194,6 +194,61 @@ async function generate(options) {
     return result;
 }
 
+/**
+ * Helper terpadu untuk panggilan internal/sistem (seperti Akinator & OCR)
+ * dengan failover otomatis antar provider yang terkonfigurasi.
+ * @param {object} options
+ * @returns {Promise<string>}
+ */
+async function generateResponse(options = {}) {
+    if (options.provider) {
+        return generate({
+            ...options,
+            useMemory: options.useMemory ?? false,
+            syncSharedMemory: false,
+            throwOnError: true
+        });
+    }
+
+    const candidates = options.imageBuffer
+        ? [
+            { provider: 'unorouter', model: process.env.UNOROUTER_DEFAULT_MODEL || 'gemini-3.5-flash', ready: Boolean(process.env.UNOROUTER_API_KEY) },
+            { provider: 'gemini', model: 'gemini-2.5-flash-lite', ready: Boolean(process.env.GEMINI_API_KEY) },
+            { provider: 'openrouter', model: 'google/gemini-2.0-flash-exp:free', ready: Boolean(process.env.OPENROUTER_API_KEY) }
+        ]
+        : [
+            { provider: 'arisu', model: 'deepseek-v3', ready: Boolean(process.env.ARISU_API_KEY) },
+            { provider: 'gemini', model: 'gemini-2.5-flash-lite', ready: Boolean(process.env.GEMINI_API_KEY) },
+            { provider: 'unorouter', model: process.env.UNOROUTER_DEFAULT_MODEL || 'gemini-3.5-flash', ready: Boolean(process.env.UNOROUTER_API_KEY) },
+            { provider: 'openrouter', model: 'deepseek/deepseek-r1:free', ready: Boolean(process.env.OPENROUTER_API_KEY) }
+        ];
+
+    const readyCandidates = candidates.filter(c => c.ready);
+    if (!readyCandidates.length) {
+        throw new Error('Tidak ada provider AI yang aktif pada .env');
+    }
+
+    const errors = [];
+    for (const cand of readyCandidates) {
+        try {
+            const out = await generate({
+                ...options,
+                provider: cand.provider,
+                model: options.model || cand.model,
+                useMemory: options.useMemory ?? false,
+                syncSharedMemory: false,
+                throwOnError: true
+            });
+            if (typeof out === 'string' && out.trim()) return out.trim();
+            errors.push(`${cand.provider}: respons kosong`);
+        } catch (err) {
+            errors.push(`${cand.provider}: ${err.message}`);
+        }
+    }
+
+    throw new Error(`Semua provider AI gagal: ${errors.join(' | ')}`);
+}
+
 async function transcribe(options) {
     const { provider } = options;
     if (provider === 'arisu') {
@@ -344,8 +399,10 @@ async function fetchTTSModels(provider) {
     }
 }
 
+
 module.exports = {
     generate,
+    generateResponse,
     transcribe,
     resolveMode,
     getUserMode,

@@ -41,6 +41,7 @@ module.exports = {
     sesiAIMode: {},
     sesiCabutRole: {},
     sesiArisu: {},
+    sesiImageModel: {},
     sesiTTS: {},
     albumStikerProcessing: {},
 

@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const sharp = require('sharp');
-const ffmpegPath = require('ffmpeg-static');
+const { resolveFfmpegLocation } = require('../services/downloader.service');
 const { prepareWAMessageMedia, generateWAMessageFromContent } = require('@whiskeysockets/baileys');
 require('../utils/proto-patch').patchSoundStickerProto();
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
@@ -590,7 +590,7 @@ async function handle(ctx) {
                 .toBuffer();
             fs.writeFileSync(inputGif, gifBuffer);
 
-            const bin = ffmpegPath || 'ffmpeg';
+            const bin = resolveFfmpegLocation() || 'ffmpeg';
             const args = [
                 '-y',
                 '-i', inputGif,
@@ -605,7 +605,7 @@ async function handle(ctx) {
             ];
 
             await new Promise((resolve, reject) => {
-                execFile(bin, args, { timeout: 60000 }, (err, _stdout, stderr) =>
+                execFile(bin, args, { timeout: 60000, windowsHide: true }, (err, _stdout, stderr) =>
                     err ? reject(new Error(stderr || err.message)) : resolve()
                 );
             });

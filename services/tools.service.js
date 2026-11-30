@@ -10,8 +10,7 @@ const jsQR = require('jsqr');
 const sharp = require('sharp');
 const PDFDocument = require('pdfkit');
 const cheerio = require('cheerio');
-const ffmpegStatic = (() => { try { return require('ffmpeg-static'); } catch { return null; } })();
-const ffmpegPath = (ffmpegStatic && fs.existsSync(ffmpegStatic)) ? ffmpegStatic : (process.env.CALL_FFMPEG_PATH || 'ffmpeg');
+const { resolveFfmpegLocation } = require('./downloader.service');
 const { requestWithGuard } = require('../utils/scraper-runner');
 const AIProvider = require('./ai/AIProvider');
 
@@ -74,13 +73,14 @@ async function compressVideo(buffer) {
     const outPath = path.join(dir, 'out.mp4');
     try {
         fs.writeFileSync(inPath, buffer);
+        const ffmpegBin = resolveFfmpegLocation() || 'ffmpeg';
         await new Promise((resolve, reject) => {
-            execFile(ffmpegPath, [
+            execFile(ffmpegBin, [
                 '-y', '-i', inPath,
                 '-vcodec', 'libx264', '-crf', '29', '-preset', 'veryfast',
                 '-vf', 'scale=min(720\\,iw):-2', '-acodec', 'aac', '-b:a', '96k',
                 outPath
-            ], { timeout: 90000 }, (err, _o, stderr) => {
+            ], { timeout: 90000, windowsHide: true }, (err, _o, stderr) => {
                 if (err) return reject(new Error(String(stderr || err.message).slice(-300)));
                 resolve();
             });

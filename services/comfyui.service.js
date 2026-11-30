@@ -6,7 +6,7 @@ const axios = require('axios');
 const { kembalikanLimit } = require('../config/db');
 const state = require('../config/state');
 const { getSocket } = require('../utils/socket');
-const { checkIsRunning, startVastInstance, stopVastInstance, getComfyUrl, getJupyterToken } = require('./vast.service');
+const { isVastConfigured, getVastAvailability, checkIsRunning, startVastInstance, stopVastInstance, getComfyUrl, getJupyterToken } = require('./vast.service');
 
 const antrianGambar = [];
 let sedangRender = false;
@@ -16,7 +16,7 @@ let vastIdleTimer = null; // Timer untuk mematikan mesin
  * Mengecek apakah ComfyUI aktif dan berada dalam jam operasional (07:00 - 22:59 WIB)
  */
 function isComfyUIActive() {
-    if (!state.comfyUIEnabled) return false;
+    if (!state.comfyUIEnabled || !isVastConfigured()) return false;
     
     // Cek waktu WIB (UTC+7)
     const nowWibStr = new Date().toLocaleString("en-US", {timeZone: "Asia/Jakarta"});
@@ -28,6 +28,21 @@ function isComfyUIActive() {
         return false;
     }
     return true;
+}
+
+/**
+ * Ringkasan status ComfyUI berdasarkan config Vast.ai, jadwal aktif, dan status instance.
+ */
+async function getComfyStatusSummary() {
+    if (!state.comfyUIEnabled) {
+        return { online: false, status: 'OFFLINE', reason: 'ComfyUI dinonaktifkan oleh Owner' };
+    }
+    const nowWibStr = new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" });
+    const hour = new Date(nowWibStr).getHours();
+    if (hour >= 23 || hour < 7) {
+        return { online: false, status: 'OFFLINE', reason: 'Di luar jam operasional (07:00 - 23:00 WIB)' };
+    }
+    return getVastAvailability();
 }
 
 async function prosesAntrianGambar() {
@@ -296,5 +311,6 @@ async function prosesAntrianGambar() {
 module.exports = {
     antrianGambar,
     prosesAntrianGambar,
-    isComfyUIActive
+    isComfyUIActive,
+    getComfyStatusSummary
 };

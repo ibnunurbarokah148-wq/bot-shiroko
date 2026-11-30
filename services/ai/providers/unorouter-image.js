@@ -131,10 +131,10 @@ async function resolveImagePayloadToBuffer(data) {
 }
 
 async function generateImage({ prompt, model = null, size = '1024x1024' }) {
-    const modelId = model || process.env.UNOROUTER_IMAGE_DEFAULT_MODEL || 'flux.1-schnell:free';
+    const modelId = model || process.env.UNOROUTER_IMAGE_DEFAULT_MODEL || 'gemini-3.1-flash-image';
     const headers = { Authorization: `Bearer ${getRandomKey()}`, 'Content-Type': 'application/json' };
     const timeout = Number(process.env.UNOROUTER_TIMEOUT || 120000);
-    const isMultimodal = /(gpt-4o-image|gemini-.*image)/i.test(modelId);
+    const isMultimodal = /(gpt-4o-image|gemini-.*image|gemini-nano-banana)/i.test(modelId);
 
     if (!isMultimodal) {
         try {

@@ -47,7 +47,7 @@ function getSettings(groupJid) {
         linkWhitelist: [],
         welcome: false,
         goodbye: false,
-        welcomeCard: false,
+        welcomeCard: true,
         autokickWarn: false,
         warnLimit: 3,
         spamEnabled: false,
@@ -401,9 +401,11 @@ async function handleParticipants(sock, update) {
                 let cardBuffer = null;
                 try {
                     const canvasService = require('./canvas.service');
+                    const userNumber = userJid.split('@')[0];
                     cardBuffer = await canvasService.renderWelcomeCard({
                         title: metadata.subject || 'Grup WhatsApp',
-                        subtitle: action === 'add' ? `Selamat datang @${userJid.split('@')[0]}` : `Sampai jumpa @${userJid.split('@')[0]}`,
+                        userName: `@${userNumber}`,
+                        subtitle: action === 'add' ? 'Selamat datang di grup!' : 'Terima kasih sudah bergabung!',
                         memberCount: metadata.participants?.length || 1,
                         avatarBuffer: avatar,
                         isGoodbye: action === 'remove'

@@ -5,8 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
-const ffmpegStatic = (() => { try { return require('ffmpeg-static'); } catch { return null; } })();
-const ffmpegPath = (ffmpegStatic && fs.existsSync(ffmpegStatic)) ? ffmpegStatic : (process.env.CALL_FFMPEG_PATH || 'ffmpeg');
+const { resolveFfmpegLocation } = require('./downloader.service');
 
 const MAX_INPUT_BYTES = 25 * 1024 * 1024;
 const FFMPEG_TIMEOUT_MS = 60 * 1000;
@@ -28,8 +27,9 @@ const EFFECTS = {
 };
 
 function runFfmpeg(args) {
+    const ffmpegBin = resolveFfmpegLocation() || 'ffmpeg';
     return new Promise((resolve, reject) => {
-        execFile(ffmpegPath, args, { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (err, _stdout, stderr) => {
+        execFile(ffmpegBin, args, { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, _stdout, stderr) => {
             if (err) {
                 return reject(new Error(`FFmpeg gagal: ${String(stderr || err.message).slice(-350)}`));
             }

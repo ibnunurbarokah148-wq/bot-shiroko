@@ -3,11 +3,26 @@
 // ==========================================
 const path = require('path');
 const fs = require('fs');
+const sharp = require('sharp');
 const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 
 const IMPACT_PATH = path.join(__dirname, '..', 'impact.ttf');
 if (fs.existsSync(IMPACT_PATH)) {
     try { GlobalFonts.registerFromPath(IMPACT_PATH, 'Impact'); } catch {}
+}
+
+const WELCOME_BG_PATH = path.join(__dirname, '..', 'assets', 'welcome-bg.jpg');
+let cachedWelcomeBgImage = null;
+
+async function getWelcomeBgImage() {
+    if (cachedWelcomeBgImage) return cachedWelcomeBgImage;
+    if (!fs.existsSync(WELCOME_BG_PATH)) return null;
+    try {
+        cachedWelcomeBgImage = await loadImage(fs.readFileSync(WELCOME_BG_PATH));
+        return cachedWelcomeBgImage;
+    } catch {
+        return null;
+    }
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -43,7 +58,7 @@ function wrapTextLines(ctx, text, maxWidth, maxLines = 10) {
     return lines;
 }
 
-async function drawCircularAvatar(ctx, avatarBuffer, cx, cy, radius, fallbackLabel = 'S') {
+async function drawCircularAvatar(ctx, avatarBuffer, cx, cy, radius, fallbackLabel = 'S', ringColor = '#38bdf8') {
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -75,7 +90,7 @@ async function drawCircularAvatar(ctx, avatarBuffer, cx, cy, radius, fallbackLab
     }
     ctx.restore();
 
-    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeStyle = ringColor;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(cx, cy, radius + 2, 0, Math.PI * 2);
@@ -267,41 +282,231 @@ async function renderProfileCard({ name = 'Sensei', avatarBuffer = null, level =
 }
 
 /**
- * Kartu Welcome / Goodbye Grup
+ * Kartu Welcome / Goodbye Grup (Shiroko Autumn Artwork + Left Frosted Glass Box)
  */
-async function renderWelcomeCard({ title = 'Grup WhatsApp', subtitle = 'Selamat datang!', memberCount = 1, avatarBuffer = null, isGoodbye = false }) {
-    const W = 960;
-    const H = 400;
+async function renderWelcomeCard({ title = 'Grup WhatsApp', subtitle = 'Selamat datang!', userName = '', memberCount = 1, avatarBuffer = null, isGoodbye = false }) {
+    const W = 1200;
+    const H = 600;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
 
-    const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, isGoodbye ? '#1f1024' : '#061529');
-    grad.addColorStop(1, isGoodbye ? '#381533' : '#0f2f57');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+    const accentHex = isGoodbye ? '#fb7185' : '#38bdf8';
+    const accentLight = isGoodbye ? '#fda4af' : '#7dd3fc';
 
-    ctx.fillStyle = isGoodbye ? '#f43f5e' : '#38bdf8';
-    ctx.fillRect(0, 0, W, 8);
+    const bgImg = await getWelcomeBgImage();
+    if (bgImg) {
+        // 1. Full-bleed cover backdrop for natural cityscape hues on left edge
+        const coverScale = Math.max(W / bgImg.width, H / bgImg.height);
+        const coverW = bgImg.width * coverScale;
+        const coverH = bgImg.height * coverScale;
+        ctx.drawImage(bgImg, (W - coverW) / 2, (H - coverH) / 2, coverW, coverH);
+        ctx.fillStyle = isGoodbye ? 'rgba(30, 10, 22, 0.28)' : 'rgba(8, 18, 36, 0.22)';
+        ctx.fillRect(0, 0, W, H);
 
-    await drawCircularAvatar(ctx, avatarBuffer, W / 2, 125, 68, title);
+        // 2. Crisp right-aligned full-height artwork with smooth left edge fade
+        const artW = Math.round(bgImg.width * (H / bgImg.height));
+        const artH = H;
+        const artCanvas = createCanvas(artW, artH);
+        const artCtx = artCanvas.getContext('2d');
+        artCtx.drawImage(bgImg, 0, 0, artW, artH);
+        artCtx.globalCompositeOperation = 'destination-in';
+        const solidFade = artCtx.createLinearGradient(0, 0, artW, 0);
+        solidFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        solidFade.addColorStop(120 / artW, 'rgba(0, 0, 0, 1)');
+        solidFade.addColorStop(1, 'rgba(0, 0, 0, 1)');
+        artCtx.fillStyle = solidFade;
+        artCtx.fillRect(0, 0, artW, artH);
 
+        ctx.drawImage(artCanvas, W - artW, 0);
+
+        // 3. Gentle left-to-right contrast scrim
+        const scrim = ctx.createLinearGradient(0, 0, 560, 0);
+        scrim.addColorStop(0, 'rgba(8, 15, 30, 0.34)');
+        scrim.addColorStop(1, 'rgba(8, 15, 30, 0)');
+        ctx.fillStyle = scrim;
+        ctx.fillRect(0, 0, 560, H);
+    } else {
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, isGoodbye ? '#1f1024' : '#061529');
+        grad.addColorStop(1, isGoodbye ? '#381533' : '#0f2f57');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+    }
+
+    // Left Frosted Translucent Glass Box
+    const cardX = 36;
+    const cardY = 38;
+    const cardW = 470;
+    const cardH = 524;
+    const cardR = 28;
+    const cx = cardX + cardW / 2;
+
+    // Extract & blur region behind glass card using sharp
+    const bgSnapshot = canvas.toBuffer('image/png');
+    let blurredCardImg = null;
+    try {
+        const blurredBuf = await sharp(bgSnapshot)
+            .extract({ left: cardX, top: cardY, width: cardW, height: cardH })
+            .blur(14)
+            .png()
+            .toBuffer();
+        blurredCardImg = await loadImage(blurredBuf);
+    } catch {}
+
+    // Subtle drop shadow behind rounded glass box
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 10;
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fill();
+    ctx.restore();
+
+    // Clip to glass card bounds
+    ctx.save();
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.clip();
+
+    if (blurredCardImg) {
+        ctx.drawImage(blurredCardImg, cardX, cardY, cardW, cardH);
+    }
+
+    // Translucent glass tint
+    ctx.fillStyle = isGoodbye ? 'rgba(34, 12, 26, 0.54)' : 'rgba(8, 20, 40, 0.50)';
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+
+    // Subtle vertical glass sheen
+    const sheen = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0.03)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+
+    // Top accent glow bar inside card
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(cardX, cardY, cardW, 5);
+    ctx.restore();
+
+    // Crisp glass border
+    ctx.save();
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+
+    // Top pill badge
+    const pillLabel = isGoodbye ? 'GOODBYE' : 'WELCOME';
+    const pillW = 148;
+    const pillH = 32;
+    const pillX = cx - pillW / 2;
+    const pillY = 60;
+    ctx.save();
+    roundRectPath(ctx, pillX, pillY, pillW, pillH, 16);
+    ctx.fillStyle = isGoodbye ? 'rgba(251, 113, 133, 0.18)' : 'rgba(56, 189, 248, 0.18)';
+    ctx.fill();
+    ctx.strokeStyle = isGoodbye ? 'rgba(253, 164, 175, 0.55)' : 'rgba(125, 211, 252, 0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.arc(pillX + 24, pillY + pillH / 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = accentLight;
+    ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = isGoodbye ? '#fda4af' : '#7dd3fc';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(isGoodbye ? 'GOODBYE • MEMBER KELUAR' : 'WELCOME • MEMBER BARU', W / 2, 232);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pillLabel, cx + 8, pillY + pillH / 2 + 1);
+    ctx.restore();
 
+    // Avatar with subtle outer halo + themed ring
+    const avatarCy = 186;
+    const avatarR = 66;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, avatarCy, avatarR + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    await drawCircularAvatar(ctx, avatarBuffer, cx, avatarCy, avatarR, userName || title, accentHex);
+
+    // Main heading
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(String(title).slice(0, 34), W / 2, 280);
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText(isGoodbye ? 'GOODBYE' : 'WELCOME', cx, 296);
+    ctx.restore();
+
+    // Target user / primary display name (auto-shrink 30px -> 20px)
+    const displayName = String(userName || title || 'Sensei').trim();
+    const maxNameWidth = cardW - 56;
+    let nameSize = 30;
+    while (nameSize > 20) {
+        ctx.font = `bold ${nameSize}px sans-serif`;
+        if (ctx.measureText(displayName).width <= maxNameWidth) break;
+        nameSize -= 2;
+    }
+    let shownName = displayName;
+    ctx.font = `bold ${nameSize}px sans-serif`;
+    if (ctx.measureText(shownName).width > maxNameWidth) {
+        while (shownName.length > 3 && ctx.measureText(`${shownName}…`).width > maxNameWidth) {
+            shownName = shownName.slice(0, -1);
+        }
+        shownName = `${shownName}…`;
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = accentLight;
+    ctx.fillText(shownName, cx, 342);
+
+    // Group name & greeting lines
+    const hasExplicitUser = Boolean(String(userName || '').trim());
+    if (hasExplicitUser) {
+        let groupTitle = String(title || 'Grup WhatsApp').trim();
+        ctx.font = 'bold 20px sans-serif';
+        if (ctx.measureText(groupTitle).width > cardW - 64) {
+            while (groupTitle.length > 3 && ctx.measureText(`${groupTitle}…`).width > cardW - 64) {
+                groupTitle = groupTitle.slice(0, -1);
+            }
+            groupTitle = `${groupTitle}…`;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(groupTitle, cx, 382);
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '18px sans-serif';
+        const subLines = wrapTextLines(ctx, subtitle, 400, 2);
+        subLines.forEach((line, idx) => {
+            ctx.fillText(line, cx, 414 + idx * 25);
+        });
+    } else {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '20px sans-serif';
+        const subLines = wrapTextLines(ctx, subtitle, 400, 2);
+        subLines.forEach((line, idx) => {
+            ctx.fillText(line, cx, 392 + idx * 28);
+        });
+    }
+
+    // Bottom divider & footer
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cardX + 36, 492);
+    ctx.lineTo(cardX + cardW - 36, 492);
+    ctx.stroke();
 
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '22px sans-serif';
-    ctx.fillText(String(subtitle).slice(0, 48), W / 2, 322);
-
-    ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(`Total Anggota: ${memberCount}  •  Shiroko Group Guard`, W / 2, 362);
+    ctx.textAlign = 'center';
+    ctx.fillText(`Total Anggota: ${memberCount}  •  Shiroko Bot`, cx, 526);
 
     return canvas.toBuffer('image/png');
 }

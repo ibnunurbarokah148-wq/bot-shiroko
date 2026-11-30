@@ -741,7 +741,7 @@ async function handle(ctx) {
             state.sesiKaryaIlmiah[senderId] || state.sesiWaifu[senderId] || state.sesiMybini[senderId] ||
             state.sesiTopup[senderId] || state.sesiMeme[senderId] || state.sesiOllamaMode[senderId] ||
             state.sesiOpenRouterMode[senderId] || state.sesiCloudflareMode[senderId] ||
-            state.sesiAIMode[senderId] ||
+            state.sesiAIMode[senderId] || state.sesiImageModel[senderId] ||
             state.sesiCabutRole[senderId];
         if (msgType === 'audioMessage' && normalizedMessage.audioMessage?.ptt === true && !sedangSesiLain) {
             pemicuObrolan = true;

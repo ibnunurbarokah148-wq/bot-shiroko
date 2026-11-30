@@ -135,6 +135,64 @@ async function handle(ctx) {
         return true;
     }
 
+    // ==========================================
+    // UJI COBA BANNER WELCOME / GOODBYE (Bisa di Japri & Grup)
+    // ==========================================
+    const firstWord = textLower.split(/\s+/)[0];
+    const testWelcomeCmds = [',testwelcome', ',teswelcome', ',previewwelcome'];
+    const testGoodbyeCmds = [',testgoodbye', ',tesgoodbye', ',testbye', ',tesbye', ',previewgoodbye'];
+    if ([...testWelcomeCmds, ...testGoodbyeCmds].includes(firstWord)) {
+        const isGoodbye = testGoodbyeCmds.includes(firstWord);
+        const rawArg = textClean.slice(firstWord.length).trim();
+        const parts = rawArg ? rawArg.split('|').map(s => s.trim()).filter(Boolean) : [];
+
+        const metadata = isGroup
+            ? await groupService.getMetadata(sock, from).catch(() => ({ subject: 'Grup WhatsApp', participants: [] }))
+            : null;
+
+        const targetJid = ctx.mentionedJid?.[0] || ctx.quotedParticipant || senderId;
+        const fallbackName = msg.pushName || senderId.split('@')[0];
+        const userName = parts[0] || (ctx.mentionedJid?.[0] || ctx.quotedParticipant ? `@${targetJid.split('@')[0]}` : fallbackName);
+        const groupTitle = parts[1] || (isGroup ? (metadata?.subject || 'Grup WhatsApp') : 'Abydos High School');
+        const defaultSubtitle = isGoodbye ? 'Terima kasih sudah bergabung!' : 'Selamat datang di grup!';
+        const subtitle = parts[2] || defaultSubtitle;
+        const memberCount = isGroup ? (metadata?.participants?.length || 1) : 128;
+
+        let avatarBuffer = null;
+        try {
+            const avatarUrl = await sock.profilePictureUrl(targetJid, 'image').catch(() => null);
+            if (avatarUrl) {
+                const resp = await axios.get(avatarUrl, { responseType: 'arraybuffer', timeout: 8000 });
+                avatarBuffer = Buffer.from(resp.data);
+            }
+        } catch {}
+
+        try {
+            const canvasService = require('../services/canvas.service');
+            const cardBuffer = await canvasService.renderWelcomeCard({
+                title: groupTitle,
+                userName,
+                subtitle,
+                memberCount,
+                avatarBuffer,
+                isGoodbye
+            });
+
+            const statusLabel = isGoodbye ? 'GOODBYE BANNER PREVIEW' : 'WELCOME BANNER PREVIEW';
+            const bodyPreview = isGoodbye
+                ? `${userName} telah meninggalkan *${groupTitle}*.`
+                : `Selamat datang ${userName} di *${groupTitle}*!`;
+            await sock.sendMessage(from, {
+                image: cardBuffer,
+                caption: `🖼️ *[ ${statusLabel} ]*\n${bodyPreview}\n\n_Tips: ${firstWord} Nama | Nama Grup | Pesan_`
+            }, { quoted: msg });
+        } catch (err) {
+            console.error('[TEST WELCOME/GOODBYE] Error:', err.message);
+            await reply(`❌ Gagal merender preview banner: ${err.message}`);
+        }
+        return true;
+    }
+
     if (!isGroup) return false;
     const adminOnly = async () => !isOwner && !(await groupService.isAdmin(sock, from, senderId).catch(() => false));
 
@@ -527,10 +585,10 @@ async function handle(ctx) {
     // ==========================================
     // WELCOME / GOODBYE & ADMIN ACTION
     // ==========================================
-    if ([',welcome card', ',welcome text'].includes(textLower)) {
+    if ([',welcome card', ',welcome text', ',goodbye card', ',goodbye text'].includes(textLower)) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         await groupService.saveSettings(from, { welcomeCard: textLower.endsWith('card') });
-        await reply(`Nn... Mode welcome sekarang *${textLower.endsWith('card') ? 'CARD' : 'TEXT'}*.`); return true;
+        await reply(`Nn... Mode banner welcome & goodbye sekarang *${textLower.endsWith('card') ? 'CARD' : 'TEXT'}*.`); return true;
     }
     if ([',welcome', ',goodbye', ',setwelcome', ',setgoodbye'].some(p => textLower === p || textLower.startsWith(p + ' '))) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }

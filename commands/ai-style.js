@@ -2,6 +2,7 @@
 // COMMAND: AI IMAGE-TO-IMAGE STYLE PRESETS (,toghibli, ,tochibi, ,tofigura, ,editimg, dll)
 // ==========================================
 const imageHub = require('../services/ai/image-hub.service');
+const AIProvider = require('../services/ai/AIProvider');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const { incrementStat } = require('../config/database');
 
@@ -51,7 +52,7 @@ function getTargetImageNode(ctx) {
 }
 
 async function handle(ctx) {
-    const { sock, msg, from, senderId, isOwner, textClean, textLower, reply, downloadMediaBaileys } = ctx;
+    const { sock, msg, from, senderId, callTarget, isOwner, textClean, textLower, reply, downloadMediaBaileys } = ctx;
     const cmd = textLower.split(/\s+/)[0];
     const extraArg = textClean.slice(cmd.length).trim();
 
@@ -70,9 +71,17 @@ async function handle(ctx) {
         return true;
     }
 
-    const cost = 2;
+    const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
+    const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
+    const savedModel = imageHub.getUserModel(senderId);
+    const fallbackModel = imageHub.findModelByInput('gemini-3.1-flash-image');
+    const activeModel = (savedModel.supportsImg2Img && (!savedModel.vipRequired || isPremium || isOwner))
+        ? savedModel
+        : fallbackModel;
+
+    const cost = activeModel.cost;
     if (!isOwner && !cekDanPotongLimit(senderId, cost)) {
-        await reply(`Nn... Token harianmu tidak cukup (butuh *${cost} limit*).`);
+        await reply(`Nn... Token harianmu tidak cukup (butuh *${cost} limit* untuk *${activeModel.label}*).`);
         return true;
     }
 
@@ -81,20 +90,23 @@ async function handle(ctx) {
         ? `${STYLE_PRESETS[cmd].prompt}${extraArg ? ` Additional note: ${extraArg}` : ''}`
         : extraArg;
 
-    await reply(`🎨 Nn... Sedang memproses transformasi *${styleTitle}*... Mohon tunggu sebentar ✨`);
+    await reply(`🎨 Nn... Sedang memproses *${styleTitle}* via *${activeModel.label}* (${cost} limit)... Mohon tunggu ✨`);
 
     try {
         const buffer = await downloadMediaBaileys(imageNode, 'image');
         const result = await imageHub.editImageWithPresets({
             imageBuffer: buffer,
             imageMimeType: imageNode.mimetype || 'image/jpeg',
-            prompt: finalPrompt
+            prompt: finalPrompt,
+            senderId,
+            isPremium,
+            isOwner
         });
 
         await sock.sendMessage(from, {
             image: result.buffer,
             mimetype: result.mime || 'image/png',
-            caption: `🎨 *${styleTitle}*\n⚙️ *Engine:* ${result.provider} (${result.model})\n\nBerhasil diproses, Sensei! ✨`
+            caption: `🎨 *${styleTitle}*\n🤖 *Model:* ${result.label || activeModel.label}\n\nKetik *,settingmodel* kalau mau ganti model!`
         }, { quoted: msg });
         incrementStat('imageGenerated');
     } catch (err) {

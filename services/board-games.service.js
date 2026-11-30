@@ -29,6 +29,28 @@ const TRIVIA_BANK = [
 const SNAKES = { 98: 79, 95: 75, 92: 73, 87: 24, 62: 19, 54: 34, 17: 7 };
 const LADDERS = { 4: 14, 9: 31, 20: 38, 28: 84, 40: 59, 51: 67, 63: 81, 71: 91 };
 
+const AKINATOR_FIRST_QUESTION = 'Apakah tokoh yang kamu pikirkan adalah karakter fiksi (anime/game/kartun/film)?';
+
+function normalizeAkinatorAnswer(rawText) {
+    const clean = String(rawText || '').trim().toLowerCase().replace(/[.!,?]+$/g, '');
+    if (['batal', 'stop', 'keluar', 'quit', 'exit', 'nyerah'].includes(clean)) return 'batal';
+    if (['ya', 'iya', 'y', 'yes', 'benar', 'bener', 'betul', 'yep'].includes(clean)) return 'ya';
+    if (['tidak', 'tdk', 'gak', 'ga', 'nggak', 'ngga', 'enggak', 'no', 'n', 'bukan', 'salah'].includes(clean)) return 'tidak';
+    if (['mungkin', 'mungkin ya', 'mungkin tidak', 'tidak tahu', 'gatau', 'gak tau', 'ga tau', 'entah', 'ragu', 'bisa jadi', 'kayaknya'].includes(clean)) return 'mungkin';
+    return null;
+}
+
+function parseAkinatorJson(raw) {
+    const cleaned = String(raw || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    try {
+        return JSON.parse(match[0]);
+    } catch {
+        return null;
+    }
+}
+
 function clearSession(chatId) {
     const s = sessions.get(chatId);
     if (s?.timer) clearTimeout(s.timer);
@@ -378,10 +400,16 @@ async function handle(ctx) {
     // 8. AKINATOR (,akinator)
     if (cmd === ',akinator') {
         if (sessions.has(from)) { await reply('🎮 Masih ada game aktif di chat ini.'); return true; }
-        const session = { type: 'akinator', owner: senderId, step: 1, history: [] };
+        const session = {
+            type: 'akinator',
+            owner: senderId,
+            step: 1,
+            currentQuestion: AKINATOR_FIRST_QUESTION,
+            history: []
+        };
         sessions.set(from, session);
         scheduleExpiry(from);
-        const text = `🧞 *SHIROKO AKINATOR (1/15)*\n\nPikirkan satu tokoh/karakter anime/game/orang terkenal!\n\nPertanyaan 1: Apakah tokoh yang kamu pikirkan adalah karakter fiksi (anime/game/kartun)?\nBalas: *ya*, *tidak*, atau *mungkin*.`;
+        const text = `🧞 *SHIROKO AKINATOR (1/15)*\n\nPikirkan satu tokoh/karakter anime/game/orang terkenal!\n\nPertanyaan 1: ${AKINATOR_FIRST_QUESTION}\nBalas: *ya*, *tidak*, atau *mungkin*.`;
         await sendButtonsSafe(sock, from, {
             title: '🧞 AKINATOR',
             text,
@@ -475,37 +503,74 @@ async function handle(ctx) {
         return true;
     }
 
-    if (active.type === 'akinator' && active.owner === senderId && ['ya', 'tidak', 'mungkin'].includes(textLower)) {
-        active.history.push(`Q${active.step}: ${textLower}`);
-        active.step += 1;
-        if (active.step > 15) {
+    if (active.type === 'akinator' && active.owner === senderId) {
+        const ans = normalizeAkinatorAnswer(textLower);
+        if (!ans) return false;
+        if (ans === 'batal') {
             clearSession(from);
-            await reply('🧞 Kesempatan pertanyaan habis! Ketik *,akinator* untuk main lagi.');
+            await reply('🧞 Permainan Akinator dihentikan.');
             return true;
         }
+
+        const askedQuestion = active.currentQuestion || AKINATOR_FIRST_QUESTION;
+        active.history.push({ q: askedQuestion, a: ans });
+        const mustGuess = active.history.length >= 15;
+
         try {
+            const historyLines = active.history
+                .map((item, idx) => `Q${idx + 1}: "${item.q}" -> Jawaban: ${item.a}`)
+                .join('\n');
+            const systemPrompt = 'Kamu adalah mesin game Akinator penebak tokoh/karakter (anime, game, film, tokoh terkenal) berbahasa Indonesia. Balas HANYA satu objek JSON valid tanpa markdown dan tanpa teks tambahan.';
             const prompt = [
-                'Kamu adalah mesin Akinator penebak tokoh/karakter. Berdasarkan riwayat tanya-jawab berikut:',
-                active.history.join('\n'),
-                'Keluarkan JSON valid saja dengan format: {"action":"ask"|"guess","question":"pertanyaan singkat ya/tidak berikutnya","guess":"nama tokoh jika yakin"}'
+                'Riwayat tanya-jawab sejauh ini:',
+                historyLines,
+                '',
+                mustGuess
+                    ? 'Kesempatan pertanyaan sudah mencapai 15/15. WAJIB tebak tokoh paling mungkin sekarang dengan {"action":"guess","guess":"Nama Tokoh","reason":"alasan singkat 1 kalimat"}.'
+                    : 'Jika sudah sangat yakin (>85%) menebak tokohnya, balas {"action":"guess","guess":"Nama Tokoh","reason":"alasan singkat 1 kalimat"}. Jika belum yakin, ajukan 1 pertanyaan ya/tidak baru yang paling mempersempit kemungkinan dan TIDAK mengulang pertanyaan di atas: {"action":"ask","question":"pertanyaan singkat ya/tidak berikutnya"}.'
             ].join('\n');
-            const raw = await AIProvider.generateResponse({ prompt, senderId: 'system-akinator', isOwner: true, useMemory: false });
-            const jsonMatch = String(raw || '').match(/\{[\s\S]*\}/);
-            const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : null;
-            if (parsed?.action === 'guess' && parsed.guess) {
+
+            const raw = await AIProvider.generateResponse({
+                prompt,
+                systemPrompt,
+                senderId: 'system-akinator',
+                isOwner: true,
+                useMemory: false
+            });
+            const parsed = parseAkinatorJson(raw);
+
+            if ((parsed?.action === 'guess' || mustGuess) && parsed?.guess) {
                 clearSession(from);
-                await reply(`🧞 *TEBAKAN SHIROKO:*\n\nApakah tokoh yang kamu pikirkan adalah *${parsed.guess}*? ✨`);
+                const reasonText = parsed.reason ? `\n_${parsed.reason}_` : '';
+                await reply(`🧞 *TEBAKAN SHIROKO:*\n\nApakah tokoh yang kamu pikirkan adalah *${parsed.guess}*? ✨${reasonText}\n\nKetik *,akinator* untuk main lagi!`);
                 return true;
             }
             if (parsed?.question) {
+                active.currentQuestion = String(parsed.question).trim();
+                active.step = active.history.length + 1;
                 scheduleExpiry(from);
-                await reply(`🧞 *SHIROKO AKINATOR (${active.step}/15)*\n\n${parsed.question}\n_(Balas: ya / tidak / mungkin)_`);
+                const qText = `🧞 *SHIROKO AKINATOR (${active.step}/15)*\n\nPertanyaan ${active.step}: ${active.currentQuestion}\n_(Balas: ya / tidak / mungkin, atau batal)_`;
+                await sendButtonsSafe(sock, from, {
+                    title: '🧞 AKINATOR',
+                    text: qText,
+                    buttons: [
+                        { id: 'ya', text: 'Ya' },
+                        { id: 'tidak', text: 'Tidak' },
+                        { id: 'mungkin', text: 'Mungkin' }
+                    ],
+                    quoted: msg,
+                    fallbackText: qText
+                });
                 return true;
             }
-        } catch {}
-        clearSession(from);
-        await reply('🧞 Maaf, pikiran Shiroko lagi blank. Ketik *,akinator* untuk coba lagi.');
-        return true;
+            throw new Error(`Respons AI tidak berformat JSON Akinator: ${String(raw || '').slice(0, 120)}`);
+        } catch (err) {
+            console.error('[AKINATOR] Error:', err.message);
+            active.history.pop();
+            scheduleExpiry(from);
+            await reply('🧞 Maaf, Shiroko sempat bingung memproses jawabanmu. Coba balas ulang (*ya* / *tidak* / *mungkin*), atau ketik *batal*.');
+            return true;
+        }
     }
 
     return false;

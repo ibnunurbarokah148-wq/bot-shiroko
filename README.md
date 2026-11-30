@@ -1,297 +1,155 @@
 # Bot Shiroko (Sunaookami Shiroko WhatsApp & Discord Multi-Device Assistant)
 
-Bot WhatsApp berbasis **Node.js** dan **Baileys** (disertai integrasi **Discord** pada [`bot-dc.js`](bot-dc.js)) dengan kepribadian karakter **Sunaookami Shiroko** (*Blue Archive*). Dirancang dengan arsitektur *multi-provider AI engine*, *All-in-One Media Downloader*, *Viral Sticker & Creative Studio*, sistem akademik & ujian LMS, *Supervisi Magang*, *Voice/Music Call AI* interaktif, *Waifu Roleplay Companion*, **3-Gateway Anime Art Discovery** (*Pixiv / Zerochan / Danbooru*), 13+ Mini Games & Leveling, hingga *Minecraft Bot Controller* dalam satu ekosistem terpadu.
+Bot WhatsApp berbasis **Node.js** dan **Baileys v7** (disertai integrasi **Discord** serta controller **Minecraft Bot**) dengan persona karakter **Sunaookami Shiroko** (*Blue Archive*). Dirancang dengan arsitektur *multi-provider AI engine*, **Multi-Engine AI Image Hub** (*PixAI, UnoRouter, TokenMurah.net, ComfyUI*), **FFmpeg Audio FX lokal**, **Canvas Visual Studio (`@napi-rs/canvas`)**, **All-in-One Media Downloader**, **Group Guard pintar**, **Mini-Games & Board Games**, **Fitur Islami**, **LMS & Web Supervisi Akademik**, hingga **Voice/Music Call AI** dalam satu ekosistem terpadu.
 
 > **Prefix Command Default:**
-> - **WhatsApp:** tanda koma **`,`** (contoh: `,menu`, `,dl`, `,qc`, `,waifu shiroko`). Bot juga merespons sapaan natural seperti *"halo shiroko"* atau pesan teks biasa (chat AI langsung).
-> - **Discord (`bot-dc.js`):** tetap mempertahankan tanda seru **`!`** (contoh: `!waifu shiroko`, `!next`, `!gacha`, `!gambar`).
+> - **WhatsApp:** tanda koma **`,`** (contoh: `,menu`, `,img --anime shiroko`, `,nightcore`, `,dl`, `,balogo Blue | Archive`). Bot juga merespons sapaan natural seperti *"halo shiroko"* atau pesan teks biasa, serta mendukung pencarian fitur via `,carifitur <kata>`.
+> - **Discord:** mempertahankan tanda seru **`!`** (contoh: `!waifu shiroko`, `!next`, `!gacha`, `!gambar`).
 
 ---
 
-## ✨ Update Terbaru (Major Feature & Stability Release)
+## ✨ Sorotan Rilis v2.0
 
-Berikut adalah pembaruan besar yang telah diimplementasikan:
-
-1. **Multi-Gateway Anime Visual & Tag Discovery (`,waifu` WA & `!waifu` Discord)**:
-   - Saat menjalankan `,waifu <karakter>` (WA) atau `!waifu <karakter>` (Discord), pengguna memilih salah satu dari 3 gateway: **Pixiv**, **Zerochan**, atau **Danbooru**.
-   - Bot terlebih dahulu melakukan pencarian daftar tag/karakter (Pixiv mendukung tag Jepang + prioritas artwork `100users入り` / bookmark populer; Zerochan list karakter/kostum; Danbooru tag terurut berdasarkan `post_count`).
-   - Pengguna cukup membalas nomor urut tag yang diinginkan, lalu dapat menekan/mengetik `,next` (WA) atau **`Next ⏭️` / `!next`** (Discord) untuk melanjutkan pencarian gambar berikutnya.
-2. **All-in-One (AIO) Media Downloader**:
-   - **Auto-Detect Link** (`,dl` / `,aio`) untuk mengunduh otomatis dari TikTok, Instagram, YouTube, Twitter/X, Facebook, dan CapCut.
-   - **TikTok Downloader Interaktif** (`,tiktok` / `,tt`) berbagi backend `services/downloader.service.js` yang sama dengan `,dl`, dengan menu interaktif pilih kirim album foto, audio MP3, atau konversi thumbnail menjadi stiker.
-   - **YouTube Video & Audio** (`,ytmp4`, `,ytmp3`) dengan *multi-fallback converter* + `yt-dlp`.
-   - **Instagram, Twitter/X, Facebook, Pinterest, CapCut, Spotify, MediaFire** dengan *scraper* dan *fallback* API berlapis.
-3. **Sticker & Creative Viral Studio**:
-   - **Quote Chat (`,qc`)**: Pembuat stiker balon chat ala Telegram/WA dengan pilihan warna dan deteksi foto profil otomatis.
-   - **Brat Generator Statis & Video Animasi (`,brat`, `,bratvid`, `,bratgreen`)**: Mendukung stiker teks Brat statis, animasi teks berjalan (*animated WebP*), serta *local SVG fallback* anti-down.
-   - **EmojiMix Kitchen (`,emojimix` / `,emix`)**: Menggabungkan 2 emoji menjadi 1 stiker unik langsung via *Google Emoji Kitchen CDN* (contoh: `,emix 😂+🔥`).
-   - **Sticker to Video/Image (`,tovideo` / `,tovid` / `,toimg`)**: Mengubah stiker gerak (*animated WebP*) menjadi video `.mp4` (via `sharp` + `ffmpeg`) atau stiker statis menjadi `.png`.
-   - **Telegram Sticker Importer (`,telestick`)**: Mengunduh satu pak stiker Telegram menjadi stiker WhatsApp.
-4. **WhatsApp Utility & OSINT Tools**:
-   - **Read View Once (`,rvo`)**: Membuka foto, video, atau voice note *sekali lihat (View Once)* secara instan.
-   - **Multi-Host Media Uploader (`,tourl`)**: Mengubah foto/video/dokumen menjadi link publik via *Catbox.moe*, *Qu.ax*, dan *Litterbox*.
-   - **Web Screenshot (`,ssweb`)**: Mengambil tangkapan layar website mode Desktop maupun HP (`--mobile`).
-   - **TempMail Generator & Inbox (`,tempmail`)**: Membuat email sementara instan dengan pembaca kotak masuk OTP/pesan.
-   - **Music Recognizer (`,whatmusic` / `,shazam`)**: Mendeteksi judul lagu dari potongan audio/video.
-5. **Blue Archive & Anime Intelligence**:
-   - **SchaleDB Character Info (`,bachar` / `,schale`)**: Database murid *Blue Archive* langsung dari SchaleDB (stats, senjata, *school*, *role*, *mystic*, dan potret karakter).
-   - **WhatAnime Scene Finder (`,whatanime` / `,animeapaini`)**: Mencari judul anime, episode, dan *timestamp* dari tangkapan layar adegan anime (`trace.moe`).
-6. **Akademik & Produktivitas Kampus**:
-   - **Cek Data PDDIKTI (`,pddikti`)**: Pencarian profil Mahasiswa, Dosen, dan Perguruan Tinggi seluruh Indonesia.
-   - **AI Text Humanizer (`,humanize`)** & **Nulis Buku Otomatis (`,nulis`)**.
-   - **Asisten Riset & Parafrase**: `,karyailmiah`, `,jurnal`, `,para`, `,ringkas`, `,ide`.
-7. **13+ Mini Games, XP/Leveling, Reminder/Todo & Moderasi Grup**:
-   - **Game Kuis & Hiburan**: `,game`, `,caklontong`, `,family100`, `,tebakgambar`, `,tebaklagu`, `,tebaklirik`, `,tebakkata`, `,siapakahaku`, `,asahotak`, `,susunkata`, `,tekateki`, `,tebakhewan`, `,tebakfilm`, `,tebaktebakan`, `,tod` (*Truth or Dare*), dan `,bucin` / `,gombal`.
-   - **Leveling, Reminder & Todo**: `,level`, `,top`, `,daily`, `,remind` / `,ingatkan`, dan `,todo` (dengan alias kompatibilitas `,tugas`, `,list_tugas`, `,simpan_tugas`, `,hapus_tugas` yang datanya otomatis dimigrasikan ke SQLite `user_todos`).
-   - **Anti-Judol, Anti-Link, Anti-Spam (`,antijudol`, `,antilink`, `,antispam`)** serta **Info Gempa BMKG Real-Time (`,gempa`)**.
+1. **Multi-Engine AI Image Hub & Style Presets (`,img` / `,gambar`, `,settingmodel`, `,api-pixai`)**:
+   - **6 Model Terkurasi (Free & VIP)** dengan rute otomatis **TokenMurah.net** (utama) → **UnoRouter** (failover) + **PixAI** + **ComfyUI Vast.ai** (status Online/Offline dinamis):
+     - *Gratis:* **PixAI.art** (`2` token), **Gemini 3.1 Flash Image** (`3` token, default), **Gemini Nano Banana 2.1** (`4` token).
+     - *VIP Premium:* **GPT Image 2.5 Flare** (`6` token), **ComfyUI Cloud GPU** (`8` token), **Gemini 3 Pro Image** (`10` token).
+   - Pilih model interaktif lewat **`,settingmodel`** (balas angka `1–6`), dan pilihanmu otomatis diterapkan ke `,img`, `,gambar`, dan semua preset transformasi foto: `,toghibli`, `,tochibi`, `,tofigura`, `,toanime`, `,tolego`, `,to3d`, `,tozombie`, `,tohijab`, `,toreal`, `,editimg <prompt>`, serta `,hd`.
+2. **Audio FX Lokal FFmpeg & Voice Note (`,nightcore`, `,bass`, `,tovn`, `,tomp3`, `,cut`)**:
+   - 12 efek audio lokal berkecepatan tinggi berbasis FFmpeg: `,nightcore`, `,bass`, `,slow`, `,fast`, `,8d`, `,robot`, `,chipmunk`/`,tupai`, `,deep`, `,reverse`, `,echo`, `,reverb`, `,earrape`.
+   - Utilitas audio: `,cut <mulai> <durasi>`, `,tomp3`, `,tovn`, `,tts`/`,suara`, `,dengar`/`,transkrip`, serta `,saudio` (stiker suara via `utils/proto-patch.js`).
+   - Resolusi binary lintas OS otomatis (`resolveFfmpegLocation()` di `services/downloader.service.js`), tetap aman meskipun `.env` memakai path Linux di VPS saat dites di Windows.
+3. **Canvas Visual Studio (`@napi-rs/canvas`) & Utility Produktivitas**:
+   - Render lokal tanpa API berbayar: `,balogo <teks1|teks2>`, `,carbon`, `,iqc`, `,faketweet`, `,fakechat`, kartu visual `,profile`, dan papan `,ulartangga`.
+   - Produktivitas harian: `,qr`, `,scanqr`, `,img2pdf`, `,compress`, `,tr`, `,kbbi`, `,wiki`, `,cuaca`, `,kurs`, `,crypto`, `,calc`, `,konversi`, `,lirik`, `,chord`, `,shortlink`, dan `,ocr` (AI Vision).
+4. **Menu Kategorial, Pencarian Fitur, Auto-Bio & API Portal**:
+   - Katalog terpusat (`config/command-catalog.js`, **196+ fitur** / **318 perintah termasuk alias** dalam **13 kategori**): `,menu`, `,menu <kategori>`, `,menu all`/`,allmenu`, `,carifitur <kata>`, `,totalfitur`.
+   - Diagnostik server: `,statserver`, `,speedtest`, `,scraperhealth` (SSRF guard + circuit breaker).
+   - Mode tombol interaktif (`utils/interactive.js` via `vendor/zqbaileys_helper`) dibuat opt-in (`INTERACTIVE_BUTTONS=false` secara default demi keandalan pengiriman di klien WA reguler).
+   - **Auto-Bio WhatsApp** (`AUTO_BIO=true`) dan endpoint API terproteksi `x-api-key` (`GET /api/dashboard`, `GET /api/catalog`) untuk **Web Shiroko Project**.
+5. **Group Guard Lanjutan, Polling, Absen, Sider & Jadwal Otomatis**:
+   - Moderasi lengkap: `,antijudol`, `,antilink`, `,antispam`, `,antitoxic` (+ `,addtoxic`, `,deltoxic`, `,listtoxic`), `,antisticker`, `,antiviewonce`, `,antitagsw`, `,antivirtex`, `,slowmode`, `,mute`/`,unmute`, `,warn` & `,autokickwarn`.
+   - Manajemen & statistik: `,jadwalgrup`/`,ocgc` (jadwal buka/tutup otomatis), `,mulaiabsen`/`,absen`/`,cekabsen`/`,hapusabsen`, `,poll` (polling native WA), `,topchat`, `,totalpesan`, `,sider`, `,risetsider`, `,setrules`/`,rules`, `,addreply`/`,delreply`/`,listreply`, `,addcmdsticker`/`,delcmdsticker`.
+   - Siaran otomatis grup & Owner: **BMKG Gempa Watcher** setiap 5 menit (`,autogempa`, `,gempa`) & **Pengingat Sholat** (`,autosholat`, `,jadwal <kota>`).
+6. **Board Games Multiplayer, Social & Store Manual**:
+   - **Board & Strategy Games**: `,ttt`, `,suit`, `,blackjack` (`,hit`, `,stand`), `,hangman`, `,math`, `,cerdascermat`, `,ulartangga` (`,lempar`), `,akinator` — melengkapi **13+ kuis & tebak-tebakan** sebelumnya.
+   - **Social & Store Manual**: `,anon`/`,nextanon`/`,stopanon`/`,sendkontak`, `,confess`/`,menfess`/`,balasconfess`, `,list`/`,addlist`/`,editlist`/`,hapuslist`, dan `,listproduk`/`,addproduk`/`,addstok`/`,proses`/`,done`.
+7. **Suite Fitur Islami**:
+   - `,alquran`, `,murottal`, `,tafsir`, `,asmaulhusna`, `,doaharian`, `,niatsholat`, `,bacaansholat`, `,kisahnabi`, dan `,jadwal <nama kota>`.
 
 ---
 
 ## 📋 Daftar Lengkap Fitur Bot Shiroko
 
-### 1. 🧠 Multi-Provider AI Engine & Roleplay Persona
-- **Smart Auto-Routing & Fallback**: Mendukung **Groq**, **Google Gemini**, **OpenRouter**, **DeepSeek**, **Together AI**, **Mistral**, **Cohere**, **xAI (Grok)**, **Z.ai**, dan **OpenAI**.
-- **AI Multimodal & Vision**: Kirim foto/stiker untuk dianalisis atau dikomentari oleh Shiroko.
-- **Voice Note Recognition (STT & TTS)**: Kirim *Voice Note* ke bot, atau gunakan `,dengar` / `,transkrip` untuk transkripsi audio dan `,tts` / `,suara` untuk suara AI.
-- **Persona & Memori**: `,aimode`, `,peran` / `,profesi`, `,mood` / `,resetmood`, `,mybini` / `,bini` / `,gantiwaifu`, `,waifustatus`, `,stopwaifu`, `,lupa` (hapus memori obrolan).
+### 1. 🧠 AI Assistant, Persona Waifu & Voice Call AI
+- **Multi-Provider AI**: Mendukung **UnoRouter**, **Google Gemini**, **OpenRouter**, **Groq**, **Cloudflare Workers AI**, **HuggingFace**, dan gateway lain dengan rotasi key otomatis.
+- **Chat, Vision & Memori**: `,shiroko`, `,shiroko_pintar`, `,aimode`, `,peran`/`,profesi`, `,mood`/`,resetmood`, `,lupa`.
+- **Waifu Companion**: `,chat`/`,bini`/`,mybini`, `,gantiwaifu`, `,waifustatus`, `,stopwaifu`.
+- **Voice Call AI & Music Call** (`call-service/`): `,callai`/`,telponai`, `,callstatus`, `,hangup`/`,tutuptelepon`, `,play`, `,pause`, `,resume`, `,skip`, `,stopmusic`, `,queue`.
 
-### 2. 📥 All-in-One (AIO) Media Downloader
-- `,dl <url>` / `,aio <url>` — Auto-detect link sosial media & unduh langsung.
-- `,tiktok <url>` / `,tt <url>` — Mode interaktif TikTok (video no-watermark, slide album foto/stiker, & audio MP3).
-- `,ig <url>` / `,igdl <url>` / `,reels <url>` — Unduh Reels, Post, dan Story Instagram.
-- `,ytmp4 <url>` & `,ytmp3 <url>` — Unduh video MP4 atau audio MP3 dari YouTube.
-- `,fb <url>` — Unduh video Facebook HD/SD.
-- `,tw <url>` / `,twitter <url>` / `,x <url>` — Unduh video/foto dari X (Twitter).
-- `,pin <kata kunci / url>` — Cari gambar atau unduh video/foto dari Pinterest.
-- `,capcut <url>` — Unduh template video CapCut tanpa watermark.
-- `,spotify <url / judul>` — Cari/unduh lagu Spotify.
-- `,mediafire <url>` — Unduh file dari MediaFire.
+### 2. 🎨 AI Image Hub & Style Presets
+- `,gambar <prompt>` / `,img <prompt>` — generate gambar sesuai model aktif pilihanmu.
+- `,settingmodel` (alias `,setimgmodel`) — pilih interaktif 6 model terkurasi (Free 1–3 & VIP 4–6) lengkap dengan status Vast.ai/PixAI live.
+- `,pixai`, `,buatpixai`, `,cekpixai` *(Owner)*, `,setpixai` *(Owner)*, `,api-pixai` (generate OTP untuk [Web PixAI Auth](https://github.com/ibnunurbarokah148-wq/web-shiroko)).
+- `,toghibli`, `,tochibi`, `,tofigura`, `,toanime`, `,tolego`, `,to3d`, `,tozombie`, `,tohijab`, `,toreal`, `,editimg <prompt>`, `,hd`.
 
-### 3. 🎨 Sticker, Image Gen & Creative Viral Studio
-- `,stiker` — Ubah foto, GIF, atau video pendek menjadi stiker WhatsApp.
-- `,qc [warna] <teks>` — Buat stiker *Quote Chat* (reply pesan orang lain atau teks langsung).
-- `,brat <teks>` & `,bratgreen <teks>` — Buat stiker teks ala album *Brat* (putih & hijau neon).
-- `,bratvid <teks>` — Buat stiker animasi video teks *Brat* berjalan.
-- `,emojimix 😂+🔥` / `,emix` — Gabungkan dua emoji menjadi satu stiker baru.
-- `,meme <atas|bawah>` — Buat gambar/stiker meme dengan teks atas dan bawah dari foto.
-- `,wm <author|pack>` — Ubah watermark/EXIF pack stiker.
-- `,tovideo` / `,tovid` — Ubah stiker bergerak (animated WebP) menjadi video MP4.
-- `,toimg` — Ubah stiker menjadi gambar PNG.
-- `,telestick <url>` — Import seluruh paket stiker dari link Telegram ke WhatsApp.
-- `,gambar <prompt>` — Generate gambar AI via multi-provider (Arisu / ComfyUI, Pollinations, SubNP, PixAI).
-- `,pixai`, `,buatpixai`, `,cekpixai`, `,setpixai` — Render ilustrasi PixAI dan pengelolaan token akun.
-- `,hd` — Tingkatkan resolusi & kejernihan foto (*upscale* AI).
+### 3. 🎧 Audio FX Lokal & Voice Note
+- `,nightcore`, `,bass`, `,slow`, `,fast`, `,8d`, `,robot`, `,chipmunk`/`,tupai`, `,deep`, `,reverse`, `,echo`, `,reverb`, `,earrape`.
+- `,cut <mulai> <durasi>`, `,tomp3`, `,tovn`, `,tts`/`,suara`, `,dengar`/`,transkrip`, `,saudio`/`,stikersuara`.
 
-### 4. 🛠️ WhatsApp Utility & Productivity Tools
-- `,rvo` — Buka pesan *View Once* (sekali lihat) untuk foto, video, dan audio.
-- `,tourl` — Upload media (foto/video/file) menjadi URL publik (*Catbox*, *Qu.ax*, *Litterbox*).
-- `,ssweb <url> [--mobile]` — Ambil screenshot halaman website secara penuh.
-- `,tempmail` — Buat email sementara & cek pesan/kode OTP masuk.
-- `,whatmusic` / `,shazam` — Identifikasi judul lagu dan penyanyi dari potongan audio/video.
-- `,pdf2jpg` — Konversi halaman file PDF menjadi gambar JPG.
-- `,kepo` / `,snipe` — Pantau pesan yang dihapus/diedit di grup (VIP).
-- `,jadwal`, `,afk`, `,afklist`, `,back`, `,ping`, `,limit`, `,cekid`, `,menu`.
+### 4. 📥 All-in-One (AIO) Media Downloader
+- `,dl <url>` / `,aio <url>` — auto-detect platform media.
+- `,tiktok`/`,tt`, `,ig`/`,reels`/`,igdl`, `,yt`/`,ytmp4`/`,ytmp3`, `,pin`/`,pindl`, `,fb`, `,tw`/`,twitter`/`,x`, `,capcut`/`,cc`, `,spotify`/`,spotdl`, `,mediafire`/`,mf`.
 
-### 5. 🎓 Akademik, Kampus, Ujian & Supervisi Magang
-- `,karyailmiah`, `,jurnal`, `,para`, `,ringkas`, `,ide` — Asisten pengerjaan tugas kuliah, rangkuman jurnal, dan parafrase.
-- `,pddikti <nama/nim>` — Cari data mahasiswa, dosen, atau kampus terdaftar di PDDIKTI.
-- `,humanize <teks>` — Parafrase & humanisasi teks AI agar lebih natural.
-- `,nulis <teks>` — Konversi teks menjadi foto tulisan tangan di kertas folio.
-- `,reg_guru`, `,reg_siswa`, `,submit_reg`, `,tambah_soal`, `,list_soal`, `,hapus_soal`, `,ujian`, `,resign` — Sistem pendaftaran role dan ujian soal kampus.
-- `,daftar_anggota`, `,daftar_tugas`, `,tambah_panitia`, `,cabut_divisi`, `,tambah_tugas`, `,selesai_tugas` — Koordinasi divisi & tugas panitia.
-- `,supervisi`, `,ceknilai`, `,podcast` — Pendampingan & evaluasi supervisi magang.
+### 5. 🖼️ Stiker, Meme & Canvas Visual Studio
+- `,stiker`, `,qc` [warna] `<teks>`, `,brat`, `,bratgreen`, `,bratvid`, `,emojimix`/`,emix`, `,meme`, `,wm`, `,toimg`, `,tovideo`/`,tovid`, `,telestick <url>`.
+- `,balogo <teks1|teks2>`, `,carbon`/`,codesnap`, `,iqc`, `,faketweet`, `,fakechat`.
 
-### 6. 🌸 Blue Archive, Anime Discovery & Discord Parity
-- `,bachar <nama>` / `,schale <nama>` — Lihat profil lengkap murid Blue Archive dari SchaleDB.
-- `,whatanime` / `,animeapaini` — Cari judul anime dan menit adegan dari potongan gambar.
-- `,waifu <karakter>` (WA) & `!waifu <karakter>` (Discord) — Pencarian gambar interaktif 3 gateway (**Pixiv**, **Zerochan**, **Danbooru**) dengan list pilihan tag/karakter dulu dan dukungan tombol/command lanjutan (`,next` / `!next`).
-- `,pixiv <karakter>` & `,next` — Pintasan langsung mencari tag Jepang & artwork populer Pixiv.
-- `,gacha` (WA) & `!gacha` (Discord) — Tarik ilustrasi anime acak (*SFW/NSFW sesuai kebijakan VIP / channel NSFW*).
+### 6. 🧰 Tools, Utilitas & Diagnostik
+- `,rvo`, `,tourl`, `,whatmusic`/`,shazam`, `,ssweb <url> [--mobile]`, `,tempmail`, `,pdf2jpg`, `,img2pdf`, `,compress`, `,qr`, `,scanqr`, `,tr`, `,kbbi`, `,wiki`, `,cuaca`, `,kurs`, `,crypto`, `,calc`, `,konversi`, `,lirik`, `,chord`, `,shortlink`, `,ocr`.
+- `,menu`, `,menu <kategori>`, `,allmenu` / `,menu all`, `,carifitur <kata>`, `,totalfitur`, `,statserver`, `,speedtest`, `,scraperhealth`, `,limit`, `,cekid`, `,ping`/`,p`.
 
-### 7. 📞 Interactive Voice Call AI & Music Call
-- `,callai` / `,telponai` — Minta Shiroko menelepon nomor WhatsApp-mu dan mengobrol lewat suara (WebRTC Bridge + STT + TTS), `,callstatus`, `,hangup`.
-- `,play <judul lagu>` — Putar lagu di dalam panggilan suara WhatsApp, lengkap dengan kontrol `,pause`, `,resume`, `,skip`, `,stopmusic`, dan `,queue`.
+### 7. 🛡️ Manajemen, Absen, Polling & Keamanan Grup
+- **Keamanan**: `,antijudol`, `,antilink`, `,antispam`, `,antitoxic`, `,addtoxic`, `,deltoxic`, `,listtoxic`, `,antisticker`, `,antiviewonce`, `,antitagsw`, `,antivirtex`, `,slowmode`, `,mute`, `,unmute`, `,warn`, `,warnings`, `,unwarn`, `,resetwarn`, `,setwarnlimit`, `,autokickwarn`.
+- **Operasional Grup**: `,infogc`, `,listadmin`, `,tagall`, `,hidetag`, `,closegc`, `,opengc`, `,jadwalgrup`/`,ocgc`, `,mulaiabsen`, `,absen`, `,cekabsen`, `,hapusabsen`, `,poll`, `,topchat`, `,totalpesan`, `,sider`, `,risetsider`, `,welcome`, `,goodbye`, `,setwelcome`, `,setgoodbye`, `,setrules`, `,rules`, `,addreply`, `,delreply`, `,listreply`, `,addcmdsticker`, `,delcmdsticker`, `,autogempa`, `,autosholat`, `,gempa`, `,afk`, `,back`, `,afklist`.
 
-### 8. 🎮 13+ Mini Games, XP Leveling & Catatan
-- **Kuis & Teka-Teki**: `,game`, `,family100`, `,tebakkata`, `,tebakgambar`, `,tebaklagu`, `,tebaklirik`, `,tebakhewan`, `,tebakfilm`, `,tebaktebakan`, `,susunkata`, `,asahotak`, `,siapakahaku`, `,tekateki`, `,caklontong` (dilengkapi `,jawab`, `,hint`, `,nyerah`, `,stopgame`).
-- **Hiburan**: `,tod` (*Truth or Dare*), `,truth`, `,dare`, dan `,bucin` / `,gombal`.
-- **Progression**: `,profile`, `,level`, `,top` / `,leaderboard`, `,daily`.
-- **Reminder & Catatan**: `,remind` / `,ingatkan <waktu> <pesan>` dan `,todo` (kompatibel alias `,tugas`, `,list_tugas`, `,simpan_tugas`, `,hapus_tugas`).
+### 8. 🎮 Mini Games, Board Games & Social
+- **Kuis**: `,game`, `,caklontong`, `,family100`, `,tebakgambar`, `,tebaklagu`, `,tebaklirik`, `,tebakkata`, `,susunkata`, `,siapakahaku`, `,asahotak`, `,tekateki`, `,tebakhewan`, `,tebakfilm`, `,tebaktebakan`, `,tod`, `,truth`, `,dare`, `,bucin`, `,gombal`, `,jawab`, `,hint`, `,nyerah`, `,stopgame`.
+- **Board & Strategy**: `,ttt`, `,suit`, `,blackjack` (`,hit`, `,stand`), `,hangman`, `,math`, `,cerdascermat`, `,ulartangga` (`,lempar`), `,akinator`, `,stopboard`.
+- **Social**: `,anon`/`,startanon`, `,nextanon`, `,stopanon`, `,sendkontak`, `,confess`/`,menfess`, `,balasconfess`.
 
-### 9. 🛡️ Moderasi Grup, Alarm Sholat & Info Bencana
-- `,antijudol`, `,antilink`, `,antispam` — Filter otomatis penghapus pesan promosi judi online, spammer, dan tautan liar.
-- `,warn`, `,warnings`, `,unwarn`, `,resetwarn`, `,setwarnlimit`, `,autokickwarn` — Sistem peringatan pelanggaran anggota grup.
-- `,welcome`, `,goodbye`, `,setwelcome`, `,setgoodbye`, `,infogc`, `,listadmin`, `,tagall`, `,hidetag`, `,closegc`, `,opengc`.
-- `,gempa` / `,bmkg` — Informasi gempa bumi terkini langsung dari BMKG lengkap dengan peta *shakemap*.
-- `,alarmstatus`, `,aktifkanalarm`, `,matikanalarm` — Pengingat waktu sholat otomatis.
+### 9. 🕌 Islamic, 🌸 Anime/Blue Archive & 🎓 Akademik/LMS
+- **Islamic**: `,jadwal [kota]`, `,alquran`/`,quran`, `,murottal`, `,tafsir`, `,asmaulhusna`, `,doaharian`, `,niatsholat`, `,bacaansholat`, `,kisahnabi`.
+- **Anime**: `,bachar`/`,schale`, `,whatanime`/`,trace`, `,waifu`, `,pixiv`, `,next`, `,gacha`.
+- **Akademik, LMS & Supervisi**: `,pddikti`, `,nulis`, `,humanize`, `,karyailmiah`, `,jurnal`, `,para`, `,ringkas`, `,ide`, `,supervisi`/`,ceknilai`, `,podcast`, `,ujian`, `,reg_guru`, `,reg_siswa`, `,submit_reg`, `,tambah_soal`, `,list_soal`, `,hapus_soal`, `,resign`, `,divisi`, `,daftar_anggota`, `,daftar_tugas`, `,tambah_panitia`, `,cabut_divisi`, `,tambah_tugas`, `,selesai_tugas`.
 
-### 10. 💳 Sistem VIP, Topup QRIS, Jadibot & Minecraft Controller
-- **Ekonomi & VIP**: `,topup`, `,beli`, `,bukti`, `,premium` — Pembayaran QRIS untuk upgrade VIP atau beli limit.
-- **Jadibot (Multi-Tenant)**: `,jadibot`, `,stopbot` — Jalankan nomor WhatsApp lain sebagai cabang bot aktif.
-- **Minecraft Bot Controller**: `,mc start`, `,mc stop`, `,mc status`, `,mc cmd <perintah>` — Kendalikan bot *Mineflayer* di server Minecraft langsung dari WhatsApp.
-- **Web Dashboard & Auto-Backup**: Panel pemantauan web (`localhost:3000`) dan pencadangan database SQLite otomatis.
-
----
-
-## 🗺️ Planned / Roadmap
-
-Fitur berikut direncanakan pada pengembangan mendatang (belum tersedia pada build saat ini):
-- Alias/command utility: `,s`, `,tr`, `,kbbi`, `,ocr`, `,qr`, `,remini`, `,removebg`, `,fetch`.
-- Downloader & dokumen lanjutan: `,gdrive`, `,dokumen` / `,buatpdf` / `,buatword` / `,buatppt`, `,smeme`.
-- Anime & sosial lanjutan: `,anime`, `,manga`, `,kencan`, `,gift`, `,transfer`.
-- Mini games & moderasi grup tambahan: `,math`, `,bom`, `,suit`, `,slot`, `,kick`, `,add`, `,promote`, `,demote`, `,antitoxic`.
+### 10. 💳 Profil, Store Manual, VIP, Jadibot & Owner
+- **Progression & Agenda**: `,profile`/`,me`/`,level`, `,daily`/`,claim`, `,top`/`,leaderboard`, `,remind`, `,todo` (kompatibel `,tugas`).
+- **Store Manual Grup**: `,list`, `,addlist`, `,editlist`, `,hapuslist`, `,listproduk`, `,addproduk`, `,addstok`, `,proses`, `,done`.
+- **VIP, Top-Up & Jadibot**: `,topup`, `,beli`, `,bukti` *(verifikasi manual ke Owner)*, `,premium`, `,jadibot`, `,stopbot`.
+- **Owner & Minecraft**: `,mc`, `,mood`, `,resetmood`, `,acc`, `,tolak`, `,cabut_role`, `,alarmstatus`, `,aktifkanalarm`, `,matikanalarm`, `,maafshiroko`.
 
 ---
 
 ## 🛠️ Persyaratan Sistem (Prerequisites)
 
-Sebelum menginstal, pastikan perangkat Anda memiliki:
-- **Node.js** versi **20.x LTS** atau lebih baru (disarankan v20 atau v22).
-- **Git** untuk mengunduh repositori.
-- **FFmpeg** (opsional di PC karena sudah ada `ffmpeg-static`, namun **wajib diinstal di Termux/Linux** untuk pemrosesan audio/video yang optimal).
-- Minimal **1 API Key AI** (disarankan **Groq API Key** atau **Google Gemini API Key** — keduanya **GRATIS**).
+- **Node.js** versi **20.x LTS** atau lebih baru (v20/v22 direkomendasikan).
+- **Git**.
+- **FFmpeg** (sangat disarankan terpasang di OS/PATH seperti `apt install ffmpeg` di Linux/Termux atau `winget install Gyan.FFmpeg` di Windows; bot juga punya `ffmpeg-static` fallback serta resolver lintas OS).
+- **Go 1.22+** (opsional, hanya jika ingin build ulang sidecar `call-service` untuk `,callai` / `,play`).
+- Minimal 1 API Key AI aktif (contoh: **Gemini**, **Groq**, **OpenRouter**, atau **UnoRouter**).
 
 ---
 
-## 📱 1. Cara Instalasi di Termux (Android)
+## 🚀 Cara Instalasi & Menjalankan
 
-Jalankan perintah berikut secara berurutan di aplikasi **Termux** (unduh Termux versi terbaru dari **F-Droid**, bukan Play Store lama):
-
-### Langkah 1: Update Paket & Instal Dependensi Sistem
-```bash
-pkg update && pkg upgrade -y
-pkg install git nodejs-lts ffmpeg python make clang pkg-config libwebp -y
-```
-
-### Langkah 2: Clone Repositori & Masuk ke Folder Project
-```bash
-git clone https://github.com/ibnunurbarokah148-wq/bot-shiroko.git
-cd bot-shiroko
-```
-
-### Langkah 3: Instal Node Modules
-> Karena beberapa modul native (seperti `better-sqlite3` atau `sharp`) membutuhkan kompilasi di arsitektur ARM Android, gunakan perintah berikut:
-```bash
-npm install --no-audit --no-fund
-```
-
-### Langkah 4: Konfigurasi File `.env`
-Salin template konfigurasi `.env.example` menjadi `.env`, lalu edit menggunakan `nano`:
-```bash
-cp .env.example .env
-nano .env
-```
-Isi minimal variabel berikut di dalam `.env`:
-- `OWNER_NUMBER=628xxxxxxxxxx` (Nomor WA kamu dengan awalan `62`)
-- `GROQ_API_KEY=gsk_xxxx` (Dapatkan gratis di [console.groq.com](https://console.groq.com))
-- `GEMINI_API_KEY=AIzaSyxxxx` (Dapatkan gratis di [aistudio.google.com](https://aistudio.google.com))
-
-Simpan di `nano` dengan menekan `CTRL + X`, ketik `Y`, lalu tekan `Enter`.
-
-### Langkah 5: Jalankan Bot & Tautkan WhatsApp
-```bash
-npm start
-```
-- Pilih metode login (**Scan QR Code** atau **Pairing Code**).
-- Buka WhatsApp di HP -> **Perangkat Tertaut (Linked Devices)** -> **Tautkan Perangkat**.
-- Agar bot tetap berjalan di latar belakang Termux, aktifkan *Acquire Wakelock* di notifikasi Termux atau jalankan dengan `pm2`:
-  ```bash
-  npm install -g pm2
-  pm2 start index.js --name shiroko
-  pm2 logs shiroko
-  ```
-
----
-
-## 💻 2. Cara Instalasi di Windows (PC / Laptop / RDP)
-
-### Langkah 1: Instal Software Pendukung
-1. Unduh dan instal **[Node.js v20 LTS](https://nodejs.org/)** (centang opsi *"Automatically install the necessary tools"* jika ingin mengompilasi modul native dengan lancar).
-2. Unduh dan instal **[Git for Windows](https://git-scm.com/download/win)**.
-
-### Langkah 2: Clone Repositori & Instal Dependensi
-Buka **PowerShell** atau **Command Prompt (CMD)**, lalu jalankan:
-```powershell
-git clone https://github.com/ibnunurbarokah148-wq/bot-shiroko.git
-cd bot-shiroko
-npm install
-```
-
-### Langkah 3: Konfigurasi File `.env`
-Salin file `.env.example` menjadi `.env`:
-```powershell
-copy .env.example .env
-notepad .env
-```
-Isi minimal `OWNER_NUMBER` serta `GROQ_API_KEY` atau `GEMINI_API_KEY` di Notepad, lalu tekan `CTRL + S` untuk menyimpan.
-
-### Langkah 4: Jalankan Bot
-```powershell
-npm start
-```
-Scan QR Code yang tampil di terminal menggunakan WhatsApp kamu. Kamu juga bisa membuka Web Dashboard lokal di browser melalui alamat `http://localhost:3000`.
-
----
-
-## 🐧 3. Cara Instalasi di Linux (Ubuntu / Debian / VPS)
-
-Cocok untuk dijalankan 24 jam nonstop di **VPS Ubuntu 20.04 / 22.04 / 24.04** atau **Debian 11 / 12**:
-
-### Langkah 1: Update Server & Instal Paket Sistem
-```bash
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y curl git ffmpeg build-essential python3 libvips-dev
-```
-
-### Langkah 2: Instal Node.js v20 LTS (via NodeSource)
-```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-node -v && npm -v
-```
-
-### Langkah 3: Clone Repositori & Instal Dependensi
+### 1. Clone & Instal Dependensi
 ```bash
 git clone https://github.com/ibnunurbarokah148-wq/bot-shiroko.git
 cd bot-shiroko
 npm install
 ```
 
-### Langkah 4: Konfigurasi Environment (`.env`)
+### 2. Konfigurasi `.env`
+Salin template [`.env.example`](.env.example) menjadi `.env`:
 ```bash
 cp .env.example .env
-nano .env
 ```
-Lengkapi `OWNER_NUMBER`, `GROQ_API_KEY`, `GEMINI_API_KEY`, dan konfigurasi opsional lainnya, lalu simpan (`CTRL + X` -> `Y` -> `Enter`).
+Sesuaikan variabel penting sesuai kebutuhan (jangan pernah unggah `.env` ke Git):
+- `PORT=4000` (port API internal & Socket.IO untuk dashboard web)
+- `WEB_SECRET_KEY` & `SUPERVISI_SECRET_KEY` (secret autentikasi `x-api-key` antar layanan)
+- `OWNER_NUMBER` / `WA_PHONE_NUMBER`
+- API AI & Image Hub: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_API_TOKEN`, `UNOROUTER_API_KEY`, `UNOROUTER_IMAGE_DEFAULT_MODEL`, `TOKENMURAH_API_KEY`, `TOKENMURAH_BASE_URL`, `PIXAI_TOKEN`, `VAST_API_KEY`, `VAST_INSTANCE_ID`
+- Runtime behavior:
+  - `INTERACTIVE_BUTTONS=false` (default pesan teks stabil; set `true` untuk mode eksperimental `zqbaileys_helper`)
+  - `AUTO_BIO=true` (update bio WA berkala)
 
-### Langkah 5: Jalankan dengan PM2 (Background 24/7 + Auto-Restart)
-Untuk penggunaan pertama kali, jalankan `npm start` terlebih dahulu agar mudah melakukan scan QR / Pairing Code:
+### 3. Jalankan Bot
+Untuk pengetesan pertama / scan QR atau pairing code:
 ```bash
 npm start
 ```
-Setelah tertulis **Connected / Terhubung**, tekan `CTRL + C` lalu jalankan menggunakan **PM2** agar online 24 jam:
+Untuk produksi / background dengan **PM2** (nama proses yang dipakai panel admin web adalah `shiroko-wa`):
 ```bash
-sudo npm install -g pm2
-pm2 start ecosystem.config.js
+npm install -g pm2
+pm2 start index.js --name shiroko-wa
 pm2 save
-pm2 startup
 ```
-Untuk memantau log aktivitas bot:
-```bash
-pm2 logs
-```
+Pantau log dengan `pm2 logs shiroko-wa`.
 
 ---
 
-## 🧪 Pengujian Fitur (Testing)
+## 🧪 Pengujian (Testing)
 
-Sebelum menjalankan bot di produksi, kamu dapat memvalidasi seluruh modul dan fitur menggunakan skrip pengujian bawaan:
 ```bash
-# Smoke test arsitektur & core engine
-node tests/smoke.test.js
+# Smoke test seluruh file JS, catalog, parser, dan services
+npm test
 
-# Unit & integration test seluruh fitur baru
+# Suite fitur v1 (downloaders, pixai, stiker suara, LMS, dsb.)
 node tests/features.test.js
+
+# Suite fitur v2 (FFmpeg audio FX lintas-OS, canvas PNG, QR/PDF, interactive, Hub gambar, handlers)
+node tests/upgrade-v2.test.js
 ```
 
 ---
@@ -299,21 +157,24 @@ node tests/features.test.js
 ## 📁 Struktur Direktori Utama
 
 ```text
-Bot-Shiroko/
-├── commands/           # Modul command per kategori (downloader, sticker, tools, games, anime, akademik, dll)
-├── config/             # Konfigurasi sistem, persona Shiroko, dan konstanta
-├── core/               # Core engine, plugin loader, state & database manager
-├── handlers/           # Router pesan masuk, event grup, dan middleware
-├── lib/                # Pustaka utilitas (EXIF stiker, AI router, media converter, helper)
-├── services/           # Layanan bisnis & integrasi eksternal (Downloader, Group, LMS, BMKG, dll)
-├── tests/              # Suite pengujian otomatis (smoke.test.js & features.test.js)
-├── web/                # Antarmuka Web Dashboard & API monitoring
-├── index.js            # Entry point utama aplikasi & proses watchdog
+bot-iseng/
+├── call-service/       # Sidecar Go WebRTC/VoIP untuk Voice Call AI & Music Call
+├── commands/           # Modul command per kategori (ai, ai-style, audio, canvas, downloader, games, general, group, islamic, media, profile, social, sticker, store, tools, dll)
+├── commands-dc/        # Modul command bot Discord
+├── config/             # Database SQLite (sql.js), command-catalog.js, persona, konstanta & cache
+├── data/               # Penyimpanan lokal SQLite (bot.db)
+├── handlers/           # Router pesan WhatsApp, handler grup & Discord
+├── scripts/            # Utilitas maintenance & setup
+├── services/           # Layanan bisnis (AI Hub & providers, audio, canvas, downloader, group, prayer, bmkg, board-games, tools, dll)
+├── tests/              # Suite pengujian (smoke.test.js, features.test.js, upgrade-v2.test.js)
+├── utils/              # Helper interaktif (zqbaileys wrapper), SSRF/circuit-breaker scraper-runner, proto-patch stiker suara
+├── vendor/             # Dependensi lokal (zqbaileys_helper)
+├── index.js            # Entry point utama Bot WhatsApp, Discord, Minecraft & API Express
 └── .env.example        # Template konfigurasi environment
 ```
 
 ---
 
 ## ⚠️ Catatan Keamanan
-- **Jangan pernah** membagikan atau mengunggah file `.env` dan folder `auth_session/` ke publik atau GitHub.
-- Gunakan akun/nomor WhatsApp khusus bot untuk menghindari pembatasan spam dari pihak WhatsApp apabila digunakan di banyak grup bervolume tinggi.
+- **Jangan pernah** mengunggah file `.env`, `data/bot.db`, `auth_session/`, atau file backup ke repositori publik.
+- Gunakan akun/nomor WhatsApp khusus bot dan hindari mengirim spam massal agar sesi Baileys tetap aman.

@@ -121,7 +121,15 @@ async function run() {
     console.log('3. Testing FFmpeg Audio FX (real sine WAV -> nightcore, cut, mp3, tovn)...');
     const audioService = require('../services/audio.service');
     const wav = createSilentWavBuffer(1.2);
-    const nc = await audioService.applyEffect(wav, 'nightcore', 'wav');
+    const prevFfmpegEnv = process.env.CALL_FFMPEG_PATH;
+    process.env.CALL_FFMPEG_PATH = '/usr/bin/ffmpeg';
+    let nc;
+    try {
+        nc = await audioService.applyEffect(wav, 'nightcore', 'wav');
+    } finally {
+        if (prevFfmpegEnv === undefined) delete process.env.CALL_FFMPEG_PATH;
+        else process.env.CALL_FFMPEG_PATH = prevFfmpegEnv;
+    }
     assert(Buffer.isBuffer(nc.buffer) && nc.buffer.length > 500, 'Nightcore harus menghasilkan buffer MP3 valid');
     const vn = await audioService.toVoiceNote(wav, 'wav');
     assert(Buffer.isBuffer(vn.buffer) && vn.buffer.slice(0, 4).toString() === 'OggS', 'toVoiceNote harus menghasilkan OggS header');
@@ -272,13 +280,35 @@ async function run() {
     assert.strictEqual(await islamic.handle(makeCtx(mockSock, ',doaharian')), true);
     assert.strictEqual(await islamic.handle(makeCtx(mockSock, ',niatsholat subuh')), true);
 
-    // AI Image Hub: flags, prefs, UnoRouter & TokenMurah adapters (mocked axios.post)
-    assert.strictEqual(await media.handle(makeCtx(mockSock, ',imgmodels')), true);
-    assert.strictEqual(await media.handle(makeCtx(mockSock, ',setimgmodel unorouter/nova-anime-xl:free')), true);
+    // AI Image Hub: 6 Curated Models, ,settingmodel session, VIP tiering, TokenMurah primary -> UnoRouter failover
+    assert.strictEqual(await media.handle(makeCtx(mockSock, ',imgmodels')), false, ',imgmodels harus sudah dihapus');
+
+    const cSetOpen = makeCtx(mockSock, ',settingmodel');
+    assert.strictEqual(await media.handle(cSetOpen), true);
+    assert(cSetOpen.replies[0].includes('Gemini 3.1 Flash Image') && cSetOpen.replies[0].includes('GPT Image 2.5 Flare') && cSetOpen.replies[0].includes('ComfyUI'));
+
+    const cSetPickFree = makeCtx(mockSock, '3');
+    assert.strictEqual(await media.handle(cSetPickFree), true);
+    assert(cSetPickFree.replies[0].includes('Gemini Nano Banana 2.1'));
 
     const imageHub = require('../services/ai/image-hub.service');
-    const parsed = imageHub.parsePromptFlags('--anime --pro shiroko night');
-    assert.strictEqual(parsed.flags.anime, true);
+    assert.strictEqual(imageHub.getCuratedModels().length, 6);
+    assert.strictEqual(imageHub.getUserModel(testUser).key, 'nano-banana-2.1');
+    assert.throws(() => imageHub.setUserModel(testUser, '4', { isPremium: false, isOwner: false }), /VIP Premium/);
+    assert.strictEqual(imageHub.setUserModel(testUser, '4', { isPremium: true, isOwner: false }).key, 'gpt-image-2.5-flare');
+    assert.strictEqual(imageHub.setUserModel(testUser, '3', { isPremium: false, isOwner: false }).key, 'nano-banana-2.1');
+
+    const vastSvc = require('../services/vast.service');
+    const prevVastKey = process.env.VAST_API_KEY;
+    const prevVastId = process.env.VAST_INSTANCE_ID;
+    process.env.VAST_API_KEY = '';
+    process.env.VAST_INSTANCE_ID = '';
+    assert.strictEqual(vastSvc.isVastConfigured(), false, 'Vast belum diset harus OFFLINE');
+    process.env.VAST_API_KEY = prevVastKey || '';
+    process.env.VAST_INSTANCE_ID = prevVastId || '';
+
+    const parsed = imageHub.parsePromptFlags('--pixai --pro shiroko night');
+    assert.strictEqual(parsed.flags.pixai, true);
     assert.strictEqual(parsed.flags.pro, true);
     assert.strictEqual(parsed.prompt, 'shiroko night');
 
@@ -289,31 +319,45 @@ async function run() {
     process.env.TOKENMURAH_API_KEY = 'test-tm-key';
     try {
         const tinyPngB64 = qrBuf.toString('base64');
-        axios.post = async (url) => {
-            if (url.includes('unorouter') && url.includes('/images/generations')) {
-                return { data: { data: [{ b64_json: tinyPngB64 }] } };
-            }
-            if (url.includes('tokenmurah') && url.includes('/images/generations')) {
-                return { data: { data: [{ b64_json: tinyPngB64 }] } };
+        const seenCalls = [];
+        axios.post = async (url, body) => {
+            seenCalls.push({ url, model: body?.model });
+            if (url.includes('tokenmurah')) {
+                if (body?.model === 'nano-banana-2.1') {
+                    throw new Error('Simulasi TokenMurah gangguan -> failover ke UnoRouter');
+                }
+                if (url.includes('/images/generations')) {
+                    return { data: { data: [{ b64_json: tinyPngB64 }] } };
+                }
             }
             if (url.includes('/chat/completions')) {
                 return { data: { choices: [{ message: { content: `data:image/png;base64,${tinyPngB64}` } }] } };
             }
+            if (url.includes('unorouter') && url.includes('/images/generations')) {
+                return { data: { data: [{ b64_json: tinyPngB64 }] } };
+            }
             throw new Error(`Unexpected URL ${url}`);
         };
-        const unoRes = await imageHub.generateImageBuffer({ prompt: 'shiroko', senderId: testUser, flags: { model: 'unorouter/flux.1-schnell:free' } });
-        assert.strictEqual(unoRes.provider, 'unorouter');
-        assert(Buffer.isBuffer(unoRes.buffer) && unoRes.buffer.length > 100);
 
-        const tmRes = await imageHub.generateImageBuffer({ prompt: 'shiroko', senderId: testUser, flags: { tm: true } });
+        // Aktif user adalah nano-banana-2.1 -> TokenMurah gagal -> otomatis failover ke UnoRouter gemini-nano-banana-2.1
+        const failoverRes = await imageHub.generateImageBuffer({ prompt: 'shiroko', senderId: testUser, flags: {} });
+        assert.strictEqual(failoverRes.provider, 'unorouter');
+        assert.strictEqual(failoverRes.model, 'gemini-nano-banana-2.1');
+        assert(Buffer.isBuffer(failoverRes.buffer) && failoverRes.buffer.length > 100);
+
+        // User set Gemini 3.1 Flash Image -> TokenMurah primary sukses
+        imageHub.setUserModel(testUser, '2', { isPremium: false, isOwner: false });
+        const tmRes = await imageHub.generateImageBuffer({ prompt: 'shiroko', senderId: testUser, flags: {} });
         assert.strictEqual(tmRes.provider, 'tokenmurah');
+        assert.strictEqual(tmRes.model, 'gemini-3.1-flash-image');
 
-        const editRes = await imageHub.editImageWithPresets({ imageBuffer: qrBuf, prompt: 'make ghibli' });
+        const editRes = await imageHub.editImageWithPresets({ imageBuffer: qrBuf, prompt: 'make ghibli', senderId: testUser });
         assert(Buffer.isBuffer(editRes.buffer) && editRes.buffer.length > 100);
     } finally {
         axios.post = origPost;
         process.env.UNOROUTER_API_KEY = origUnoKey || '';
         process.env.TOKENMURAH_API_KEY = origTmKey || '';
+        delete db.dbUserImagePrefs[testUser];
     }
 
     // Cleanup test keys in DB so bot.db stays clean
@@ -326,6 +370,7 @@ async function run() {
     database.flushPendingSave();
 
     console.log('✅ ALL upgrade-v2 tests passed!');
+    process.exit(0);
 }
 
 run().catch(err => {
