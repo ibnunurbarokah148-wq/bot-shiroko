@@ -4,19 +4,169 @@
 // ==========================================
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
 const axios = require('axios');
 const state = require('../config/state');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const { tambahMetadataStiker, imageToStickerBuffer, stickerWebpToPngBuffer } = require('../utils/sticker');
 const { antrianGambar, prosesAntrianGambar, isComfyUIActive } = require('../services/comfyui.service');
 const sharp = require('sharp');
+const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 const pixaiService = require('../services/pixai.service');
 const AIProvider = require('../services/ai/AIProvider');
 const { getCoreNumber } = require('../utils/helpers');
 const mediaQueue = require('../services/media-queue.service');
 const imageHub = require('../services/ai/image-hub.service');
 const { sendButtonsSafe } = require('../utils/interactive');
+
+const IMPACT_FONT_PATH = path.join(__dirname, '..', 'impact.ttf');
+if (fs.existsSync(IMPACT_FONT_PATH)) {
+    try { GlobalFonts.registerFromPath(IMPACT_FONT_PATH, 'Impact'); } catch {}
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+    const paragraphs = String(text || '').replace(/\r/g, '').split('\n');
+    const lines = [];
+    for (const para of paragraphs) {
+        const words = para.trim().split(/\s+/).filter(Boolean);
+        if (!words.length) continue;
+        let current = '';
+        for (const word of words) {
+            const candidate = current ? `${current} ${word}` : word;
+            if (ctx.measureText(candidate).width <= maxWidth) {
+                current = candidate;
+            } else if (current) {
+                lines.push(current);
+                current = word;
+            } else {
+                // Pecah kata tunggal yang terlalu panjang
+                let chunk = '';
+                for (const ch of word) {
+                    if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+                        lines.push(chunk);
+                        chunk = ch;
+                    } else {
+                        chunk += ch;
+                    }
+                }
+                current = chunk;
+            }
+        }
+        if (current) lines.push(current);
+    }
+    return lines.length ? lines : [String(text || '').trim()];
+}
+
+async function renderMemeBuffer(inputBuffer, { text, position = 'bawah', format = 'stiker' }) {
+    let pipeline = sharp(inputBuffer).rotate();
+    if (format === 'stiker') {
+        pipeline = pipeline.resize(512, 512, { fit: 'cover', position: 'centre' });
+    } else {
+        const meta = await sharp(inputBuffer).rotate().metadata();
+        if (meta.width && meta.height && Math.max(meta.width, meta.height) > 2048) {
+            pipeline = pipeline.resize(2048, 2048, { fit: 'inside', withoutEnlargement: true });
+        }
+    }
+
+    const basePng = await pipeline.png().toBuffer();
+    const img = await loadImage(basePng);
+    const width = img.width;
+    const height = img.height;
+
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const maxTextWidth = width * 0.92;
+    const maxTextHeight = height * 0.45;
+    const minFontSize = Math.max(16, Math.round(width / 20));
+    let fontSize = Math.max(24, Math.round(width / 8));
+    let lines = [];
+
+    while (fontSize >= minFontSize) {
+        ctx.font = `bold ${fontSize}px "Impact", "DejaVu Sans", sans-serif`;
+        lines = wrapCanvasText(ctx, text, maxTextWidth);
+        const lineHeight = Math.round(fontSize * 1.15);
+        const widest = Math.max(...lines.map(l => ctx.measureText(l).width), 0);
+        if (lines.length * lineHeight <= maxTextHeight && widest <= maxTextWidth) break;
+        fontSize -= 2;
+    }
+
+    const lineHeight = Math.round(fontSize * 1.15);
+    const padY = Math.max(10, Math.round(height * 0.03));
+    const totalHeight = lines.length * lineHeight;
+    const startY = position === 'atas'
+        ? padY
+        : Math.max(padY, height - totalHeight - padY);
+
+    ctx.font = `bold ${fontSize}px "Impact", "DejaVu Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth = Math.max(3, Math.round(fontSize / 10));
+    ctx.strokeStyle = '#000000';
+    ctx.fillStyle = '#FFFFFF';
+
+    for (let i = 0; i < lines.length; i++) {
+        const y = startY + i * lineHeight;
+        ctx.strokeText(lines[i], width / 2, y);
+        ctx.fillText(lines[i], width / 2, y);
+    }
+
+    const renderedPng = canvas.toBuffer('image/png');
+    if (format === 'stiker') {
+        const webp = await sharp(renderedPng).webp({ quality: 75 }).toBuffer();
+        return tambahMetadataStiker(webp, 'Meme Shiroko', 'Bot Shiroko');
+    }
+    return sharp(renderedPng).jpeg({ quality: 90 }).toBuffer();
+}
+
+async function renderWatermarkBuffer(inputBuffer, { text, position = 'kiri bawah', fontSize = 18, isSticker = false }) {
+    let pipeline = sharp(inputBuffer).rotate();
+    if (isSticker) {
+        pipeline = pipeline.resize(512, 512, { fit: 'cover', position: 'centre' });
+    }
+    const basePng = await pipeline.png().toBuffer();
+    const img = await loadImage(basePng);
+    const width = img.width;
+    const height = img.height;
+
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const scale = Math.max(0.75, Math.min(width, height) / 512);
+    const px = Math.max(16, Math.round((fontSize || 18) * scale));
+    const margin = Math.max(16, Math.round(Math.min(width, height) * 0.035));
+    const cleanText = String(text || 'Shiroko Bot').replace(/\r?\n/g, ' ').trim();
+
+    ctx.font = `bold ${px}px "Impact", "DejaVu Sans", sans-serif`;
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth = Math.max(2, Math.round(px / 14));
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+
+    const isRight = position.includes('kanan');
+    const isCenter = position.includes('tengah');
+    const isTop = position.includes('atas');
+
+    ctx.textAlign = isRight ? 'right' : isCenter ? 'center' : 'left';
+    ctx.textBaseline = isTop ? 'top' : isCenter ? 'middle' : 'bottom';
+
+    const x = isRight ? width - margin : isCenter ? width / 2 : margin;
+    const y = isTop ? margin : isCenter ? height / 2 : height - margin;
+
+    ctx.strokeText(cleanText, x, y, width - margin * 2);
+    ctx.fillText(cleanText, x, y, width - margin * 2);
+
+    const renderedPng = canvas.toBuffer('image/png');
+    if (isSticker) {
+        const webp = await sharp(renderedPng).webp({ quality: 75 }).toBuffer();
+        return tambahMetadataStiker(webp, 'Watermark Shiroko', cleanText);
+    }
+    return sharp(renderedPng).jpeg({ quality: 90 }).toBuffer();
+}
 
 function escapeSvgText(value) {
     return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch]));
@@ -680,65 +830,30 @@ async function handle(ctx) {
         }
 
         if (sesi.step === 2) {
-            let posisiY = '';
-            if (pilihan === '1' || pilihan === 'atas') posisiY = '10';
-            else if (pilihan === '2' || pilihan === 'bawah') posisiY = 'h-text_h-10';
+            let posisi = '';
+            if (pilihan === '1' || pilihan === 'atas') posisi = 'atas';
+            else if (pilihan === '2' || pilihan === 'bawah') posisi = 'bawah';
             else { await reply('Nn... Pilihan tidak valid. Balas dengan angka *1* (Atas) atau *2* (Bawah).'); return true; }
 
             await reply(`Nn... Memproses ${sesi.format} meme di server lokal, mohon tunggu...`);
 
-            const tempDir = path.join(__dirname, '..', 'temp');
-            if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir);
-
-            const namaID = Date.now();
-            const tempInput = path.join(tempDir, `meme_in_${namaID}.jpg`);
-            const tempTeks = path.join(tempDir, `meme_teks_${namaID}.txt`);
-            const tempOutput = path.join(tempDir, `meme_out_${namaID}.${sesi.format === 'stiker' ? 'webp' : 'jpg'}`);
-
             try {
-                fs.writeFileSync(tempInput, sesi.buffer);
-                fs.writeFileSync(tempTeks, sesi.teks);
-
-                const fontPath = path.join(__dirname, '..', 'impact.ttf').replace(/\\/g, '/').replace(/:/g, '\\:');
-                const textFileFfmpeg = tempTeks.replace(/\\/g, '/').replace(/:/g, '\\:');
-
-                let vfFilter = `drawtext=fontfile='${fontPath}':textfile='${textFileFfmpeg}':fontcolor=white:bordercolor=black:borderw=2:fontsize=(w/8):x=(w-text_w)/2:y=${posisiY}`;
-
-                if (sesi.format === 'stiker') {
-                    vfFilter = `scale=512:512:force_original_aspect_ratio=increase,crop=512:512,${vfFilter},format=rgba,setsar=1`;
-                }
-
-                let command = '';
-                if (sesi.format === 'stiker') {
-                    command = `ffmpeg -i "${tempInput}" -vcodec libwebp -vf "${vfFilter}" -lossless 0 -qscale 50 -preset default -loop 0 -an -vsync 0 "${tempOutput}"`;
-                } else {
-                    command = `ffmpeg -i "${tempInput}" -vf "${vfFilter}" -y "${tempOutput}"`;
-                }
-
-                exec(command, async (err) => {
-                    if (err) {
-                        console.error('🚨 ERROR MEME:', err);
-                        await reply('Nn... FFMPEG gagal memproses meme. Pastikan font Impact ada di sistem OS Sensei.');
-                    } else {
-                        const outBuffer = fs.readFileSync(tempOutput);
-                        if (sesi.format === 'stiker') {
-                            await sock.sendMessage(from, { sticker: outBuffer }, { quoted: msg });
-                        } else {
-                            await sock.sendMessage(from, { image: outBuffer, caption: 'Nn... Mememu sudah jadi, Sensei. 🐺✨' }, { quoted: msg });
-                        }
-                    }
-
-                    if (fs.existsSync(tempInput)) fs.unlinkSync(tempInput);
-                    if (fs.existsSync(tempTeks)) fs.unlinkSync(tempTeks);
-                    if (fs.existsSync(tempOutput)) fs.unlinkSync(tempOutput);
-                    delete state.sesiMeme[senderId];
+                const outBuffer = await renderMemeBuffer(sesi.buffer, {
+                    text: sesi.teks,
+                    position: posisi,
+                    format: sesi.format
                 });
-
+                if (sesi.format === 'stiker') {
+                    await sock.sendMessage(from, { sticker: outBuffer }, { quoted: msg });
+                } else {
+                    await sock.sendMessage(from, { image: outBuffer, caption: 'Nn... Mememu sudah jadi, Sensei. 🐺✨' }, { quoted: msg });
+                }
             } catch (err) {
-                console.error(err);
-                await reply('Nn... Terjadi kesalahan sistem saat membuat meme.');
-                delete state.sesiMeme[senderId];
+                console.error('🚨 ERROR MEME:', err);
                 kembalikanLimit(senderId);
+                await reply('Nn... Gagal memproses meme. Token sudah dikembalikan, silakan coba lagi dengan gambar lain.');
+            } finally {
+                delete state.sesiMeme[senderId];
             }
             return true;
         }
@@ -806,8 +921,8 @@ async function handle(ctx) {
 
     // ==========================================
     // WATERMARK FOTO / STIKER
-    // Menggunakan FFmpeg drawtext seperti ,meme agar teks
-    // benar-benar dirender ke pixel output.
+    // Menggunakan @napi-rs/canvas + sharp agar teks
+    // langsung dirender ke pixel output tanpa bergantung FFmpeg OS.
     // ==========================================
     if (textLower.startsWith(',wm ') || textLower.startsWith(',watermark ')) {
         const commandLength = textLower.startsWith(',wm ') ? 4 : 11;
@@ -826,34 +941,17 @@ async function handle(ctx) {
             if (!meta.width || !meta.height || meta.width * meta.height > 16000000) throw new Error('Resolusi foto terlalu besar untuk diproses.');
             if (targetSticker && meta.pages && meta.pages > 1) throw new Error('Stiker animasi belum didukung.');
 
-            const tempDir = path.join(__dirname, '..', 'temp');
-            if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
-            const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-            const inputPath = path.join(tempDir, `wm_in_${id}.${targetSticker ? 'webp' : 'jpg'}`);
-            const textPath = path.join(tempDir, `wm_text_${id}.txt`);
-            const outputPath = path.join(tempDir, `wm_out_${id}.${targetSticker ? 'webp' : 'jpg'}`);
-            fs.writeFileSync(inputPath, input);
-            fs.writeFileSync(textPath, options.text.replace(/\r?\n/g, ' '));
+            const output = await renderWatermarkBuffer(input, {
+                text: options.text,
+                position: options.position,
+                fontSize: options.fontSize,
+                isSticker: targetSticker
+            });
 
-            const fontPath = path.join(__dirname, '..', 'impact.ttf').replace(/\\/g, '/').replace(/:/g, '\\:');
-            const escapedTextPath = textPath.replace(/\\/g, '/').replace(/:/g, '\\:');
-            const drawText = `drawtext=fontfile='${fontPath}':textfile='${escapedTextPath}':fontcolor=white@0.52:bordercolor=black@0.32:borderw=1:fontsize=min(w\\,h)/18:x=20:y=h-text_h-20`;
-            const videoFilter = targetSticker
-                ? `scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=rgba,setsar=1,${drawText}`
-                : drawText;
-            const command = targetSticker
-                ? `ffmpeg -y -i "${inputPath}" -vf "${videoFilter}" -vcodec libwebp -lossless 0 -qscale 50 -preset default -loop 0 -an -vsync 0 "${outputPath}"`
-                : `ffmpeg -y -i "${inputPath}" -vf "${videoFilter}" -q:v 3 "${outputPath}"`;
-
-            try {
-                await new Promise((resolve, reject) => exec(command, (error, stdout, stderr) => error ? reject(new Error(stderr || error.message)) : resolve()));
-                const output = fs.readFileSync(outputPath);
-                if (targetSticker) {
-                    const finalSticker = await tambahMetadataStiker(output, 'Watermark Shiroko', options.text);
-                    await sock.sendMessage(from, { sticker: finalSticker }, { quoted: msg });
-                } else await sock.sendMessage(from, { image: output }, { quoted: msg });
-            } finally {
-                for (const file of [inputPath, textPath, outputPath]) if (fs.existsSync(file)) fs.unlinkSync(file);
+            if (targetSticker) {
+                await sock.sendMessage(from, { sticker: output }, { quoted: msg });
+            } else {
+                await sock.sendMessage(from, { image: output }, { quoted: msg });
             }
         }, { senderId }).catch(async error => { kembalikanLimit(senderId); console.error('ERROR WM:', error.message); await reply('Nn... Gagal menambahkan watermark.'); });
         } catch (error) { kembalikanLimit(senderId); console.error('ERROR WM:', error.message); await reply('Nn... Gagal menambahkan watermark.'); }
@@ -1051,4 +1149,4 @@ async function handle(ctx) {
     return false;
 }
 
-module.exports = { handle };
+module.exports = { handle, renderMemeBuffer, renderWatermarkBuffer };
