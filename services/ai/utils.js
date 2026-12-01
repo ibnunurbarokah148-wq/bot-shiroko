@@ -79,16 +79,66 @@ function extractCloudflareText(result) {
     return typeof result === 'object' ? JSON.stringify(result) : String(result);
 }
 
+function formatGatewayErrorValue(err) {
+    if (!err) return '';
+    if (typeof err === 'string') return err;
+    return err.message || err.code || JSON.stringify(err);
+}
+
+/**
+ * Mengekstrak pesan error dari payload gateway OpenAI-compatible (HTTP 200 dengan body error).
+ * @param {object|string} data
+ * @returns {string|null}
+ */
+function extractGatewayError(data) {
+    if (!data) return null;
+    let obj = data;
+    if (typeof data === 'string') {
+        const trimmed = data.trim();
+        if (!(trimmed.startsWith('{') && trimmed.endsWith('}'))) return null;
+        try {
+            obj = JSON.parse(trimmed);
+        } catch {
+            return null;
+        }
+    }
+    if (!obj || typeof obj !== 'object') return null;
+    if (obj.error) {
+        return formatGatewayErrorValue(obj.error);
+    }
+    if (Array.isArray(obj.choices) && obj.choices[0]?.error) {
+        return formatGatewayErrorValue(obj.choices[0].error);
+    }
+    return null;
+}
+
 /**
  * Mengekstrak teks dari respons OpenRouter API.
  * Format standar OpenAI-compatible chat completions.
- * @param {object} data
+ * @param {object|string} data
  * @returns {string}
  */
 function extractOpenRouterText(data) {
     if (!data) return '';
-    if (data.choices && data.choices.length > 0) {
-        const choice = data.choices[0];
+    let obj = data;
+    if (typeof data === 'string') {
+        const trimmed = data.trim();
+        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+            try {
+                obj = JSON.parse(trimmed);
+            } catch {
+                return data;
+            }
+        } else {
+            return data;
+        }
+    }
+    if (!obj || typeof obj !== 'object') return '';
+    if (extractGatewayError(obj) !== null) return '';
+
+    if (Array.isArray(obj.choices) && obj.choices.length > 0) {
+        const choice = obj.choices[0];
+        if (choice?.error) return '';
         if (choice.message) {
             if (typeof choice.message.content === 'string') return choice.message.content;
             if (Array.isArray(choice.message.content)) {
@@ -98,7 +148,7 @@ function extractOpenRouterText(data) {
         }
         if (typeof choice.text === 'string') return choice.text;
     }
-    return typeof data === 'string' ? data : JSON.stringify(data);
+    return '';
 }
 
 /**
@@ -138,6 +188,7 @@ module.exports = {
     parseJsonObject,
     cleanThinkingLogs,
     extractCloudflareText,
+    extractGatewayError,
     extractOpenRouterText,
     detectMimeType,
     sanitizeInternalDisclosure

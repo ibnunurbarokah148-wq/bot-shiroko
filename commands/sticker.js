@@ -12,10 +12,15 @@ const { prepareWAMessageMedia, generateWAMessageFromContent } = require('@whiske
 require('../utils/proto-patch').patchSoundStickerProto();
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const {
+    DEFAULT_MAX_ANIM_WEBP_BYTES,
+    MAX_SAUDIO_INPUT_BYTES,
+    MAX_SAUDIO_VIDEO_SECONDS,
     tambahMetadataStiker,
     imageToStickerBuffer,
     stickerWebpToPngBuffer,
     isAnimatedWebp,
+    probeMediaDurationSeconds,
+    compressMediaBufferUnderLimit,
     compressAnimatedWebp,
     videoToStickerBuffer,
     convertAudioToOpusBuffer,
@@ -155,9 +160,15 @@ async function fetchAudioFromUrl(audioUrl) {
     return rawAudioBuffer;
 }
 
-async function prepareStickerWebp(visual, rawVisual, packName, authorName) {
+async function prepareStickerWebp(visual, rawVisual, packName, authorName, options = {}) {
+    const maxSeconds = Number(options.maxSeconds) > 0 ? Number(options.maxSeconds) : MAX_SAUDIO_VIDEO_SECONDS;
     if (visual.kind === 'video') {
-        const stickerWebpBuffer = await videoToStickerBuffer(rawVisual, { packName, authorName, maxSeconds: 10 });
+        const stickerWebpBuffer = await videoToStickerBuffer(rawVisual, {
+            packName,
+            authorName,
+            maxSeconds,
+            durationSeconds: options.durationSeconds
+        });
         return { stickerWebpBuffer, isAnimated: true };
     }
     if (visual.kind === 'image') {
@@ -175,10 +186,10 @@ async function prepareStickerWebp(visual, rawVisual, packName, authorName) {
         return { stickerWebpBuffer, isAnimated: false };
     }
 
-    if (isAnimated && (needsSquare || stickerWebpBuffer.length > 480 * 1024)) {
-        stickerWebpBuffer = await compressAnimatedWebp(stickerWebpBuffer, 480 * 1024, {
+    if (isAnimated && (needsSquare || stickerWebpBuffer.length > DEFAULT_MAX_ANIM_WEBP_BYTES)) {
+        stickerWebpBuffer = await compressAnimatedWebp(stickerWebpBuffer, DEFAULT_MAX_ANIM_WEBP_BYTES, {
             forceSquare: needsSquare,
-            maxSeconds: 10
+            maxSeconds
         });
     }
     try {
@@ -217,7 +228,7 @@ async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, s
     if (!visual || !audioSource) {
         await reply(
             `🔊 *SOUND STICKER MAKER (,saudio)* 🎵\n\n` +
-            `Nn... Format penggunaan (maks. audio 30 detik):\n` +
+            `Nn... Format penggunaan (video wajib di bawah ${MAX_SAUDIO_VIDEO_SECONDS} detik, file > 2 MB otomatis dikompres):\n` +
             `1️⃣ *Reply stiker/foto/video* dengan:\n` +
             `   \`,saudio <URL Audio MP3/OGG>\`\n` +
             `2️⃣ *Reply audio/VN* lalu kirim foto/video dengan caption:\n` +
@@ -227,6 +238,17 @@ async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, s
             `_Opsional: tambahkan \`--wrap\` bila klien WhatsApp memerlukan pembungkus \`audioStickerMessage\`._`
         );
         return true;
+    }
+
+    if (visual.kind === 'video') {
+        const metaSeconds = Number(visual.node?.seconds || 0);
+        if (Number.isFinite(metaSeconds) && metaSeconds >= MAX_SAUDIO_VIDEO_SECONDS) {
+            await reply(
+                `❌ Nn... Video ditolak! Durasi video (${Math.round(metaSeconds)} detik) terlalu panjang.\n` +
+                `Untuk fitur Sound Sticker (\`,saudio\`), video wajib di bawah ${MAX_SAUDIO_VIDEO_SECONDS} detik.`
+            );
+            return true;
+        }
     }
 
     if (!cekDanPotongLimit(senderId)) {
@@ -242,11 +264,39 @@ async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, s
             throw new Error('Gagal mengunduh media visual target. Pastikan media belum kedaluwarsa di WhatsApp.');
         }
 
+        let probedVideoDuration = null;
+        if (visual.kind === 'video') {
+            probedVideoDuration = await probeMediaDurationSeconds(rawVisual);
+            if (probedVideoDuration !== null && probedVideoDuration >= MAX_SAUDIO_VIDEO_SECONDS) {
+                kembalikanLimit(senderId);
+                await reply(
+                    `❌ Nn... Video ditolak! Durasi video (${probedVideoDuration.toFixed(1)} detik) terlalu panjang.\n` +
+                    `Untuk fitur Sound Sticker (\`,saudio\`), video wajib di bawah ${MAX_SAUDIO_VIDEO_SECONDS} detik.`
+                );
+                return true;
+            }
+        }
+
+        let workingVisual = rawVisual;
+        if (workingVisual.length > MAX_SAUDIO_INPUT_BYTES) {
+            const origMb = (workingVisual.length / (1024 * 1024)).toFixed(2);
+            await reply(`🗜️ Nn... File media berukuran ${origMb} MB (> 2 MB). Sedang mengompres ke bawah 2 MB terlebih dahulu...`);
+            const compressed = await compressMediaBufferUnderLimit(workingVisual, visual.kind, {
+                maxBytes: MAX_SAUDIO_INPUT_BYTES,
+                durationSeconds: probedVideoDuration
+            });
+            workingVisual = compressed.buffer;
+        }
+
         const { stickerWebpBuffer, isAnimated } = await prepareStickerWebp(
             visual,
-            rawVisual,
+            workingVisual,
             'Sound Sticker',
-            'Bot Shiroko'
+            'Bot Shiroko',
+            {
+                maxSeconds: MAX_SAUDIO_VIDEO_SECONDS,
+                durationSeconds: probedVideoDuration
+            }
         );
 
         let rawAudioBuffer;
@@ -255,15 +305,22 @@ async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, s
         } else if (audioSource.mode === 'quoted') {
             rawAudioBuffer = await downloadMediaBaileys(audioSource.node, audioSource.dlType);
         } else {
-            rawAudioBuffer = rawVisual;
+            rawAudioBuffer = workingVisual;
         }
 
         if (!rawAudioBuffer || !Buffer.isBuffer(rawAudioBuffer) || rawAudioBuffer.length === 0) {
             throw new Error('Gagal memperoleh data audio untuk stiker.');
         }
 
+        if (audioSource.mode !== 'self_video' && rawAudioBuffer.length > MAX_SAUDIO_INPUT_BYTES) {
+            const compressedAudio = await compressMediaBufferUnderLimit(rawAudioBuffer, 'audio', {
+                maxBytes: MAX_SAUDIO_INPUT_BYTES
+            });
+            rawAudioBuffer = compressedAudio.buffer;
+        }
+
         const { buffer: opusBuffer, seconds: opusSeconds } = await convertAudioToOpusBuffer(rawAudioBuffer, {
-            maxSeconds: 30
+            maxSeconds: visual.kind === 'video' && audioSource.mode === 'self_video' ? MAX_SAUDIO_VIDEO_SECONDS : 30
         });
 
         const [stickerMedia, audioMedia] = await Promise.all([

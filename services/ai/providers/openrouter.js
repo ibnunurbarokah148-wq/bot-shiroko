@@ -4,7 +4,7 @@
 const axios = require('axios');
 const state = require('../../../config/state');
 const memory = require('../memory');
-const { cleanThinkingLogs, extractOpenRouterText } = require('../utils');
+const { cleanThinkingLogs, extractGatewayError, extractOpenRouterText } = require('../utils');
 const { prepareAudioForChatApi, validateTranscript } = require('../media.service');
 const { getShirokoSystemPrompt } = require('../prompts');
 
@@ -100,6 +100,11 @@ async function generate({ prompt, senderId, isOwner, model, systemPrompt = null,
     }
 
     if (rawData) {
+        const gatewayError = extractGatewayError(rawData);
+        if (gatewayError) {
+            memory.popLast(senderId, PROVIDER_NAME);
+            throw new Error(`OpenRouter Error (${modelName}): ${gatewayError}`);
+        }
         const extracted = extractOpenRouterText(rawData);
         if (extracted) {
             const cleanedAns = cleanThinkingLogs(extracted);
@@ -124,6 +129,8 @@ async function transcribe({ audioBuffer, mimeType = 'audio/ogg', model }) {
             { type: 'input_audio', input_audio: { data: preparedAudio.toString('base64'), format } }
         ] }]
     }, { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, timeout: 120000 });
+    const gatewayError = extractGatewayError(response.data);
+    if (gatewayError) throw new Error(`OpenRouter Error (${modelName}): ${gatewayError}`);
     const text = extractOpenRouterText(response.data);
     const transcript = validateTranscript(text);
     return cleanThinkingLogs(transcript);

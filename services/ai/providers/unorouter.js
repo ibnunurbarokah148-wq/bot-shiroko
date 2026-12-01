@@ -4,7 +4,7 @@
 const axios = require('axios');
 const state = require('../../../config/state');
 const memory = require('../memory');
-const { cleanThinkingLogs, extractOpenRouterText } = require('../utils');
+const { cleanThinkingLogs, extractGatewayError, extractOpenRouterText } = require('../utils');
 const { prepareAudioForChatApi, validateTranscript } = require('../media.service');
 const { getShirokoSystemPrompt } = require('../prompts');
 const { getCoreNumber } = require('../../../utils/helpers');
@@ -124,6 +124,8 @@ async function generate({ prompt, senderId, isOwner, model, systemPrompt = null,
         const response = await axios.post(`${BASE_URL}/chat/completions`, { model: modelName, max_tokens: Number(process.env.UNOROUTER_MAX_TOKENS || 4096), messages }, {
             headers: { Authorization: `Bearer ${getRandomKey()}`, 'Content-Type': 'application/json' }, timeout: Number(process.env.UNOROUTER_TIMEOUT || 120000)
         });
+        const gatewayError = extractGatewayError(response.data);
+        if (gatewayError) throw new Error(gatewayError);
         const text = cleanThinkingLogs(extractOpenRouterText(response.data));
         if (!text) throw new Error('Respons UnoRouter kosong.');
         if (keepMemory) memory.push(senderId, PROVIDER_NAME, 'assistant', text);
@@ -145,6 +147,8 @@ async function generateWithTools({ prompt, senderId, isOwner, model, systemPromp
     try {
         for (let round = 0; round <= maxToolRounds; round++) {
             const response = await axios.post(`${BASE_URL}/chat/completions`, { model: modelName, max_tokens: Number(process.env.UNOROUTER_MAX_TOKENS || 4096), messages, tools, tool_choice: 'auto' }, { headers: { Authorization: `Bearer ${getRandomKey()}`, 'Content-Type': 'application/json' }, timeout: Number(process.env.UNOROUTER_TIMEOUT || 120000) });
+            const gatewayError = extractGatewayError(response.data);
+            if (gatewayError) throw new Error(`UnoRouter Error (${modelName}): ${gatewayError}`);
             const message = response.data?.choices?.[0]?.message;
             const calls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
             if (!calls.length) {
@@ -174,6 +178,8 @@ async function transcribe({ audioBuffer, mimeType = 'audio/ogg', model, senderId
     const { buffer, format } = prepareAudioForChatApi(audioBuffer, mimeType);
     const modelName = model || process.env.CALL_STT_MODEL || resolveModel({ senderId, isOwner });
     const response = await axios.post(`${BASE_URL}/chat/completions`, { model: modelName, messages: [{ role: 'user', content: [{ type: 'text', text: 'Transkripsikan audio ini secara akurat. Keluarkan hanya transkripnya.' }, { type: 'input_audio', input_audio: { data: buffer.toString('base64'), format } }] }] }, { headers: { Authorization: `Bearer ${getRandomKey()}`, 'Content-Type': 'application/json' }, timeout: Number(process.env.UNOROUTER_TIMEOUT || 120000), maxContentLength: Infinity, maxBodyLength: Infinity });
+    const gatewayError = extractGatewayError(response.data);
+    if (gatewayError) throw new Error(`UnoRouter Error (${modelName}): ${gatewayError}`);
     return validateTranscript(cleanThinkingLogs(extractOpenRouterText(response.data)), 'UnoRouter', modelName);
 }
 

@@ -809,9 +809,224 @@ const { dbTodos } = require('../config/db');
         const mode2Decoded = proto.Message.decode(proto.Message.encode(mode2RelayCalls[0].payload).finish());
         assert.strictEqual(mode2Decoded.stickerMessage?.audioMessage?.ptt, true);
         assert.strictEqual(mode2Decoded.stickerMessage?.audioMessage?.seconds, 30, 'Mode 2 ,saudio harus mendukung audio hingga 30 detik');
+
+        // 15e. Video >= 25 detik harus ditolak (baik dari metadata seconds maupun durasi aktual FFmpeg)
+        const rejectMetaReplies = [];
+        const cutBeforeRejectMeta = saudioCutCount;
+        await isolatedSticker.handle({
+            sock: mockSock,
+            msg: { key: { id: 'saudio-too-long-meta', remoteJid: mockUser }, message: { conversation: ',saudio' } },
+            normalizedMessage: { conversation: ',saudio' },
+            from: mockUser,
+            senderId: mockUser,
+            textClean: ',saudio',
+            isQuoted: true,
+            quotedMsg: { videoMessage: { mimetype: 'video/mp4', seconds: 25 } },
+            quotedType: 'videoMessage',
+            reply: async (t) => rejectMetaReplies.push(t),
+            downloadMediaBaileys: async () => sampleMp4Buf
+        });
+        assert(rejectMetaReplies.some(r => /25 detik/i.test(r)), 'Video dengan metadata 25 detik harus ditolak dengan notif 25 detik');
+        assert.strictEqual(saudioCutCount, cutBeforeRejectMeta, 'Penolakan metadata video >= 25 detik tidak boleh memotong limit');
+
+        // Video aktual 25 detik tanpa metadata seconds -> probe FFmpeg menolak & mengembalikan limit
+        const longVidDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-saudio-25s-'));
+        try {
+            const longVidPath = path.join(longVidDir, 'long25.mp4');
+            await stickerUtils.runFfmpeg([
+                '-hide_banner', '-loglevel', 'error', '-y',
+                '-f', 'lavfi', '-i', 'color=c=black:s=160x160:d=25:r=10',
+                '-f', 'lavfi', '-i', 'sine=f=440:d=25',
+                '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+                '-c:a', 'aac', '-shortest',
+                longVidPath
+            ], 30000);
+            const longVidBuf = fs.readFileSync(longVidPath);
+            const probedDur = await stickerUtils.probeMediaDurationSeconds(longVidBuf);
+            assert(probedDur >= 24.9, 'probeMediaDurationSeconds harus mendeteksi durasi ~25 detik');
+
+            const rejectProbeReplies = [];
+            const refundBeforeProbe = saudioRefundCount;
+            await isolatedSticker.handle({
+                sock: mockSock,
+                msg: { key: { id: 'saudio-too-long-probe', remoteJid: mockUser }, message: { conversation: ',saudio' } },
+                normalizedMessage: { conversation: ',saudio' },
+                from: mockUser,
+                senderId: mockUser,
+                textClean: ',saudio',
+                isQuoted: true,
+                quotedMsg: { videoMessage: { mimetype: 'video/mp4' } },
+                quotedType: 'videoMessage',
+                reply: async (t) => rejectProbeReplies.push(t),
+                downloadMediaBaileys: async () => longVidBuf
+            });
+            assert(rejectProbeReplies.some(r => /25 detik/i.test(r)), 'Video aktual 25 detik harus ditolak dengan notif 25 detik');
+            assert.strictEqual(saudioRefundCount, refundBeforeProbe + 1, 'Penolakan video aktual >= 25 detik harus mengembalikan limit');
+
+            // 15f. Video > 2 MB otomatis dikompres hingga < 2 MB sebelum dibuat Sound Sticker
+            const bigVidPath = path.join(longVidDir, 'big3mb.mp4');
+            await stickerUtils.runFfmpeg([
+                '-hide_banner', '-loglevel', 'error', '-y',
+                '-f', 'lavfi', '-i', 'testsrc2=s=480x480:r=24:d=2',
+                '-f', 'lavfi', '-i', 'sine=f=440:d=2',
+                '-vf', 'noise=alls=100:allf=t',
+                '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '0', '-pix_fmt', 'yuv420p',
+                '-c:a', 'aac', '-shortest',
+                bigVidPath
+            ], 30000);
+            const bigVidBuf = fs.readFileSync(bigVidPath);
+            assert(bigVidBuf.length > stickerUtils.MAX_SAUDIO_INPUT_BYTES, `Video uji harus > 2 MB (aktual: ${bigVidBuf.length})`);
+
+            const cmpRes = await stickerUtils.compressVideoUnderLimit(bigVidBuf, {
+                maxBytes: stickerUtils.MAX_SAUDIO_INPUT_BYTES
+            });
+            assert.strictEqual(cmpRes.compressed, true, 'Video > 2 MB harus ditandai compressed=true');
+            assert(cmpRes.buffer.length < stickerUtils.MAX_SAUDIO_INPUT_BYTES, `Hasil kompresi harus < 2 MB (aktual: ${cmpRes.buffer.length})`);
+
+            const bigReplies = [];
+            const bigRelayCalls = [];
+            mockSock.relayMessage = async (jid, payload, opts) => {
+                bigRelayCalls.push({ jid, payload, opts });
+            };
+            await isolatedSticker.handle({
+                sock: mockSock,
+                msg: { key: { id: 'saudio-big-2mb', remoteJid: mockUser }, message: { conversation: ',saudio' } },
+                normalizedMessage: { conversation: ',saudio' },
+                from: mockUser,
+                senderId: mockUser,
+                textClean: ',saudio',
+                isQuoted: true,
+                quotedMsg: { videoMessage: { mimetype: 'video/mp4', seconds: 3 } },
+                quotedType: 'videoMessage',
+                reply: async (t) => bigReplies.push(t),
+                downloadMediaBaileys: async () => bigVidBuf
+            });
+            assert(bigReplies.some(r => /2 MB/i.test(r)), 'Video > 2 MB harus memberi tahu proses kompresi < 2 MB');
+            assert.strictEqual(bigRelayCalls.length, 1, 'Video > 2 MB yang sudah dikompres harus sukses dikirim sebagai Sound Sticker');
+
+            // 15g. Video panjang 18 detik (high-motion) harus dikonversi penuh > 15 detik, prioritas 24 fps, & <= 480 KB
+            const longAnimPath = path.join(longVidDir, 'motion18s.mp4');
+            await stickerUtils.runFfmpeg([
+                '-hide_banner', '-loglevel', 'error', '-y',
+                '-f', 'lavfi', '-i', 'testsrc2=s=320x320:r=24:d=18',
+                '-f', 'lavfi', '-i', 'sine=f=440:d=18',
+                '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '-pix_fmt', 'yuv420p',
+                '-c:a', 'aac', '-shortest',
+                longAnimPath
+            ], 30000);
+            const longAnimBuf = fs.readFileSync(longAnimPath);
+            const longAnimWebp = await stickerUtils.videoToStickerBuffer(longAnimBuf, {
+                packName: 'Test Long Sticker',
+                authorName: 'Bot Shiroko',
+                maxSeconds: stickerUtils.MAX_SAUDIO_VIDEO_SECONDS,
+                durationSeconds: 18
+            });
+            assert.strictEqual(stickerUtils.isAnimatedWebp(longAnimWebp), true, 'Video 18 detik harus menghasilkan WebP animasi');
+            assert(longAnimWebp.length <= 480 * 1024, `WebP animasi 18 detik harus <= 480 KB (aktual: ${longAnimWebp.length})`);
+            const longAnimMeta = await sharpLib(longAnimWebp, { animated: true }).metadata();
+            assert.strictEqual(longAnimMeta.width, longAnimMeta.pageHeight || longAnimMeta.height, 'WebP animasi 18 detik harus 1:1');
+            const totalAnimMs = Array.isArray(longAnimMeta.delay)
+                ? longAnimMeta.delay.reduce((sum, d) => sum + Number(d || 0), 0)
+                : 0;
+            assert(totalAnimMs >= 15000, `Durasi animasi WebP 18 detik harus >= 15000ms (aktual: ${totalAnimMs}ms)`);
+            const avgFps = totalAnimMs > 0 ? (longAnimMeta.pages * 1000) / totalAnimMs : 0;
+            assert(avgFps >= 20 && avgFps <= 25, `FPS animasi WebP 18 detik harus mendekati 24 fps (aktual: ${avgFps.toFixed(1)} fps)`);
+        } finally {
+            fs.rmSync(longVidDir, { recursive: true, force: true });
+        }
     } finally {
         require.cache[dbPath] = origDbCache;
         require.cache[stickerCmdPath] = origStickerCache;
+    }
+
+    // 10. Test Welcome / Goodbye Handler untuk Baileys v7 GroupParticipant objects & legacy strings
+    const inMemoryGroupSettings = {};
+    const groupServicePath = require.resolve('../services/group.service');
+    const origGroupServiceCache = require.cache[groupServicePath];
+    const testWelcomeGroup = `test-welcome-v7-${Date.now()}@g.us`;
+    try {
+        require.cache[dbPath] = {
+            ...origDbCache,
+            exports: {
+                ...origDbCache.exports,
+                dbGroupSettings: inMemoryGroupSettings
+            }
+        };
+        delete require.cache[groupServicePath];
+        const isolatedGroupService = require('../services/group.service');
+
+        // Case 1: Baileys v7 LID participant object + welcomeCard: true
+        await isolatedGroupService.saveSettings(testWelcomeGroup, { welcome: true, goodbye: true, welcomeCard: true });
+        const cardMessages = [];
+        const mockCardSock = {
+            groupMetadata: async () => ({
+                subject: 'Grup Abydos v7',
+                participants: [{ id: '123456789012345@lid', phoneNumber: '628123456789@s.whatsapp.net', admin: null }]
+            }),
+            profilePictureUrl: async () => null,
+            sendMessage: async (jid, payload) => { cardMessages.push({ jid, payload }); }
+        };
+        await isolatedGroupService.handleParticipants(mockCardSock, {
+            id: testWelcomeGroup,
+            action: 'add',
+            participants: [{ id: '123456789012345@lid', phoneNumber: '628123456789@s.whatsapp.net', admin: null }]
+        });
+        assert.strictEqual(cardMessages.length, 1, 'Welcome card harus terkirim untuk Baileys v7 participant object');
+        assert(Buffer.isBuffer(cardMessages[0].payload.image), 'Welcome card harus berupa Buffer gambar');
+        assert.strictEqual(cardMessages[0].payload.image.subarray(0, 4).toString('hex'), '89504e47', 'Welcome card harus berformat PNG');
+        assert(cardMessages[0].payload.caption.includes('@123456789012345'), 'Caption welcome harus mention user');
+        assert(cardMessages[0].payload.caption.includes('Grup Abydos v7'), 'Caption welcome harus memuat nama grup');
+        assert.deepStrictEqual(cardMessages[0].payload.mentions, ['123456789012345@lid']);
+
+        // Case 2: Baileys v7 PN participant object + welcomeCard: false
+        await isolatedGroupService.saveSettings(testWelcomeGroup, { welcome: true, welcomeCard: false });
+        const pnMessages = [];
+        const mockTextSock = {
+            groupMetadata: async () => ({ subject: 'Grup Abydos v7', participants: [] }),
+            profilePictureUrl: async () => null,
+            sendMessage: async (jid, payload) => { pnMessages.push({ jid, payload }); }
+        };
+        await isolatedGroupService.handleParticipants(mockTextSock, {
+            id: testWelcomeGroup,
+            action: 'add',
+            participants: [{ id: '628987654321@s.whatsapp.net', lid: '999888777@lid', admin: null }]
+        });
+        assert.strictEqual(pnMessages.length, 1);
+        assert(pnMessages[0].payload.text.includes('@628987654321'));
+        assert.deepStrictEqual(pnMessages[0].payload.mentions, ['628987654321@s.whatsapp.net']);
+
+        // Case 3: Legacy string participant + action remove
+        const removeMessages = [];
+        await isolatedGroupService.handleParticipants({
+            ...mockTextSock,
+            sendMessage: async (jid, payload) => { removeMessages.push({ jid, payload }); }
+        }, {
+            id: testWelcomeGroup,
+            action: 'remove',
+            participants: ['628555666777@s.whatsapp.net']
+        });
+        assert.strictEqual(removeMessages.length, 1);
+        assert(removeMessages[0].payload.text.includes('@628555666777'));
+        assert.deepStrictEqual(removeMessages[0].payload.mentions, ['628555666777@s.whatsapp.net']);
+
+        // Case 4: Malformed entries + device-suffixed JID
+        const normalizedMessages = [];
+        await isolatedGroupService.handleParticipants({
+            ...mockTextSock,
+            sendMessage: async (jid, payload) => { normalizedMessages.push({ jid, payload }); }
+        }, {
+            id: testWelcomeGroup,
+            action: 'add',
+            participants: [null, {}, { id: '628111222333:12@s.whatsapp.net' }]
+        });
+        assert.strictEqual(normalizedMessages.length, 1);
+        assert(normalizedMessages[0].payload.text.includes('@628111222333'));
+        assert(!normalizedMessages[0].payload.text.includes(':12'));
+        assert.deepStrictEqual(normalizedMessages[0].payload.mentions, ['628111222333@s.whatsapp.net']);
+    } finally {
+        delete inMemoryGroupSettings[testWelcomeGroup];
+        require.cache[dbPath] = origDbCache;
+        require.cache[groupServicePath] = origGroupServiceCache;
     }
 
     console.log('Unit tests untuk fitur-fitur baru (Downloader, Judol filter, Stickers, Tools, Anime, Waifu 3-Gateway, Bucin, Todo, RVO, Sound Sticker) LULUS 100%! 🎉');

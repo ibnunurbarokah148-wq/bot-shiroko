@@ -12,6 +12,7 @@ const { getShirokoSystemPrompt } = require('./ai/prompts');
 const db = require('../config/database');
 const { getCoreNumber } = require('../utils/helpers');
 const moodState = require('./ai/mood.state');
+const { extractGatewayError } = require('./ai/utils');
 
 const OWNER_JID = ID_OWNER[0] + '@s.whatsapp.net';
 const ALARM_MEMORY_PROVIDERS = ['gemini', 'arisu', 'cloudflare', 'openrouter', 'ollama', 'unorouter'];
@@ -220,7 +221,10 @@ async function generateAlarmText({ type, salatName, level = 1, isTest = false })
         // Hapus memori generator sementara
         AIProvider.clearMemory(tempSender);
 
-        if (aiText && typeof aiText === 'string' && aiText.trim().length > 5) {
+        const gatewayError = extractGatewayError(aiText);
+        if (gatewayError) {
+            console.warn('[Alarm Service] Respons AI mengandung payload error gateway, menggunakan fallback dinamis:', gatewayError);
+        } else if (aiText && typeof aiText === 'string' && aiText.trim().length > 5) {
             return aiText.trim();
         }
     } catch (err) {
@@ -483,7 +487,7 @@ async function handleAlarmResponse(ctx) {
             systemPrompt
         });
 
-        if (replyText) {
+        if (replyText && !extractGatewayError(replyText)) {
             // Provider aktif sudah menyimpan user + assistant melalui generate().
             // Sinkronkan ke provider lain agar perpindahan aimode tidak memutus konteks owner.
             injectAlarmMemoryExcept(targetSenderId, 'user', userText, provider);

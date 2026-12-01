@@ -1,4 +1,4 @@
-const { default: makeWASocket, useMultiFileAuthState, Browsers, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, Browsers, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,10 @@ async function startJadibot(sessionName, phoneNumber, replyFn) {
     }
 
     const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
-    const { version } = await fetchLatestBaileysVersion();
+    const waWebResult = await fetchLatestWaWebVersion();
+    const { version } = waWebResult?.isLatest && Array.isArray(waWebResult.version)
+        ? waWebResult
+        : await fetchLatestBaileysVersion();
 
     const sock = makeWASocket({
         version,

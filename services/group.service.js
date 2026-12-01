@@ -381,48 +381,104 @@ async function tickGroupSchedules(sock, nowDate = new Date()) {
     return { processed };
 }
 
+function normalizeJid(value) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    try {
+        return jidNormalizedUser(trimmed) || trimmed;
+    } catch {
+        return trimmed;
+    }
+}
+
+function extractJidUser(jid) {
+    const normalized = normalizeJid(jid);
+    return normalized ? normalized.split('@')[0].split(':')[0] : '';
+}
+
+function resolveParticipant(participant, metadataParticipants = []) {
+    let mentionJid = '';
+    if (typeof participant === 'string') {
+        mentionJid = normalizeJid(participant);
+    } else if (participant && typeof participant === 'object') {
+        const rawJid = participant.id || participant.jid || participant.phoneNumber || participant.lid || '';
+        mentionJid = normalizeJid(rawJid);
+    }
+    if (!mentionJid) return null;
+
+    const matched = (metadataParticipants || []).find(item =>
+        [item.id, item.jid, item.lid, item.phoneNumber].some(candidate => sameJid(candidate, mentionJid))
+    );
+    const phoneJid = normalizeJid(
+        (typeof participant === 'object' ? participant.phoneNumber : '') ||
+        matched?.phoneNumber ||
+        (mentionJid.endsWith('@s.whatsapp.net') ? mentionJid : '')
+    );
+    const displayName = String(
+        (typeof participant === 'object' ? (participant.notify || participant.name || participant.username) : '') ||
+        matched?.notify ||
+        matched?.name ||
+        matched?.username ||
+        ''
+    ).trim();
+    const cardLabel = displayName || (phoneJid ? `@${extractJidUser(phoneJid)}` : `@${extractJidUser(mentionJid)}`);
+    const avatarCandidates = [...new Set([mentionJid, phoneJid].filter(Boolean))];
+
+    return { mentionJid, phoneJid, displayName, cardLabel, avatarCandidates };
+}
+
 function renderTemplate(template, userJid, groupName) {
-    return String(template).replace(/@user/g, `@${userJid.split('@')[0]}`).replace(/@group/g, groupName || 'grup');
+    const resolved = resolveParticipant(userJid);
+    const userLabel = extractJidUser(resolved ? resolved.mentionJid : userJid);
+    return String(template).replace(/@user/g, `@${userLabel}`).replace(/@group/g, groupName || 'grup');
 }
 
 async function handleParticipants(sock, update) {
+    if (!update || !update.id) return;
     const { id: groupJid, participants = [], action } = update;
     if (!['add', 'remove'].includes(action)) return;
     const settings = getSettings(groupJid);
     if (!(action === 'add' ? settings.welcome : settings.goodbye) || !participants.length) return;
-    const metadata = await getMetadata(sock, groupJid).catch(() => ({ subject: 'grup', participants: [] }));
+    const metadata = await getMetadata(sock, groupJid, true).catch(() => ({ subject: 'grup', participants: [] }));
 
-    for (const userJid of participants) {
+    for (const rawParticipant of participants) {
+        const resolved = resolveParticipant(rawParticipant, metadata.participants || []);
+        if (!resolved) continue;
+        const { mentionJid, cardLabel, avatarCandidates } = resolved;
         const template = action === 'add' ? settings.welcomeText : settings.goodbyeText;
         if (settings.welcomeCard) {
             try {
-                const avatarUrl = await sock.profilePictureUrl(userJid, 'image').catch(() => null);
+                let avatarUrl = null;
+                for (const candidate of avatarCandidates) {
+                    avatarUrl = await sock.profilePictureUrl(candidate, 'image').catch(() => null);
+                    if (avatarUrl) break;
+                }
                 const avatar = avatarUrl ? Buffer.from((await axios.get(avatarUrl, { responseType: 'arraybuffer', timeout: 10000 })).data) : null;
                 let cardBuffer = null;
                 try {
                     const canvasService = require('./canvas.service');
-                    const userNumber = userJid.split('@')[0];
                     cardBuffer = await canvasService.renderWelcomeCard({
                         title: metadata.subject || 'Grup WhatsApp',
-                        userName: `@${userNumber}`,
+                        userName: cardLabel,
                         subtitle: action === 'add' ? 'Selamat datang di grup!' : 'Terima kasih sudah bergabung!',
                         memberCount: metadata.participants?.length || 1,
                         avatarBuffer: avatar,
                         isGoodbye: action === 'remove'
                     });
                 } catch {
-                    const background = Buffer.from(`<svg width="900" height="500"><rect width="900" height="500" fill="#0d2238"/><text x="450" y="350" text-anchor="middle" fill="white" font-size="42" font-family="sans-serif">${escapeXml(metadata.subject)}</text><text x="450" y="410" text-anchor="middle" fill="#9bdcff" font-size="28" font-family="sans-serif">${action === 'add' ? 'Selamat datang' : 'Sampai jumpa'} @${userJid.split('@')[0]}</text></svg>`);
+                    const background = Buffer.from(`<svg width="900" height="500"><rect width="900" height="500" fill="#0d2238"/><text x="450" y="350" text-anchor="middle" fill="white" font-size="42" font-family="sans-serif">${escapeXml(metadata.subject)}</text><text x="450" y="410" text-anchor="middle" fill="#9bdcff" font-size="28" font-family="sans-serif">${action === 'add' ? 'Selamat datang' : 'Sampai jumpa'} ${escapeXml(cardLabel)}</text></svg>`);
                     let image = sharp(background);
                     if (avatar) image = image.composite([{ input: await sharp(avatar).resize(220, 220, { fit: 'cover' }).png().toBuffer(), left: 340, top: 55 }]);
                     cardBuffer = await image.png().toBuffer();
                 }
-                await sock.sendMessage(groupJid, { image: cardBuffer, caption: renderTemplate(template, userJid, metadata.subject), mentions: [userJid] });
+                await sock.sendMessage(groupJid, { image: cardBuffer, caption: renderTemplate(template, mentionJid, metadata.subject), mentions: [mentionJid] });
                 continue;
             } catch (error) {
                 console.warn('[GROUP CARD] fallback text:', error.message);
             }
         }
-        await sock.sendMessage(groupJid, { text: renderTemplate(template, userJid, metadata.subject), mentions: [userJid] });
+        await sock.sendMessage(groupJid, { text: renderTemplate(template, mentionJid, metadata.subject), mentions: [mentionJid] });
     }
 }
 
@@ -467,6 +523,7 @@ module.exports = {
     setGroupSchedule,
     clearGroupSchedule,
     tickGroupSchedules,
+    resolveParticipant,
     handleParticipants,
     isJudol
 };

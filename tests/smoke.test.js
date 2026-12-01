@@ -41,7 +41,7 @@ for (const character of WAIFU_CHARACTERS) {
 
 assert.deepStrictEqual(mediaQueue.getStatus(), { active: 0, queued: 0, maxActive: 2 }, 'Queue media harus kosong saat test dimulai.');
 
-const { parseJsonObject } = require('../services/ai/utils');
+const { parseJsonObject, extractOpenRouterText, extractGatewayError } = require('../services/ai/utils');
 const activity = require('../services/activity.service');
 const initialActivity = activity.recordActivity({ platform: 'whatsapp', type: 'test', message: 'Smoke test activity.' });
 assert.strictEqual(initialActivity.platform, 'whatsapp', 'Activity harus menormalisasi platform WhatsApp.');
@@ -62,6 +62,25 @@ assert.throws(
     /bukan JSON object/,
     'Parser Companion harus menolak fallback teks provider tanpa memunculkan SyntaxError mentah.'
 );
+
+const gatewayErrorPayload = {
+    error: {
+        message: 'status_code=429, the upstream provider is saturated and did not respond in time. Please retry: the request has already been failed over to any other provider serving this model (request id: 202612011102557103787738268d9d6aXjBG6LS)',
+        type: 'channel:response_time_exceeded',
+        param: '',
+        code: 'channel:response_time_exceeded'
+    }
+};
+const gatewayErrorJson = JSON.stringify(gatewayErrorPayload);
+assert(extractGatewayError(gatewayErrorPayload)?.includes('status_code=429'), 'extractGatewayError harus mendeteksi payload error object.');
+assert(extractGatewayError(gatewayErrorJson)?.includes('status_code=429'), 'extractGatewayError harus mendeteksi payload error JSON string.');
+assert.strictEqual(extractOpenRouterText(gatewayErrorPayload), '', 'extractOpenRouterText tidak boleh mengembalikan JSON mentah untuk error object.');
+assert.strictEqual(extractOpenRouterText(gatewayErrorJson), '', 'extractOpenRouterText tidak boleh mengembalikan JSON mentah untuk error string.');
+assert.strictEqual(extractGatewayError({ choices: [{ error: { message: 'upstream busy' } }] }), 'upstream busy', 'extractGatewayError harus mendeteksi choices[0].error.');
+assert.strictEqual(extractOpenRouterText({ choices: [{ error: { message: 'upstream busy' } }] }), '', 'extractOpenRouterText harus mengosongkan output jika choices[0].error ada.');
+assert.strictEqual(extractOpenRouterText({ status: 'queued' }), '', 'extractOpenRouterText tidak boleh men-stringify object tanpa choices.');
+assert.strictEqual(extractGatewayError({ choices: [{ message: { content: 'Nn... Waktunya salat.' } }] }), null, 'extractGatewayError harus mengembalikan null untuk respons valid.');
+assert.strictEqual(extractOpenRouterText({ choices: [{ message: { content: 'Nn... Waktunya salat.' } }] }), 'Nn... Waktunya salat.', 'extractOpenRouterText harus mengekstrak konten respons valid.');
 
 const modelCatalog = require('../services/ai/model.catalog');
 const premiumModelMap = Object.fromEntries(modelCatalog.getFamilies()

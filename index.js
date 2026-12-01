@@ -3,7 +3,7 @@
 // Minimal bootstrap: Baileys + Express + Cron
 // ==========================================
 require('dotenv').config();
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore, fetchLatestBaileysVersion, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 require('./utils/proto-patch').patchSoundStickerProto();
 const pino = require('pino');
 const cron = require('node-cron');
@@ -72,18 +72,29 @@ async function startBot() {
     try {
         const { state: authState, saveCreds } = await useMultiFileAuthState('./auth_session');
 
-        // Fetch latest WA Web version untuk mencegah error 405 (Method Not Allowed).
-        // Jangan biarkan request versi menahan startup WhatsApp tanpa batas.
-        const fallbackVersion = [2, 3000, 1043857760];
+        // Fetch latest WA Web version langsung dari web.whatsapp.com untuk mencegah error 405 (Method Not Allowed).
+        // Fallback ke fetchLatestBaileysVersion() jika gagal, dan jangan biarkan request versi menahan startup tanpa batas.
+        const fallbackVersion = [2, 3000, 1056616254];
         let version = fallbackVersion;
         let isLatest = false;
         try {
-            const versionResult = await Promise.race([
-                fetchLatestBaileysVersion(),
+            const waWebResult = await Promise.race([
+                fetchLatestWaWebVersion(),
                 new Promise((_, reject) => setTimeout(() => reject(new Error('timeout 10 detik')), 10000))
             ]);
-            version = versionResult.version;
-            isLatest = versionResult.isLatest;
+            if (waWebResult?.isLatest && Array.isArray(waWebResult.version)) {
+                version = waWebResult.version;
+                isLatest = true;
+            } else {
+                const baileysResult = await Promise.race([
+                    fetchLatestBaileysVersion(),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout 10 detik')), 10000))
+                ]);
+                if (Array.isArray(baileysResult?.version)) {
+                    version = baileysResult.version;
+                    isLatest = Boolean(baileysResult.isLatest);
+                }
+            }
         } catch (error) {
             console.warn(`[WA] Gagal mengambil versi terbaru (${error.message}), menggunakan fallback v${fallbackVersion.join('.')}.`);
         }
