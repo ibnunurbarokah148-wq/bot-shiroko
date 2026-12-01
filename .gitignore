@@ -7,6 +7,8 @@ user_roles.json
 user_tugas.json
 panitia_agustus.json
 temp/
+tmp/
+auth_session.zip
 session_*/
 user_jadibot.json
 user_premium.json
@@ -17,6 +19,7 @@ Modelfile
 login ke vps.txt
 *login ke vps*
 data/
+data/.gobiz_cache.json
 backups/
 *.bak
 mineflayer-4.37.1/

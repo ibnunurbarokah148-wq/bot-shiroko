@@ -442,6 +442,262 @@ async function extractTextOcr(imageBuffer, mimeType = 'image/jpeg') {
     return typeof res === 'string' ? res : res?.text || String(res || '');
 }
 
+function extractYoutubeId(rawUrl) {
+    const raw = String(rawUrl || '').trim();
+    const m = raw.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : null;
+}
+
+async function summarizeYoutube(rawUrl) {
+    const videoId = extractYoutubeId(rawUrl);
+    if (!videoId) throw new Error('Link YouTube tidak valid.');
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    const res = await requestWithGuard(watchUrl, {
+        responseType: 'text',
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/125.0.0.0', 'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8' },
+        timeout: 15000
+    });
+    const html = String(res.data || '');
+    const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
+    const title = (titleMatch ? titleMatch[1].replace(/\s*-\s*YouTube\s*$/i, '') : videoId).trim();
+    const descMatch = html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/);
+    let shortDesc = '';
+    if (descMatch) {
+        try { shortDesc = JSON.parse(`"${descMatch[1]}"`); } catch { shortDesc = descMatch[1]; }
+    }
+
+    let transcriptText = '';
+    const capMatch = html.match(/"captionTracks":\s*(\[[\s\S]*?\])/);
+    if (capMatch) {
+        try {
+            const tracks = JSON.parse(capMatch[1]);
+            const preferred = tracks.find(t => /^id/i.test(t.languageCode)) || tracks.find(t => /^en/i.test(t.languageCode)) || tracks[0];
+            if (preferred?.baseUrl) {
+                const capRes = await requestWithGuard(preferred.baseUrl, { responseType: 'text', timeout: 12000 });
+                const $ = cheerio.load(capRes.data, { xmlMode: true });
+                transcriptText = $('text').map((_, el) => $(el).text()).get().join(' ').replace(/\s+/g, ' ').trim();
+            }
+        } catch {}
+    }
+
+    const material = transcriptText
+        ? transcriptText.slice(0, 5000)
+        : (shortDesc || title);
+    const aiRes = await AIProvider.generateResponse({
+        prompt: `Ringkas isi video YouTube berikut dalam Bahasa Indonesia menjadi poin-poin inti yang jelas dan mudah dibaca:\n\nJudul: ${title}\nKonten:\n${material}`,
+        senderId: 'system-ytsummarize',
+        isOwner: true,
+        useMemory: false
+    });
+    const summary = typeof aiRes === 'string' ? aiRes : aiRes?.text || String(aiRes || '');
+    return { videoId, title, hasTranscript: Boolean(transcriptText), summary };
+}
+
+const SUSPICIOUS_TLDS = ['.xyz', '.top', '.club', '.click', '.tk', '.ml', '.ga', '.cf', '.gq', '.buzz', '.work', '.loan'];
+const PHISHING_KEYWORDS = ['dana-kaget', 'danakaget', 'saldo-gratis', 'claim-hadiah', 'login-verify', 'verifikasi-akun', 'blokir-rekening', 'slot', 'gacor', 'maxwin', 'pragmatic'];
+
+async function checkPhishingUrl(rawUrl, { followRedirect = true } = {}) {
+    const clean = String(rawUrl || '').trim();
+    if (!/^https?:\/\//i.test(clean)) throw new Error('URL harus diawali http:// atau https://');
+    let parsed;
+    try { parsed = new URL(clean); } catch { throw new Error('Format URL tidak valid.'); }
+
+    const reasons = [];
+    let score = 0;
+    const host = parsed.hostname.toLowerCase();
+
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) { score += 45; reasons.push('Menggunakan alamat IP mentah bukan domain resmi.'); }
+    if (host.includes('xn--')) { score += 35; reasons.push('Mengandung domain Punycode (potensi homoglyph/penyamaran).'); }
+    if (SUSPICIOUS_TLDS.some(tld => host.endsWith(tld))) { score += 25; reasons.push('Menggunakan TLD yang sering dipakai kampanye spam/phishing.'); }
+    if ((host.match(/\./g) || []).length >= 3) { score += 15; reasons.push('Subdomain berlapis tidak wajar.'); }
+    if (parsed.protocol === 'http:') { score += 10; reasons.push('Tidak menggunakan enkripsi HTTPS.'); }
+    const fullLower = clean.toLowerCase();
+    for (const kw of PHISHING_KEYWORDS) {
+        if (fullLower.includes(kw)) { score += 25; reasons.push(`Mengandung kata kunci berisiko: "${kw}".`); }
+    }
+
+    let finalUrl = clean;
+    if (followRedirect) {
+        try {
+            const res = await requestWithGuard(clean, { method: 'HEAD', checkSsrf: true, maxRedirects: 5, timeout: 8000 });
+            finalUrl = res.request?.res?.responseUrl || clean;
+        } catch {}
+    }
+
+    const level = score >= 50 ? 'BERBAHAYA / TINGGI' : score >= 25 ? 'MENCURIGAKAN' : 'RENDAH (Relatif Aman)';
+    return { url: clean, finalUrl, score: Math.min(100, score), level, reasons };
+}
+
+const FALLBACK_HOLIDAYS_2026 = [
+    { tanggal: '2026-01-01', keterangan: 'Tahun Baru 2026 Masehi' },
+    { tanggal: '2026-01-16', keterangan: 'Isra Mikraj Nabi Muhammad SAW' },
+    { tanggal: '2026-02-17', keterangan: 'Tahun Baru Imlek 2577 Kongzili' },
+    { tanggal: '2026-03-19', keterangan: 'Hari Suci Nyepi Tahun Baru Saka 1948' },
+    { tanggal: '2026-03-20', keterangan: 'Hari Raya Idulfitri 1447 Hijriah' },
+    { tanggal: '2026-03-21', keterangan: 'Hari Raya Idulfitri 1447 Hijriah' },
+    { tanggal: '2026-04-03', keterangan: 'Wafat Yesus Kristus' },
+    { tanggal: '2026-05-01', keterangan: 'Hari Buruh Internasional' },
+    { tanggal: '2026-05-14', keterangan: 'Kenaikan Yesus Kristus' },
+    { tanggal: '2026-05-27', keterangan: 'Hari Raya Iduladha 1447 Hijriah' },
+    { tanggal: '2026-05-31', keterangan: 'Hari Raya Waisak 2570 BE' },
+    { tanggal: '2026-06-01', keterangan: 'Hari Lahir Pancasila' },
+    { tanggal: '2026-06-16', keterangan: 'Tahun Baru Islam 1448 Hijriah' },
+    { tanggal: '2026-08-17', keterangan: 'Hari Kemerdekaan Republik Indonesia' },
+    { tanggal: '2026-08-25', keterangan: 'Maulid Nabi Muhammad SAW' },
+    { tanggal: '2026-12-25', keterangan: 'Hari Raya Natal' }
+];
+
+async function getHariLibur(year = new Date().getFullYear()) {
+    try {
+        const res = await requestWithGuard('https://dayoffapi.vercel.app/api', { params: { year }, timeout: 10000 });
+        if (Array.isArray(res.data) && res.data.length > 0) {
+            return { year, source: 'dayoffapi', items: res.data };
+        }
+    } catch {}
+    return { year: 2026, source: 'fallback-lokal', items: FALLBACK_HOLIDAYS_2026 };
+}
+
+async function getFootballScores() {
+    const res = await requestWithGuard('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard', { timeout: 12000 });
+    const events = Array.isArray(res.data?.events) ? res.data.events : [];
+    return events.slice(0, 12).map(ev => {
+        const comp = ev.competitions?.[0];
+        const home = comp?.competitors?.find(c => c.homeAway === 'home') || comp?.competitors?.[0];
+        const away = comp?.competitors?.find(c => c.homeAway === 'away') || comp?.competitors?.[1];
+        return {
+            name: ev.shortName || ev.name,
+            status: ev.status?.type?.shortDetail || '-',
+            home: home?.team?.shortDisplayName || home?.team?.name || '-',
+            away: away?.team?.shortDisplayName || away?.team?.name || '-',
+            homeScore: home?.score ?? '-',
+            awayScore: away?.score ?? '-'
+        };
+    });
+}
+
+async function checkResi(courier, awb) {
+    const c = String(courier || '').trim().toLowerCase();
+    const r = String(awb || '').trim();
+    if (!c || !r) throw new Error('Format kurir & resi tidak boleh kosong.');
+    const apiKey = String(process.env.BINDERBYTE_API_KEY || '').trim();
+    if (!apiKey) {
+        throw new Error('BINDERBYTE_API_KEY belum diisi di .env oleh Owner.');
+    }
+    const res = await requestWithGuard('https://api.binderbyte.com/v1/track', {
+        params: { api_key: apiKey, courier: c, awb: r },
+        timeout: 15000
+    });
+    if (res.data?.status !== 200 || !res.data?.data) {
+        throw new Error(res.data?.message || 'Resi tidak ditemukan.');
+    }
+    return res.data.data;
+}
+
+async function removeBackground(imageBuffer) {
+    if (!Buffer.isBuffer(imageBuffer) || !imageBuffer.length) throw new Error('Gambar tidak valid.');
+    const apiKey = String(process.env.REMOVEBG_API_KEY || '').trim();
+    if (apiKey) {
+        const FormData = require('form-data');
+        const form = new FormData();
+        form.append('image_file', imageBuffer, { filename: 'image.png' });
+        form.append('size', 'auto');
+        const res = await require('axios').post('https://api.remove.bg/v1.0/removebg', form, {
+            headers: { ...form.getHeaders(), 'X-Api-Key': apiKey },
+            responseType: 'arraybuffer',
+            timeout: 25000
+        });
+        return { buffer: Buffer.from(res.data), mode: 'removebg-api' };
+    }
+
+    // Fallback lokal: deteksi warna background dari sudut gambar dan jadikan transparan
+    const { data, info } = await sharp(imageBuffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const bgR = data[0], bgG = data[1], bgB = data[2];
+    const tolerance = 42;
+    const out = Buffer.from(data);
+    for (let i = 0; i < out.length; i += 4) {
+        const dist = Math.abs(out[i] - bgR) + Math.abs(out[i + 1] - bgG) + Math.abs(out[i + 2] - bgB);
+        if (dist <= tolerance * 3) {
+            out[i + 3] = 0;
+        }
+    }
+    const png = await sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+    return { buffer: png, mode: 'local-cutout' };
+}
+
+async function compressPdf(pdfBuffer) {
+    if (!Buffer.isBuffer(pdfBuffer) || !pdfBuffer.length) throw new Error('File PDF tidak valid.');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-pdf-'));
+    const inPath = path.join(dir, 'in.pdf');
+    const outPath = path.join(dir, 'out.pdf');
+    try {
+        fs.writeFileSync(inPath, pdfBuffer);
+        const gsBin = process.platform === 'win32' ? 'gswin64c' : 'gs';
+        await new Promise((resolve, reject) => {
+            execFile(gsBin, [
+                '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.4', '-dPDFSETTINGS=/ebook',
+                '-dNOPAUSE', '-dQUIET', '-dBATCH', `-sOutputFile=${outPath}`, inPath
+            ], { timeout: 60000, windowsHide: true }, (err) => {
+                if (err) return reject(err);
+                resolve();
+            });
+        });
+        const out = fs.readFileSync(outPath);
+        return { buffer: out, beforeBytes: pdfBuffer.length, afterBytes: out.length, mode: 'ghostscript' };
+    } catch {
+        throw new Error(`Kompresi PDF membutuhkan Ghostscript (${process.platform === 'win32' ? 'gswin64c' : 'gs'}) terpasang di PATH server. Ukuran asli file: ${(pdfBuffer.length / 1024).toFixed(1)} KB.`);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+async function bypassShortlink(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    if (!/^https?:\/\//i.test(clean)) throw new Error('URL harus diawali http:// atau https://');
+    let current = clean;
+    const chain = [clean];
+
+    for (let i = 0; i < 8; i++) {
+        const parsed = new URL(current);
+        const directParam = parsed.searchParams.get('url') || parsed.searchParams.get('u') || parsed.searchParams.get('dest') || parsed.searchParams.get('target');
+        if (directParam && /^https?:\/\//i.test(directParam)) {
+            current = directParam;
+            chain.push(current);
+            continue;
+        }
+        const res = await requestWithGuard(current, {
+            method: 'GET',
+            checkSsrf: true,
+            maxRedirects: 0,
+            validateStatus: s => s >= 200 && s < 400,
+            responseType: 'text',
+            timeout: 10000
+        });
+        const loc = res.headers?.location;
+        if (!loc) break;
+        current = new URL(loc, current).toString();
+        chain.push(current);
+    }
+    return { original: clean, destination: current, hops: chain.length - 1, chain };
+}
+
+async function searchGithubRepos(query) {
+    const clean = String(query || '').trim();
+    if (!clean) throw new Error('Masukkan kata kunci pencarian repository GitHub.');
+    const res = await requestWithGuard('https://api.github.com/search/repositories', {
+        params: { q: clean, sort: 'stars', order: 'desc', per_page: 6 },
+        headers: { 'User-Agent': 'Bot-Shiroko/3.0', 'Accept': 'application/vnd.github+json' },
+        timeout: 12000
+    });
+    const items = Array.isArray(res.data?.items) ? res.data.items : [];
+    return items.map(r => ({
+        fullName: r.full_name,
+        desc: r.description || '-',
+        stars: r.stargazers_count ?? 0,
+        language: r.language || '-',
+        url: r.html_url
+    }));
+}
+
 module.exports = {
     generateQr,
     scanQr,
@@ -459,5 +715,15 @@ module.exports = {
     searchLyrics,
     searchChord,
     createShortlink,
-    extractTextOcr
+    extractTextOcr,
+    extractYoutubeId,
+    summarizeYoutube,
+    checkPhishingUrl,
+    getHariLibur,
+    getFootballScores,
+    checkResi,
+    removeBackground,
+    compressPdf,
+    bypassShortlink,
+    searchGithubRepos
 };

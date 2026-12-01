@@ -8,6 +8,22 @@ Bot WhatsApp berbasis **Node.js** dan **Baileys v7** (disertai integrasi **Disco
 
 ---
 
+## ✨ Sorotan Rilis v3.0
+
+1. **Auto-QRIS GoBiz, Auto-Order Store & Sewa Grup (`,beli`, `,topupsaldo`, `,autobeli`, `,sewa`)**:
+   - Pembayaran QRIS dinamis kini dilengkapi kartu pembayaran visual (`@napi-rs/canvas`), kode unik transaksi, auto-verifikasi mutasi **GoBiz Merchant** + webhook `POST /api/payment/webhook`.
+   - Store grup mendukung pembelian otomatis (`,autobeli`) dengan pemotongan `,saldo` & pengiriman stok digital langsung ke PM, serta manajemen masa `,sewa` grup otomatis.
+2. **21 HTML5 Arcade Mini-Games di Bubble Chat WA & Werewolf Multiplayer**:
+   - Mainkan **21 game HTML5 interaktif** langsung di chat WhatsApp via `,arcade` / `,2048` / `,tetris` / `,chess` / `,blockblast` / `,wordle`, dll.
+   - Game sosial grup **Werewolf Multiplayer** (`,ww create/join/start/vote/kill/see/protect/curse`).
+3. **Smart UX Middleware (`DidYouMean`, `Auto-DL`, `Auto-Sticker`) & Produktivitas**:
+   - Koreksi typo perintah otomatis (*DidYouMean* berbasis Damerau-Levenshtein), `,autodl on/off`, `,autosticker on/off`, pengingat ulang tahun (`,setbirthday`), catatan pribadi (`,catatan`), dan broadcast opt-in (`,subscribe`, `,bcsub`).
+4. **Ekspansi Audio FX, Canvas Lokal, Anime/Manga, Stalker & Utilitas**:
+   - +9 preset Audio FX FFmpeg (`chorus`, `flanger`, `tremolo`, `distortion`, `pitch`, `apulsator`, `blown`, `smooth`, `fat`), stiker bulat `,circle`, Canvas `,musiccard`, `,ship`, `,wanted`, `,wasted`, `,triggered`, `,fakenotifwa`, `,sertifikat`.
+   - Intel anime/manga (`,anischedule`, `,animeseason`, `,topanime`, `,animeinfo`, `,komik`), game/sosmed stalker (`,githubstalk`, `,robloxstalk`, `,genshin`, `,hsr`, `,steam`, `,mlstalk`, `,ffstalk`, `,igstalk`, `,ttstalk`), serta `,ytsummarize`, `,cekphishing`, `,harilibur`, `,jadwalbola`, `,cekresi`, `,removebg`, `,compresspdf`, `,bypass`, `,github`, dan `scripts/livetest.js`.
+
+---
+
 ## ✨ Sorotan Rilis v2.0
 
 1. **Multi-Engine AI Image Hub & Style Presets (`,img` / `,gambar`, `,settingmodel`, `,api-pixai`)**:

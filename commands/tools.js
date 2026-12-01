@@ -600,6 +600,157 @@ async function handle(ctx) {
         return true;
     }
 
+    // ==========================================
+    // 11. YT SUMMARIZE, PHISHING, LIBUR, BOLA, RESI, REMOVEBG, PDF, BYPASS, GITHUB
+    // ==========================================
+    if ([',ytsummarize', ',ringkasyt'].includes(command)) {
+        const url = args[0] || ctx.quotedText;
+        if (!url) { await reply('📺 Format: *,ytsummarize <link_youtube>*'); return true; }
+        if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token limit kamu habis.'); return true; }
+        await reply('📺 Nn... Sedang merangkum video YouTube...');
+        try {
+            const res = await toolsService.summarizeYoutube(url);
+            await reply(`📺 *RINGKASAN YOUTUBE*\n*Judul:* ${res.title}\n*Sumber:* ${res.hasTranscript ? 'Transkrip Subtitle' : 'Metadata Video'}\n\n${res.summary}`);
+        } catch (err) {
+            kembalikanLimit(senderId);
+            await reply(`❌ Gagal merangkum YouTube: ${err.message}`);
+        }
+        return true;
+    }
+
+    if ([',cekphishing', ',ceklink'].includes(command)) {
+        const url = args[0] || ctx.quotedText;
+        if (!url) { await reply('🛡️ Format: *,cekphishing <https://...>*'); return true; }
+        try {
+            const res = await toolsService.checkPhishingUrl(url);
+            const reasonLines = res.reasons.length ? res.reasons.map(r => `• ${r}`).join('\n') : '• Tidak ditemukan indikator phishing umum.';
+            await reply(
+                `🛡️ *ANALISIS KEAMANAN LINK*\n\n` +
+                `• *URL:* ${res.url}\n` +
+                (res.finalUrl !== res.url ? `• *Tujuan Akhir:* ${res.finalUrl}\n` : '') +
+                `• *Skor Risiko:* ${res.score}/100 (*${res.level}*)\n\n` +
+                `*Catatan:*\n${reasonLines}`
+            );
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',harilibur') {
+        const year = parseInt(args[0], 10) || new Date().getFullYear();
+        try {
+            const res = await toolsService.getHariLibur(year);
+            const lines = res.items.slice(0, 20).map(h => `• *${h.tanggal || h.date}* — ${h.keterangan || h.name}`);
+            await reply(`📅 *HARI LIBUR NASIONAL ${res.year}*\n_(Sumber: ${res.source})_\n\n${lines.join('\n')}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if ([',jadwalbola', ',livescore'].includes(command)) {
+        try {
+            const events = await toolsService.getFootballScores();
+            if (!events.length) { await reply('⚽ Belum ada pertandingan sepak bola aktif tercatat saat ini.'); return true; }
+            const lines = events.map(e => `• *${e.home}* ${e.homeScore} - ${e.awayScore} *${e.away}* _(${e.status})_`);
+            await reply(`⚽ *LIVESCORE & JADWAL SEPAKBOLA*\n\n${lines.join('\n')}`);
+        } catch (err) {
+            await reply(`❌ Gagal mengambil skor bola: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',cekresi') {
+        const courier = args[0];
+        const awb = args[1];
+        if (!courier || !awb) {
+            await reply('📦 Format: *,cekresi <kurir> <no_resi>*\nContoh: *,cekresi jne JP123456789*');
+            return true;
+        }
+        try {
+            const data = await toolsService.checkResi(courier, awb);
+            const sum = data.summary || {};
+            const hist = (data.history || []).slice(0, 5).map(h => `• [${h.date}] ${h.desc}`).join('\n');
+            await reply(
+                `📦 *LACAK RESI (${String(courier).toUpperCase()})*\n\n` +
+                `• *AWB:* ${sum.awb || awb}\n` +
+                `• *Status:* ${sum.status || '-'}\n` +
+                `• *Layanan:* ${sum.service || '-'}\n\n` +
+                `*Riwayat Terakhir:*\n${hist || '-'}`
+            );
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if ([',removebg', ',nobg'].includes(command)) {
+        const isImg = ctx.msgType === 'imageMessage' || (isQuoted && quotedType === 'imageMessage');
+        if (!isImg) { await reply('✂️ Kirim atau reply gambar dengan caption *,removebg*!'); return true; }
+        if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token limit kamu habis.'); return true; }
+        try {
+            const node = (isQuoted && quotedType === 'imageMessage') ? quotedMsg.imageMessage : ctx.normalizedMessage.imageMessage;
+            const buf = await downloadMediaBaileys(node, 'image');
+            const res = await toolsService.removeBackground(buf);
+            await sock.sendMessage(from, {
+                document: res.buffer,
+                mimetype: 'image/png',
+                fileName: 'nobg.png',
+                caption: `✂️ Background dihapus (${res.mode === 'removebg-api' ? 'Remove.bg API' : 'Mode cutout lokal'})`
+            }, { quoted: msg });
+        } catch (err) {
+            kembalikanLimit(senderId);
+            await reply(`❌ Gagal menghapus background: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',compresspdf') {
+        const isDoc = ctx.msgType === 'documentMessage' || (isQuoted && quotedType === 'documentMessage');
+        if (!isDoc) { await reply('📄 Kirim atau reply file PDF dengan caption *,compresspdf*!'); return true; }
+        try {
+            const node = (isQuoted && quotedType === 'documentMessage') ? quotedMsg.documentMessage : ctx.normalizedMessage.documentMessage;
+            const buf = await downloadMediaBaileys(node, 'document');
+            const res = await toolsService.compressPdf(buf);
+            await sock.sendMessage(from, {
+                document: res.buffer,
+                mimetype: 'application/pdf',
+                fileName: `compressed_${Date.now()}.pdf`,
+                caption: `📄 PDF dikompres: ${(res.beforeBytes / 1024).toFixed(1)} KB → ${(res.afterBytes / 1024).toFixed(1)} KB`
+            }, { quoted: msg });
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',bypass') {
+        const url = args[0] || ctx.quotedText;
+        if (!url) { await reply('🔓 Format: *,bypass <shortlink_url>*'); return true; }
+        try {
+            const res = await toolsService.bypassShortlink(url);
+            await reply(`🔓 *HASIL BYPASS SHORTLINK*\n\n• *Awal:* ${res.original}\n• *Tujuan Akhir:* ${res.destination}\n• *Redirect:* ${res.hops} lompatan`);
+        } catch (err) {
+            await reply(`❌ Gagal bypass: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',github') {
+        const q = args.join(' ').trim();
+        if (!q) { await reply('🐙 Format: *,github <kata kunci repo>*'); return true; }
+        try {
+            const list = await toolsService.searchGithubRepos(q);
+            if (!list.length) { await reply(`🐙 Tidak ditemukan repository untuk "${q}".`); return true; }
+            const lines = list.map((r, i) => `${i + 1}. *${r.fullName}* ⭐ ${r.stars} (${r.language})\n   _${r.desc}_\n   🔗 ${r.url}`);
+            await reply(`🐙 *HASIL GITHUB: ${q}*\n\n${lines.join('\n\n')}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
     return false;
 }
 

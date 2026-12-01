@@ -73,6 +73,15 @@ const CATEGORIES = [
             { cmd: ',echo', aliases: [], desc: 'Tambahkan efek gema (echo)', tier: 'free' },
             { cmd: ',reverb', aliases: [], desc: 'Tambahkan efek ruangan (reverb)', tier: 'free' },
             { cmd: ',earrape', aliases: [], desc: 'Distorsi volume ekstrem (parodi)', tier: 'free' },
+            { cmd: ',chorus', aliases: [], desc: 'Efek paduan suara chorus', tier: 'free' },
+            { cmd: ',flanger', aliases: [], desc: 'Efek modulasi flanger', tier: 'free' },
+            { cmd: ',tremolo', aliases: [], desc: 'Efek getaran volume tremolo', tier: 'free' },
+            { cmd: ',distortion', aliases: [], desc: 'Efek distorsi gitar/overdrive', tier: 'free' },
+            { cmd: ',pitch', aliases: [], desc: 'Naikkan pitch audio (+15%)', tier: 'free' },
+            { cmd: ',apulsator', aliases: [], desc: 'Efek auto-panning pulsator', tier: 'free' },
+            { cmd: ',blown', aliases: [], desc: 'Efek speaker pecah blown bass', tier: 'free' },
+            { cmd: ',smooth', aliases: [], desc: 'Efek lo-fi halus & kompresi lembut', tier: 'free' },
+            { cmd: ',fat', aliases: [], desc: 'Efek suara tebal & hangat', tier: 'free' },
             { cmd: ',cut', aliases: [], desc: 'Potong audio (,cut mulai durasi)', tier: 'free' },
             { cmd: ',tomp3', aliases: [], desc: 'Ekstrak MP3 dari video/VN', tier: 'free' },
             { cmd: ',tovn', aliases: [], desc: 'Konversi audio/video ke Voice Note PTT', tier: 'free' },
@@ -105,6 +114,7 @@ const CATEGORIES = [
         description: 'Pembuat stiker viral, kartu profil visual, dan generator tema Blue Archive.',
         commands: [
             { cmd: ',stiker', aliases: [], desc: 'Ubah gambar/video/GIF menjadi stiker WA', tier: 'free' },
+            { cmd: ',circle', aliases: [',stikerbulat'], desc: 'Buat stiker foto berbentuk bulat', tier: 'free' },
             { cmd: ',qc', aliases: [',quotechat'], desc: 'Ubah teks/reply chat jadi stiker quote', tier: 'free' },
             { cmd: ',brat', aliases: [',bratvid'], desc: 'Stiker teks tren Brat (statis/animasi)', tier: 'free' },
             { cmd: ',emojimix', aliases: [',emix'], desc: 'Gabungkan 2 emoji menjadi stiker', tier: 'free' },
@@ -117,7 +127,14 @@ const CATEGORIES = [
             { cmd: ',carbon', aliases: [',codesnap'], desc: 'Render potongan kode estetik ala macOS', tier: 'free' },
             { cmd: ',iqc', aliases: [], desc: 'Kartu quote gaya tampilan iPhone', tier: 'free' },
             { cmd: ',faketweet', aliases: [], desc: 'Generator gambar tweet parodi', tier: 'free' },
-            { cmd: ',fakechat', aliases: [], desc: 'Generator bubble chat parodi', tier: 'free' }
+            { cmd: ',fakechat', aliases: [], desc: 'Generator bubble chat parodi', tier: 'free' },
+            { cmd: ',musiccard', aliases: [], desc: 'Kartu pemutar musik Hi-Fi estetik', tier: 'free' },
+            { cmd: ',ship', aliases: [], desc: 'Kartu meteran kecocokan 2 user', tier: 'free' },
+            { cmd: ',wanted', aliases: [], desc: 'Poster buronan klasik dari foto', tier: 'free' },
+            { cmd: ',wasted', aliases: [], desc: 'Overlay efek GTA Wasted', tier: 'free' },
+            { cmd: ',triggered', aliases: [], desc: 'Overlay efek merah Triggered', tier: 'free' },
+            { cmd: ',fakenotifwa', aliases: [], desc: 'Generator notifikasi WhatsApp parodi', tier: 'free' },
+            { cmd: ',sertifikat', aliases: [], desc: 'Generator sertifikat penghargaan lokal', tier: 'free' }
         ]
     },
     {
@@ -147,7 +164,25 @@ const CATEGORIES = [
             { cmd: ',lirik', aliases: [], desc: 'Cari lirik lagu', tier: 'free' },
             { cmd: ',chord', aliases: [], desc: 'Cari kunci gitar lagu', tier: 'free' },
             { cmd: ',shortlink', aliases: [], desc: 'Perpendek tautan URL panjang', tier: 'free' },
-            { cmd: ',ocr', aliases: [], desc: 'Ekstrak teks dari gambar memakai AI Vision', tier: 'free' }
+            { cmd: ',ocr', aliases: [], desc: 'Ekstrak teks dari gambar memakai AI Vision', tier: 'free' },
+            { cmd: ',ytsummarize', aliases: [',ringkasyt'], desc: 'Rangkum isi video YouTube dengan AI', tier: 'free' },
+            { cmd: ',cekphishing', aliases: [',ceklink'], desc: 'Periksa skor keamanan & indikasi phishing URL', tier: 'free' },
+            { cmd: ',harilibur', aliases: [], desc: 'Daftar hari libur nasional Indonesia', tier: 'free' },
+            { cmd: ',jadwalbola', aliases: [',livescore'], desc: 'Skor & jadwal pertandingan sepakbola', tier: 'free' },
+            { cmd: ',cekresi', aliases: [], desc: 'Lacak nomor resi paket pengiriman', tier: 'free' },
+            { cmd: ',removebg', aliases: [',nobg'], desc: 'Hapus latar belakang foto menjadi PNG transparan', tier: 'free' },
+            { cmd: ',compresspdf', aliases: [], desc: 'Kompres ukuran file dokumen PDF', tier: 'free' },
+            { cmd: ',bypass', aliases: [], desc: 'Buka tujuan akhir tautan shortlink', tier: 'free' },
+            { cmd: ',github', aliases: [], desc: 'Cari repository GitHub populer', tier: 'free' },
+            { cmd: ',githubstalk', aliases: [',ghstalk'], desc: 'Lihat profil akun GitHub', tier: 'free' },
+            { cmd: ',robloxstalk', aliases: [], desc: 'Cek profil akun Roblox', tier: 'free' },
+            { cmd: ',genshin', aliases: [], desc: 'Cek profil Genshin Impact via UID', tier: 'free' },
+            { cmd: ',hsr', aliases: [], desc: 'Cek profil Honkai: Star Rail via UID', tier: 'free' },
+            { cmd: ',steam', aliases: [], desc: 'Cek profil akun Steam', tier: 'free' },
+            { cmd: ',mlstalk', aliases: [], desc: 'Cek nickname akun Mobile Legends', tier: 'free' },
+            { cmd: ',ffstalk', aliases: [], desc: 'Cek nickname akun Free Fire', tier: 'free' },
+            { cmd: ',igstalk', aliases: [], desc: 'Cek info profil publik Instagram', tier: 'free' },
+            { cmd: ',ttstalk', aliases: [], desc: 'Cek info profil publik TikTok', tier: 'free' }
         ]
     },
     {
@@ -192,7 +227,11 @@ const CATEGORIES = [
             { cmd: ',autogempa', aliases: [], desc: 'Notif gempa BMKG otomatis ke grup', tier: 'free' },
             { cmd: ',autosholat', aliases: [], desc: 'Notif waktu sholat otomatis ke grup', tier: 'free' },
             { cmd: ',gempa', aliases: [], desc: 'Cek info gempa terbaru dari BMKG', tier: 'free' },
-            { cmd: ',afk', aliases: [',back', ',afklist'], desc: 'Status AFK di dalam grup', tier: 'free' }
+            { cmd: ',afk', aliases: [',back', ',afklist'], desc: 'Status AFK di dalam grup', tier: 'free' },
+            { cmd: ',autodl', aliases: [], desc: 'Toggle auto-download link sosmed di grup', tier: 'free' },
+            { cmd: ',autosticker', aliases: [], desc: 'Toggle auto-sticker media di grup', tier: 'free' },
+            { cmd: ',subscribe', aliases: [], desc: 'Langganan info & broadcast resmi bot', tier: 'free' },
+            { cmd: ',sewa', aliases: [',ceksewa'], desc: 'Info, perpanjang & cek masa sewa bot grup', tier: 'free' }
         ]
     },
     {
@@ -219,6 +258,9 @@ const CATEGORIES = [
             { cmd: ',cerdascermat', aliases: [], desc: 'Kuis pilihan ganda A/B/C/D', tier: 'free' },
             { cmd: ',ulartangga', aliases: [',lempar'], desc: 'Ular Tangga multiplayer dengan papan visual', tier: 'free' },
             { cmd: ',akinator', aliases: [], desc: 'Tebak tokoh/benda lewat 20 pertanyaan AI', tier: 'free' },
+            { cmd: ',ww', aliases: [',werewolf'], desc: 'Game sosial Werewolf multiplayer di grup', tier: 'free' },
+            { cmd: ',arcade', aliases: [',htmlgames', ',minigame', ',main', ',playgame'], desc: 'Daftar & mainkan 21 game HTML5 di bubble chat WA', tier: 'free' },
+            { cmd: ',2048', aliases: [',blockblast', ',breakout', ',chess', ',catur', ',dino', ',flappy', ',fruitslot', ',geometrydash', ',labirin', ',memory', ',minesweeper', ',pacman', ',puzzle15', ',simon', ',snake', ',stack', ',supermario', ',tetris', ',htmlttt', ',whackamole', ',wordle'], desc: 'Luncurkan langsung salah satu dari 21 game HTML5', tier: 'free' },
             { cmd: ',anon', aliases: [',startanon', ',nextanon', ',stopanon', ',sendkontak'], desc: 'Obrolan anonim acak via Japri', tier: 'free' },
             { cmd: ',confess', aliases: [',menfess', ',balasconfess'], desc: 'Kirim & balas pesan rahasia anonim', tier: 'free' }
         ]
@@ -250,7 +292,12 @@ const CATEGORIES = [
             { cmd: ',whatanime', aliases: [',trace'], desc: 'Cari judul anime dari potongan adegan', tier: 'free' },
             { cmd: ',waifu', aliases: [], desc: 'Cari ilustrasi karakter anime (Pixiv/Zerochan/Danbooru)', tier: 'free' },
             { cmd: ',pixiv', aliases: [',next'], desc: 'Jelajahi artwork Pixiv per tag/karakter', tier: 'free' },
-            { cmd: ',gacha', aliases: [], desc: 'Gacha ilustrasi karakter', tier: 'free' }
+            { cmd: ',gacha', aliases: [], desc: 'Gacha ilustrasi karakter', tier: 'free' },
+            { cmd: ',anischedule', aliases: [',jadwalanime'], desc: 'Jadwal tayang anime mingguan', tier: 'free' },
+            { cmd: ',animeseason', aliases: [], desc: 'Daftar anime ongoing musim ini', tier: 'free' },
+            { cmd: ',topanime', aliases: [], desc: 'Peringkat anime terbaik MyAnimeList', tier: 'free' },
+            { cmd: ',animeinfo', aliases: [',anilist'], desc: 'Detail informasi anime via AniList', tier: 'free' },
+            { cmd: ',komik', aliases: [',mangasearch'], desc: 'Cari informasi manga/komik di MangaDex', tier: 'free' }
         ]
     },
     {
@@ -284,8 +331,12 @@ const CATEGORIES = [
             { cmd: ',top', aliases: [',leaderboard'], desc: 'Peringkat XP user teratas', tier: 'free' },
             { cmd: ',limit', aliases: [',cekid'], desc: 'Cek sisa token harian & ID WhatsApp', tier: 'free' },
             { cmd: ',remind', aliases: [',todo'], desc: 'Pengingat jadwal & daftar tugas pribadi', tier: 'free' },
+            { cmd: ',catatan', aliases: [',note', ',notes'], desc: 'Simpan & kelola catatan pribadi', tier: 'free' },
+            { cmd: ',setbirthday', aliases: [',setultah', ',birthday', ',ultah', ',birthdaylist', ',listultah'], desc: 'Pengingat & daftar ulang tahun member', tier: 'free' },
             { cmd: ',list', aliases: [',addlist', ',editlist', ',hapuslist'], desc: 'Katalog informasi & daftar harga grup', tier: 'free' },
-            { cmd: ',listproduk', aliases: [',addproduk', ',addstok', ',proses', ',done'], desc: 'Manajemen produk & status order manual', tier: 'free' },
+            { cmd: ',listproduk', aliases: [',addproduk', ',addstok', ',hapusproduk', ',hapusstok', ',proses', ',done'], desc: 'Manajemen produk & status order manual', tier: 'free' },
+            { cmd: ',autobeli', aliases: [',autoorder', ',beliproduk'], desc: 'Beli produk digital otomatis via saldo/QRIS', tier: 'free' },
+            { cmd: ',saldo', aliases: [',topupsaldo', ',cekinvoice'], desc: 'Cek & isi saldo toko serta riwayat invoice QRIS', tier: 'free' },
             { cmd: ',topup', aliases: [',beli', ',bukti'], desc: 'Top-up token harian via QRIS dinamis', tier: 'free' },
             { cmd: ',premium', aliases: [], desc: 'Info & aktivasi status VIP Premium', tier: 'free' },
             { cmd: ',jadibot', aliases: [',stopbot'], desc: 'Sewa/jalankan sub-bot di nomormu sendiri', tier: 'free' },
@@ -306,6 +357,10 @@ const CATEGORIES = [
             { cmd: ',mood', aliases: [',resetmood'], desc: 'Lihat/reset mood AI Shiroko', tier: 'owner' },
             { cmd: ',setpixai', aliases: [], desc: 'Pasang token PixAI manual ke pool', tier: 'owner' },
             { cmd: ',acc', aliases: [',tolak'], desc: 'Setujui atau tolak bukti pembayaran/registrasi', tier: 'owner' },
+            { cmd: ',accinvoice', aliases: [',testgopay'], desc: 'Konfirmasi invoice QRIS & cek status GoBiz', tier: 'owner' },
+            { cmd: ',addsewa', aliases: [',delsewa', ',listsewa'], desc: 'Kelola masa sewa grup secara manual', tier: 'owner' },
+            { cmd: ',addsaldo', aliases: [',kurangsaldo'], desc: 'Tambah atau kurangi saldo toko user', tier: 'owner' },
+            { cmd: ',bcsub', aliases: [], desc: 'Broadcast ke grup yang mengaktifkan ,subscribe', tier: 'owner' },
             { cmd: ',cabut_role', aliases: [], desc: 'Cabut role LMS user', tier: 'owner' },
             { cmd: ',alarmstatus', aliases: [',aktifkanalarm', ',matikanalarm', ',maafshiroko'], desc: 'Kontrol alarm subuh & pengingat', tier: 'owner' }
         ]

@@ -552,12 +552,27 @@ async function extractStickerPngThumb(webpBuffer, size = 64) {
         .toBuffer();
 }
 
+async function imageToCircleStickerBuffer(inputBuffer, options = {}) {
+    const packName = options.packName || 'Dibuat oleh';
+    const authorName = options.authorName || 'Bot Shiroko';
+    const quality = Number(options.quality || 86);
+    const circleSvg = Buffer.from('<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg"><circle cx="256" cy="256" r="252" fill="#fff"/></svg>');
+    const webpBuffer = await sharp(inputBuffer)
+        .resize(512, 512, { fit: 'cover', position: 'centre' })
+        .ensureAlpha()
+        .composite([{ input: circleSvg, blend: 'dest-in' }])
+        .webp({ quality })
+        .toBuffer();
+    return tambahMetadataStiker(webpBuffer, packName, authorName);
+}
+
 module.exports = {
     DEFAULT_MAX_ANIM_WEBP_BYTES,
     MAX_SAUDIO_INPUT_BYTES,
     MAX_SAUDIO_VIDEO_SECONDS,
     tambahMetadataStiker,
     imageToStickerBuffer,
+    imageToCircleStickerBuffer,
     stickerWebpToPngBuffer,
     isAnimatedWebp,
     runFfmpeg,

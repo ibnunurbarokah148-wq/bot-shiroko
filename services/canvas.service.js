@@ -785,6 +785,297 @@ async function renderSnakesLaddersBoard(players = [], snakes = {}, ladders = {})
     return canvas.toBuffer('image/png');
 }
 
+async function renderMusicCard({ title = 'Unknown Track', artist = 'Unknown Artist', album = 'Shiroko Player', coverBuffer = null, duration = '03:45', elapsed = '01:28' } = {}) {
+    const width = 900;
+    const height = 340;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, '#0f172a');
+    grad.addColorStop(0.55, '#1e293b');
+    grad.addColorStop(1, '#0c4a6e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Cover art square
+    ctx.save();
+    roundRectPath(ctx, 36, 36, 268, 268, 22);
+    ctx.clip();
+    if (Buffer.isBuffer(coverBuffer) && coverBuffer.length > 0) {
+        try {
+            const img = await loadImage(coverBuffer);
+            const scale = Math.max(268 / img.width, 268 / img.height);
+            ctx.drawImage(img, 36 + (268 - img.width * scale) / 2, 36 + (268 - img.height * scale) / 2, img.width * scale, img.height * scale);
+        } catch {
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(36, 36, 268, 268);
+        }
+    } else {
+        const coverGrad = ctx.createLinearGradient(36, 36, 304, 304);
+        coverGrad.addColorStop(0, '#38bdf8');
+        coverGrad.addColorStop(1, '#6366f1');
+        ctx.fillStyle = coverGrad;
+        ctx.fillRect(36, 36, 268, 268);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 84px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🎵', 170, 170);
+    }
+    ctx.restore();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('NOW PLAYING • SHIROKO HI-FI', 340, 74);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(String(title).slice(0, 26), 340, 126);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '24px sans-serif';
+    ctx.fillText(String(artist).slice(0, 32), 340, 166);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(String(album).slice(0, 38), 340, 200);
+
+    // Progress bar
+    const barX = 340;
+    const barY = 246;
+    const barW = 510;
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    roundRectPath(ctx, barX, barY, barW, 10, 5);
+    ctx.fill();
+
+    ctx.fillStyle = '#38bdf8';
+    roundRectPath(ctx, barX, barY, Math.round(barW * 0.42), 10, 5);
+    ctx.fill();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(String(elapsed), barX, 282);
+    ctx.textAlign = 'right';
+    ctx.fillText(String(duration), barX + barW, 282);
+
+    return canvas.toBuffer('image/png');
+}
+
+async function renderShipCard({ name1 = 'User 1', name2 = 'User 2', avatar1 = null, avatar2 = null, percent = 75, verdict = '' } = {}) {
+    const width = 900;
+    const height = 420;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, '#3b0764');
+    grad.addColorStop(0.5, '#831843');
+    grad.addColorStop(1, '#1e1b4b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    roundRectPath(ctx, 28, 28, width - 56, height - 56, 28);
+    ctx.fill();
+
+    await drawCircularAvatar(ctx, avatar1, 185, 195, 86, name1.slice(0, 1).toUpperCase(), '#f472b6');
+    await drawCircularAvatar(ctx, avatar2, 715, 195, 86, name2.slice(0, 1).toUpperCase(), '#38bdf8');
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fbcfe8';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('COMPATIBILITY METER', 450, 74);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.fillText(`${percent}%`, 450, 200);
+
+    const status = verdict || (percent >= 85 ? 'Jodoh Banget! 💖' : percent >= 60 ? 'Cocok & Serasi ✨' : percent >= 35 ? 'Lumayan Nyambung 🙂' : 'Teman Aja Dulu 😅');
+    ctx.fillStyle = '#f9a8d4';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(status, 450, 245);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(String(name1).slice(0, 18), 185, 326);
+    ctx.fillText(String(name2).slice(0, 18), 715, 326);
+
+    return canvas.toBuffer('image/png');
+}
+
+async function renderOverlayEffect({ imageBuffer, effect = 'wanted' } = {}) {
+    if (!Buffer.isBuffer(imageBuffer) || !imageBuffer.length) throw new Error('Gambar tidak valid.');
+    const mode = String(effect || 'wanted').toLowerCase();
+    const img = await loadImage(imageBuffer);
+
+    if (mode === 'wanted') {
+        const width = 620;
+        const height = 820;
+        const canvas = createCanvas(width, height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#e7d3ad';
+        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = '#5b3a1a';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(20, 20, width - 40, height - 40);
+
+        ctx.fillStyle = '#3b220d';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 74px serif';
+        ctx.fillText('WANTED', width / 2, 112);
+        ctx.font = 'bold 26px serif';
+        ctx.fillText('DEAD OR ALIVE', width / 2, 152);
+
+        const boxX = 75, boxY = 180, boxW = 470, boxH = 440;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(boxX, boxY, boxW, boxH);
+        ctx.clip();
+        const scale = Math.max(boxW / img.width, boxH / img.height);
+        ctx.drawImage(img, boxX + (boxW - img.width * scale) / 2, boxY + (boxH - img.height * scale) / 2, img.width * scale, img.height * scale);
+        ctx.fillStyle = 'rgba(112, 66, 20, 0.25)';
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.restore();
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+        ctx.fillStyle = '#3b220d';
+        ctx.font = 'bold 34px serif';
+        ctx.fillText('ABYDOS BOUNTY', width / 2, 685);
+        ctx.font = 'bold 42px serif';
+        ctx.fillText('$ 500,000,000', width / 2, 745);
+        return canvas.toBuffer('image/png');
+    }
+
+    const size = 640;
+    const canvas = createCanvas(size, size);
+    const ctx = canvas.getContext('2d');
+    const scale = Math.max(size / img.width, size / img.height);
+    ctx.drawImage(img, (size - img.width * scale) / 2, (size - img.height * scale) / 2, img.width * scale, img.height * scale);
+
+    if (mode === 'wasted') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.fillRect(0, size / 2 - 68, size, 136);
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 84px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('WASTED', size / 2, size / 2);
+        return canvas.toBuffer('image/png');
+    }
+
+    // triggered
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.28)';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, size - 108, size, 108);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TRIGGERED', size / 2, size - 54);
+    return canvas.toBuffer('image/png');
+}
+
+async function renderFakeNotifWa({ name = 'Shiroko', message = 'Halo Sensei!', time = 'Sekarang', avatarBuffer = null } = {}) {
+    const width = 920;
+    const height = 220;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = '#1e293b';
+    roundRectPath(ctx, 24, 24, width - 48, height - 48, 28);
+    ctx.fill();
+
+    await drawCircularAvatar(ctx, avatarBuffer, 96, 110, 44, name.slice(0, 1).toUpperCase(), '#22c55e');
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#22c55e';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('WhatsApp', 164, 66);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(time).slice(0, 20), width - 56, 66);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillText(String(name).slice(0, 28), 164, 106);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '22px sans-serif';
+    ctx.fillText(String(message).slice(0, 56), 164, 148);
+
+    return canvas.toBuffer('image/png');
+}
+
+async function renderCertificate({ title = 'SERTIFIKAT PENGHARGAAN', recipient = 'Sensei', reason = 'Atas dedikasi dan kontribusi luar biasa.', dateText = '' } = {}) {
+    const width = 1000;
+    const height = 680;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#fffdf7';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(24, 24, width - 48, height - 48);
+
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(42, 42, width - 84, height - 84);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0369a1';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('ABYDOS ACADEMY • OFFICIAL CERTIFICATE', width / 2, 112);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 46px serif';
+    ctx.fillText(String(title).toUpperCase().slice(0, 32), width / 2, 178);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '22px sans-serif';
+    ctx.fillText('Diberikan dengan hormat kepada:', width / 2, 245);
+
+    ctx.fillStyle = '#0284c7';
+    ctx.font = 'bold 54px serif';
+    ctx.fillText(String(recipient).slice(0, 26), width / 2, 326);
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(220, 352);
+    ctx.lineTo(780, 352);
+    ctx.stroke();
+
+    ctx.fillStyle = '#334155';
+    ctx.font = '24px sans-serif';
+    const lines = wrapTextLines(ctx, reason, 720, 3);
+    lines.forEach((line, idx) => {
+        ctx.fillText(line, width / 2, 412 + idx * 34);
+    });
+
+    const dateLabel = dateText || new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'long' });
+    ctx.fillStyle = '#64748b';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(`Diterbitkan: ${dateLabel}`, 240, 585);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('Sunaookami Shiroko', 760, 585);
+
+    return canvas.toBuffer('image/png');
+}
+
 module.exports = {
     renderBlueArchiveLogo,
     renderProfileCard,
@@ -794,5 +1085,10 @@ module.exports = {
     renderIqcCard,
     renderFakeTweet,
     renderFakeChat,
-    renderSnakesLaddersBoard
+    renderSnakesLaddersBoard,
+    renderMusicCard,
+    renderShipCard,
+    renderOverlayEffect,
+    renderFakeNotifWa,
+    renderCertificate
 };

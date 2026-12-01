@@ -2,8 +2,9 @@
 // COMMAND: STORE MANUAL GRUP (Tanpa Auto-QRIS)
 // Handler: ,list, ,addlist, ,editlist, ,hapuslist, ,addproduk, ,addstok, ,listproduk, ,proses, ,done
 // ==========================================
-const { dbStoreLists, dbStoreProducts } = require('../config/db');
+const { dbStoreLists, dbStoreProducts, dbSaldo, getCoreNumber } = require('../config/db');
 const groupService = require('../services/group.service');
+const paymentService = require('../services/payment.service');
 
 async function handle(ctx) {
     const { sock, from, senderId, isGroup, isOwner, textClean, textLower, reply, isQuoted, quotedText } = ctx;
@@ -108,6 +109,149 @@ async function handle(ctx) {
             ? `✅ *PESANAN SELESAI (DONE)*\n\n📦 *Detail:* ${detail.slice(0, 300)}\n🕒 *Waktu:* ${nowWib} WIB\n\nTerima kasih sudah berbelanja! 🙏`
             : `⏳ *PESANAN SEDANG DIPROSES*\n\n📦 *Detail:* ${detail.slice(0, 300)}\n🕒 *Waktu:* ${nowWib} WIB\n\nMohon tunggu sebentar ya kak! ✨`;
         await reply(statusText);
+        return true;
+    }
+
+    // ,hapusproduk <kode>
+    if (cmd === ',hapusproduk') {
+        if (!(await canManage())) { await reply('❌ Hanya admin/Owner.'); return true; }
+        const code = body.trim().toLowerCase();
+        const prods = { ...(dbStoreProducts[storeScope] || {}) };
+        if (!code || !prods[code]) { await reply(`Produk \`${code || '-'}\` tidak ditemukan.`); return true; }
+        delete prods[code];
+        dbStoreProducts[storeScope] = prods;
+        await reply(`✅ Produk \`${code}\` dihapus dari katalog.`);
+        return true;
+    }
+
+    // ,hapusstok <kode> <nomor>
+    if (cmd === ',hapusstok') {
+        if (!(await canManage())) { await reply('❌ Hanya admin/Owner.'); return true; }
+        const [codeRaw, indexRaw] = body.split(/\s+/).filter(Boolean);
+        const code = String(codeRaw || '').toLowerCase();
+        const idx = parseInt(indexRaw, 10) - 1;
+        const prods = { ...(dbStoreProducts[storeScope] || {}) };
+        if (!prods[code]) { await reply(`Produk \`${code || '-'}\` tidak ditemukan.`); return true; }
+        const stock = [...(prods[code].stock || [])];
+        if (!Number.isInteger(idx) || idx < 0 || idx >= stock.length) {
+            await reply(`Format: *,hapusstok <kode> <nomor_urutan>* (1..${stock.length || 1}).`);
+            return true;
+        }
+        stock.splice(idx, 1);
+        prods[code].stock = stock;
+        dbStoreProducts[storeScope] = prods;
+        await reply(`✅ Stok ke-${idx + 1} produk \`${code}\` dihapus. Sisa stok: *${stock.length}*.`);
+        return true;
+    }
+
+    // ,addsaldo & ,kurangsaldo (Owner)
+    if (cmd === ',addsaldo' || cmd === ',kurangsaldo') {
+        if (!isOwner) { await reply('❌ Khusus Owner.'); return true; }
+        const mentioned = ctx.mentionedJid?.[0];
+        const segs = body.split(/\s+/).filter(Boolean);
+        const amountRaw = segs.length >= 2 ? segs[segs.length - 1] : '';
+        const targetRaw = mentioned || segs[0];
+        const targetCore = getCoreNumber(targetRaw);
+        const amount = parseInt(String(amountRaw).replace(/\D/g, ''), 10);
+        if (!targetCore || !Number.isFinite(amount) || amount <= 0) {
+            await reply(`Format: *${cmd} <@user|nomor> <nominal>*`);
+            return true;
+        }
+        const current = Number(dbSaldo[targetCore] || 0);
+        if (cmd === ',addsaldo') {
+            dbSaldo[targetCore] = current + amount;
+            await reply(`✅ Saldo \`${targetCore}\` ditambah *+Rp ${amount.toLocaleString('id-ID')}*.\nTotal saldo: *Rp ${dbSaldo[targetCore].toLocaleString('id-ID')}*.`);
+        } else {
+            if (current < amount) {
+                await reply(`❌ Saldo \`${targetCore}\` hanya Rp ${current.toLocaleString('id-ID')}.`);
+                return true;
+            }
+            dbSaldo[targetCore] = current - amount;
+            await reply(`✅ Saldo \`${targetCore}\` dikurangi *-Rp ${amount.toLocaleString('id-ID')}*.\nSisa saldo: *Rp ${dbSaldo[targetCore].toLocaleString('id-ID')}*.`);
+        }
+        return true;
+    }
+
+    // ,autobeli <kode> [qty]
+    if ([',autobeli', ',autoorder', ',beliproduk'].includes(cmd)) {
+        const segs = body.split(/\s+/).filter(Boolean);
+        const code = String(segs[0] || '').toLowerCase();
+        const qty = Math.max(1, Math.min(20, parseInt(segs[1], 10) || 1));
+        if (!code) {
+            await reply('🛒 Format: *,autobeli <kode_produk> [jumlah]*\nLihat daftar produk dengan *,listproduk*.');
+            return true;
+        }
+        const prods = { ...(dbStoreProducts[storeScope] || {}) };
+        const prod = prods[code];
+        if (!prod) {
+            await reply(`❌ Produk \`${code}\` tidak ditemukan. Cek *,listproduk*.`);
+            return true;
+        }
+        const stock = Array.isArray(prod.stock) ? prod.stock : [];
+        if (stock.length < qty) {
+            await reply(`❌ Stok produk *${prod.name}* tidak cukup (tersedia: ${stock.length}, diminta: ${qty}).`);
+            return true;
+        }
+        const unitPrice = Number(prod.price || 0);
+        const total = unitPrice * qty;
+        const coreSender = getCoreNumber(senderId) || senderId;
+        const currentSaldo = Number(dbSaldo[coreSender] || 0);
+
+        if (currentSaldo >= total) {
+            const delivered = stock.slice(0, qty);
+            prod.stock = stock.slice(qty);
+            prods[code] = prod;
+            dbStoreProducts[storeScope] = prods;
+            dbSaldo[coreSender] = currentSaldo - total;
+
+            const dmText =
+                `🛒 *PESANAN AUTO-ORDER BERHASIL*\n\n` +
+                `• *Produk:* ${prod.name} (\`${code}\`)\n` +
+                `• *Jumlah:* ${qty}x\n` +
+                `• *Total:* Rp ${total.toLocaleString('id-ID')}\n` +
+                `• *Sisa Saldo:* Rp ${dbSaldo[coreSender].toLocaleString('id-ID')}\n\n` +
+                `🔑 *Data / Stok:*\n${delivered.map((item, i) => `${i + 1}. ${item}`).join('\n')}`;
+
+            try {
+                await sock.sendMessage(senderId, { text: dmText });
+            } catch {}
+
+            if (isGroup) {
+                await reply(`✅ Pembelian *${prod.name} (x${qty})* berhasil! Detail produk telah dikirim ke chat pribadi (PM) kamu. Sisa saldo: *Rp ${dbSaldo[coreSender].toLocaleString('id-ID')}*.`);
+            } else {
+                await reply(dmText);
+            }
+            return true;
+        }
+
+        if (process.env.STATIC_QRIS && total > 0) {
+            try {
+                const { invoice, dynamicQris } = paymentService.createInvoice({
+                    userId: senderId,
+                    chatId: from,
+                    type: 'autoorder',
+                    payload: { scope: storeScope, code, qty },
+                    baseAmount: total
+                });
+                const cardBuffer = await paymentService.renderQrisCardBuffer({
+                    qrisString: dynamicQris,
+                    title: `${prod.name} (x${qty})`,
+                    subtitle: `Auto-Order Toko (${code})`,
+                    baseAmount: invoice.baseAmount,
+                    uniqueCode: invoice.uniqueCode,
+                    totalAmount: invoice.totalAmount,
+                    invoiceId: invoice.id,
+                    expiresAt: invoice.expiresAt
+                });
+                await sock.sendMessage(from, {
+                    image: cardBuffer,
+                    caption: `🛒 *INVOICE AUTO-ORDER*\nSaldo tidak cukup (saldo: Rp ${currentSaldo.toLocaleString('id-ID')}).\n🧾 Invoice: \`${invoice.id}\`\n💳 Total QRIS: *Rp ${invoice.totalAmount.toLocaleString('id-ID')}*`
+                }, { quoted: ctx.msg });
+                return true;
+            } catch {}
+        }
+
+        await reply(`❌ Saldo tidak mencukupi (dibutuhkan *Rp ${total.toLocaleString('id-ID')}*, saldo kamu *Rp ${currentSaldo.toLocaleString('id-ID')}*).\nIsi saldo dulu via *,topupsaldo ${total}* atau hubungi Owner.`);
         return true;
     }
 

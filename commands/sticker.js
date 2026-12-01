@@ -17,6 +17,7 @@ const {
     MAX_SAUDIO_VIDEO_SECONDS,
     tambahMetadataStiker,
     imageToStickerBuffer,
+    imageToCircleStickerBuffer,
     stickerWebpToPngBuffer,
     isAnimatedWebp,
     probeMediaDurationSeconds,
@@ -388,6 +389,28 @@ async function handle(ctx) {
     // ==========================================
     // 1. QUOTE CHAT TO STICKER (,qc)
     // ==========================================
+    if ([',circle', ',stikerbulat'].includes(command)) {
+        const visual = resolveVisualMedia(isQuoted ? quotedMsg : null) || resolveVisualMedia(normalizedMessage || msg.message);
+        if (!visual || visual.kind === 'video') {
+            await reply('⭕ Kirim atau reply foto dengan caption *,circle* untuk membuat stiker bulat!');
+            return true;
+        }
+        if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token limit habis.'); return true; }
+        try {
+            const rawBuf = await downloadMediaBaileys(visual.node, visual.dlType);
+            const pngBuf = visual.kind === 'sticker' ? await stickerWebpToPngBuffer(rawBuf) : rawBuf;
+            const webp = await imageToCircleStickerBuffer(pngBuf, {
+                packName: 'Circle Sticker',
+                authorName: msg.pushName || 'Bot Shiroko'
+            });
+            await sock.sendMessage(from, { sticker: webp }, { quoted: msg });
+        } catch (err) {
+            kembalikanLimit(senderId);
+            await reply(`❌ Gagal membuat stiker bulat: ${err.message}`);
+        }
+        return true;
+    }
+
     if ([',qc', ',quotechat', ',quotesticker'].includes(command)) {
         const raw = textClean.slice(command.length).trim();
         const subParts = raw.split(/\s+/);

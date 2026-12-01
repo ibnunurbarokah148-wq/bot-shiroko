@@ -23,7 +23,16 @@ const EFFECTS = {
     reverse: { label: 'Reverse', filter: 'areverse' },
     echo: { label: 'Echo', filter: 'aecho=0.8:0.9:500:0.4' },
     reverb: { label: 'Reverb', filter: 'aecho=0.8:0.88:60:0.4' },
-    earrape: { label: 'Earrape', filter: 'volume=12dB,acrusher=level_in=4:level_out=8:bits=8:mode=log:aa=1' }
+    earrape: { label: 'Earrape', filter: 'volume=12dB,acrusher=level_in=4:level_out=8:bits=8:mode=log:aa=1' },
+    chorus: { label: 'Chorus', filter: 'chorus=0.7:0.9:55:0.4:0.25:2' },
+    flanger: { label: 'Flanger', filter: 'flanger' },
+    tremolo: { label: 'Tremolo', filter: 'tremolo=f=5:d=0.8' },
+    distortion: { label: 'Distortion', filter: 'acrusher=level_in=8:level_out=18:bits=8:mode=log:aa=1' },
+    pitch: { label: 'Pitch Up', filter: 'asetrate=44100*1.15,aresample=44100' },
+    apulsator: { label: 'Auto Pulsator', filter: 'apulsator=hz=0.25' },
+    blown: { label: 'Blown Bass', filter: 'acrusher=.1:1:64:0:log' },
+    smooth: { label: 'Smooth Lo-Fi', filter: 'lowpass=f=4500,acompressor=threshold=-20dB:ratio=3:attack=20:release=250' },
+    fat: { label: 'Fat Warm', filter: 'equalizer=f=120:width_type=o:width=2:g=10,aecho=0.8:0.88:40:0.3' }
 };
 
 function runFfmpeg(args) {

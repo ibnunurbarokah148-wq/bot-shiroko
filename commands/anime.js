@@ -6,6 +6,7 @@ const axios = require('axios');
 const FormData = require('form-data');
 const sharp = require('sharp');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
+const animeInfoService = require('../services/anime-info.service');
 
 let baCharacterCache = null;
 let lastBaCacheTime = 0;
@@ -217,6 +218,90 @@ async function handle(ctx) {
             console.error('[WHATANIME] Error:', error.message);
             kembalikanLimit(senderId);
             await reply('Nn... Gagal mengidentifikasi anime. Server Trace.moe sedang padat.');
+        }
+        return true;
+    }
+
+    // ==========================================
+    // 3. ANIME SCHEDULE, SEASON, TOP, INFO & MANGA
+    // ==========================================
+    if ([',anischedule', ',jadwalanime'].includes(command)) {
+        try {
+            const res = await animeInfoService.getAnimeSchedule(query);
+            if (!res.items.length) {
+                await reply(`📅 Tidak ada jadwal rilis anime ditemukan untuk *${res.day}*.`);
+                return true;
+            }
+            const lines = res.items.map((a, i) => `${i + 1}. *${a.title}* (${a.broadcast?.string || '-'})`);
+            await reply(`📅 *JADWAL RILIS ANIME (${res.day.toUpperCase()})*\n\n${lines.join('\n')}`);
+        } catch (err) {
+            await reply(`❌ Gagal mengambil jadwal anime: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',animeseason') {
+        try {
+            const list = await animeInfoService.getAnimeSeasonNow(12);
+            if (!list.length) { await reply('📺 Data anime musim ini sedang kosong.'); return true; }
+            const lines = list.map((a, i) => `${i + 1}. *${a.title}* ⭐ ${a.score || '-'} (${a.episodes || '?'} eps)`);
+            await reply(`📺 *ANIME ONGOING MUSIM INI*\n\n${lines.join('\n')}`);
+        } catch (err) {
+            await reply(`❌ Gagal memuat anime musim ini: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (command === ',topanime') {
+        try {
+            const list = await animeInfoService.getTopAnime(12);
+            if (!list.length) { await reply('🏆 Data top anime tidak tersedia.'); return true; }
+            const lines = list.map((a, i) => `${i + 1}. *${a.title}* — ⭐ *${a.score || '-'}*`);
+            await reply(`🏆 *TOP ANIME (MyAnimeList)*\n\n${lines.join('\n')}`);
+        } catch (err) {
+            await reply(`❌ Gagal memuat top anime: ${err.message}`);
+        }
+        return true;
+    }
+
+    if ([',animeinfo', ',anilist'].includes(command)) {
+        if (!query) { await reply('🎬 Format: *,animeinfo <judul anime>*'); return true; }
+        try {
+            const m = await animeInfoService.searchAniList(query);
+            const title = m.title?.romaji || m.title?.english || query;
+            const desc = String(m.description || '').replace(/<[^>]+>/g, '').slice(0, 380);
+            const caption =
+                `🎬 *${title}*${m.title?.native ? ` (${m.title.native})` : ''}\n\n` +
+                `• *Format:* ${m.format || '-'} | *Status:* ${m.status || '-'}\n` +
+                `• *Episode:* ${m.episodes || '?'} | *Skor:* ${m.averageScore ? `${m.averageScore}/100` : '-'}\n` +
+                `• *Rilis:* ${m.season || ''} ${m.seasonYear || ''}\n` +
+                `• *Genre:* ${(m.genres || []).join(', ') || '-'}\n` +
+                `• *URL:* ${m.siteUrl}\n\n` +
+                `_${desc}${desc.length >= 380 ? '...' : ''}_`;
+            if (m.coverImage?.large) {
+                try {
+                    const imgRes = await axios.get(m.coverImage.large, { responseType: 'arraybuffer', timeout: 12000 });
+                    await sock.sendMessage(from, { image: Buffer.from(imgRes.data), caption }, { quoted: msg });
+                    return true;
+                } catch {}
+            }
+            await reply(caption);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
+        }
+        return true;
+    }
+
+    if ([',komik', ',mangasearch'].includes(command)) {
+        if (!query) { await reply('📖 Format: *,komik <judul manga>*'); return true; }
+        try {
+            const list = await animeInfoService.searchMangaDex(query);
+            const lines = list.slice(0, 6).map((m, i) =>
+                `${i + 1}. *${m.title}* (${m.status}, ${m.year})\n   _${m.tags.join(', ') || '-'}_\n   🔗 ${m.url}`
+            );
+            await reply(`📖 *HASIL PENCARIAN MANGADEX: ${query}*\n\n${lines.join('\n\n')}`);
+        } catch (err) {
+            await reply(`❌ ${err.message}`);
         }
         return true;
     }

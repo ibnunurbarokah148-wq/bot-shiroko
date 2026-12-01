@@ -41,6 +41,8 @@ function getSettings(groupJid) {
         antiviewonce: false,
         antitagsw: false,
         antivirtex: false,
+        autodl: false,
+        autosticker: false,
         slowmodeSeconds: 0,
         rulesText: '',
         mutedUsers: {},

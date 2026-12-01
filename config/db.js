@@ -211,6 +211,12 @@ const dbGroupSchedules = createJsonProxy('group_schedules');
 const dbUserImagePrefs = createJsonProxy('user_image_prefs');
 const dbStoreLists = createJsonProxy('store_lists');
 const dbStoreProducts = createJsonProxy('store_products');
+const dbSaldo = createDbProxy('user_saldo', 'amount');
+const dbGroupSewa = createJsonProxy('group_sewa');
+const dbUserNotes = createJsonProxy('user_notes');
+const dbBirthdays = createJsonProxy('user_birthdays');
+const dbBroadcastSubs = createJsonProxy('broadcast_subs');
+const dbPaymentInvoices = createJsonProxy('payment_invoices');
 const dbPremium = createPremiumProxy();
 const dbPanitia = createPanitiaProxy();
 
@@ -275,6 +281,7 @@ function kembalikanLimit(targetID, amount = 1) {
 module.exports = {
     dbLimit, dbRole, dbAIRole, dbTugas, dbPanitia, dbCoba, dbJadibot, dbPremium, dbOutfit, dbAFK, dbGroupSettings, dbGroupWarnings, dbProfile, dbTodos,
     dbGroupAbsen, dbGroupChatStats, dbGroupCustomReplies, dbStickerCommands, dbGroupSchedules, dbUserImagePrefs, dbStoreLists, dbStoreProducts,
+    dbSaldo, dbGroupSewa, dbUserNotes, dbBirthdays, dbBroadcastSubs, dbPaymentInvoices,
     simpanDB, simpanRole, simpanTugas, simpanPanitia, simpanCoba, simpanJadibot, simpanPremium,
     getCoreNumber, // Re-export dari utils/helpers untuk kemudahan
     cekDanPotongLimit, kembalikanLimit

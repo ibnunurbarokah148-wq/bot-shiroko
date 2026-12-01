@@ -210,6 +210,42 @@ async function initDatabase() {
             data TEXT
         )
     `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS user_saldo (
+            id TEXT PRIMARY KEY,
+            amount INTEGER DEFAULT 0
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS group_sewa (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS user_notes (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS user_birthdays (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS broadcast_subs (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
+    db.run(`
+        CREATE TABLE IF NOT EXISTS payment_invoices (
+            id TEXT PRIMARY KEY,
+            data TEXT
+        )
+    `);
 
     // Migrasi jika tabel lama terlanjur dibuat dengan kolom 'key'
     try {

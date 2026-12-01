@@ -4,8 +4,10 @@
 // ==========================================
 const fs = require('fs');
 const { ID_OWNER, DAFTAR_PAKET, JATAH_HARIAN } = require('../config/constants');
-const { dbLimit, dbRole, simpanDB, simpanRole, getCoreNumber } = require('../config/db');
+const { dbLimit, dbRole, dbSaldo, dbPaymentInvoices, simpanDB, simpanRole, getCoreNumber } = require('../config/db');
 const state = require('../config/state');
+const paymentService = require('../services/payment.service');
+const sewaService = require('../services/sewa.service');
 
 function toWhatsAppJid(identifier) {
     const value = String(identifier || '').trim();
@@ -43,13 +45,267 @@ async function handle(ctx) {
         state.sesiTopup[senderId] = { token: paket.token, harga: paket.harga };
 
         try {
+            const { invoice, dynamicQris } = paymentService.createInvoice({
+                userId: senderId,
+                chatId: from,
+                type: 'topup',
+                payload: { token: paket.token },
+                baseAmount: paket.harga
+            });
+            const autoVerify = paymentService.isAutoVerifyEnabled();
+            const verifyNote = autoVerify
+                ? '⚡ Pembayaran akan *terverifikasi otomatis* jika transfer sesuai nominal persis.\nAtau balas struk dengan *,bukti* jika ingin verifikasi manual.'
+                : 'Jika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.';
+            const teks = `Nn... Sensei memilih paket *${paket.token} Token* seharga *Rp ${paket.harga.toLocaleString('id-ID')}*.\n🧾 *Invoice:* \`${invoice.id}\`${invoice.uniqueCode > 0 ? `\n🔢 *Kode Unik:* +Rp ${invoice.uniqueCode}\n💳 *Total Transfer:* *Rp ${invoice.totalAmount.toLocaleString('id-ID')}*` : ''}\n\nSilakan scan QRIS di atas.\n\n${verifyNote}`;
+
+            if (dynamicQris) {
+                try {
+                    const cardBuffer = await paymentService.renderQrisCardBuffer({
+                        qrisString: dynamicQris,
+                        title: `Top-Up ${paket.token} Token`,
+                        subtitle: 'Logistik Amunisi Shiroko',
+                        baseAmount: invoice.baseAmount,
+                        uniqueCode: invoice.uniqueCode,
+                        totalAmount: invoice.totalAmount,
+                        invoiceId: invoice.id,
+                        expiresAt: invoice.expiresAt
+                    });
+                    await sock.sendMessage(from, { image: cardBuffer, caption: teks }, { quoted: msg });
+                    return true;
+                } catch {}
+            }
             const { sendDynamicQris } = require('../utils/qris');
-            let teks = `Nn... Sensei memilih paket *${paket.token} Token* seharga *Rp ${paket.harga.toLocaleString('id-ID')}*.\n\nSilakan scan QRIS di atas (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
-            await sendDynamicQris({ sock, from, amount: paket.harga, caption: teks });
+            await sendDynamicQris({ sock, from, amount: invoice.totalAmount, caption: teks, quoted: msg });
         } catch (err) {
             console.error('Error generating dynamic QRIS for Topup:', err.message);
             await reply('Nn... Terjadi kegagalan saat membuat kode QRIS otomatis. Silakan lapor ke Komandan.');
         }
+        return true;
+    }
+
+    // ==========================================
+    // SALDO TOKO, TOPUPSALDO & INVOICE
+    // ==========================================
+    const cmd = textLower.split(/\s+/)[0];
+    const body = textClean.slice(cmd.length).trim();
+
+    if (cmd === ',saldo') {
+        const core = getCoreNumber(senderId) || senderId;
+        const saldo = Number(dbSaldo[core] || 0);
+        await reply(`💰 *SALDO TOKO SHIROKO*\n\nSaldo Sensei: *Rp ${saldo.toLocaleString('id-ID')}*\n\nIsi saldo dengan *,topupsaldo <nominal>* atau gunakan untuk *,autobeli <kode>*.`);
+        return true;
+    }
+
+    if (cmd === ',topupsaldo') {
+        const amount = parseInt(String(body || '').replace(/\D/g, ''), 10);
+        if (!Number.isFinite(amount) || amount < 1000 || amount > 5000000) {
+            await reply('💳 Format: *,topupsaldo <nominal>*\nMinimal Rp 1.000, maksimal Rp 5.000.000.\nContoh: *,topupsaldo 15000*');
+            return true;
+        }
+        if (!process.env.STATIC_QRIS) {
+            await reply('⚠️ STATIC_QRIS belum dikonfigurasi oleh Owner. Hubungi Owner untuk isi saldo manual via *,addsaldo*.');
+            return true;
+        }
+        try {
+            const { invoice, dynamicQris } = paymentService.createInvoice({
+                userId: senderId,
+                chatId: from,
+                type: 'saldo',
+                payload: { amount },
+                baseAmount: amount
+            });
+            const cardBuffer = await paymentService.renderQrisCardBuffer({
+                qrisString: dynamicQris,
+                title: 'Top-Up Saldo Toko',
+                subtitle: `Nominal Rp ${amount.toLocaleString('id-ID')}`,
+                baseAmount: invoice.baseAmount,
+                uniqueCode: invoice.uniqueCode,
+                totalAmount: invoice.totalAmount,
+                invoiceId: invoice.id,
+                expiresAt: invoice.expiresAt
+            });
+            const verifyInfo = paymentService.isAutoVerifyEnabled()
+                ? '⚡ Terverifikasi otomatis setelah transfer sesuai nominal persis.'
+                : `Kirim bukti ke Owner dengan menyebutkan Invoice \`${invoice.id}\`.`;
+            await sock.sendMessage(from, {
+                image: cardBuffer,
+                caption: `💳 *INVOICE TOP-UP SALDO*\n🧾 ID: \`${invoice.id}\`\n💰 Total Bayar: *Rp ${invoice.totalAmount.toLocaleString('id-ID')}*\n\n${verifyInfo}`
+            }, { quoted: msg });
+        } catch (err) {
+            await reply(`❌ Gagal membuat invoice QRIS: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (cmd === ',cekinvoice') {
+        paymentService.expireOverdueInvoices();
+        if (body) {
+            const inv = dbPaymentInvoices[body.trim().toUpperCase()] || dbPaymentInvoices[body.trim()];
+            if (!inv) {
+                await reply(`🧾 Invoice \`${body.trim()}\` tidak ditemukan.`);
+                return true;
+            }
+            const coreSender = getCoreNumber(senderId);
+            if (!isOwner && getCoreNumber(inv.userId) !== coreSender) {
+                await reply('❌ Kamu hanya dapat melihat invoice milikmu sendiri.');
+                return true;
+            }
+            await reply(
+                `🧾 *DETAIL INVOICE ${inv.id}*\n\n` +
+                `• *Tipe:* ${inv.type}\n` +
+                `• *Status:* ${String(inv.status).toUpperCase()}\n` +
+                `• *Total:* Rp ${Number(inv.totalAmount).toLocaleString('id-ID')}\n` +
+                `• *Dibuat:* ${sewaService.formatWib(inv.createdAt)}`
+            );
+            return true;
+        }
+        const list = paymentService.listUserInvoices(senderId).slice(0, 8);
+        if (!list.length) {
+            await reply('🧾 Belum ada riwayat invoice.');
+            return true;
+        }
+        const lines = list.map(i => `• \`${i.id}\` [${i.type}] — Rp ${Number(i.totalAmount).toLocaleString('id-ID')} (*${i.status}*)`);
+        await reply(`🧾 *INVOICE TERAKHIR KAMU*\n\n${lines.join('\n')}`);
+        return true;
+    }
+
+    if (cmd === ',accinvoice') {
+        if (!isOwner) { await reply('Nn... Khusus Owner.'); return true; }
+        const invId = body.trim();
+        if (!invId) { await reply('Format: *,accinvoice <INV-...>*'); return true; }
+        const res = await paymentService.confirmInvoice(invId, { sock, verifiedBy: 'owner_manual' });
+        if (!res.ok) {
+            await reply(`❌ Gagal konfirmasi invoice \`${invId}\`: ${res.reason}`);
+            return true;
+        }
+        await reply(`✅ Invoice \`${invId}\` berhasil dikonfirmasi manual dan diproses.`);
+        return true;
+    }
+
+    if (cmd === ',testgopay') {
+        if (!isOwner) { await reply('Nn... Khusus Owner.'); return true; }
+        if (!paymentService.isGobizConfigured()) {
+            await reply('⚠️ GoBiz belum dikonfigurasi. Isi `GOBIZ_ACCESS_TOKEN` atau `GOBIZ_EMAIL` & `GOBIZ_PASSWORD` di `.env`.');
+            return true;
+        }
+        const mutations = await paymentService.fetchGobizMutations();
+        const pending = paymentService.listPendingInvoices();
+        await reply(
+            `💳 *STATUS GOBIZ MERCHANT*\n\n` +
+            `• *Konfigurasi:* Aktif\n` +
+            `• *Mutasi 2 jam terakhir:* ${mutations.length} transaksi\n` +
+            `• *Invoice Pending:* ${pending.length}`
+        );
+        return true;
+    }
+
+    // ==========================================
+    // SEWA GRUP (,sewa, ,ceksewa, ,addsewa, ,delsewa, ,listsewa)
+    // ==========================================
+    if (cmd === ',sewa') {
+        const plan = sewaService.SEWA_PLANS[body];
+        if (!plan) {
+            const lines = Object.values(sewaService.SEWA_PLANS).map(
+                p => `• *Paket ${p.id}:* ${p.name} — *Rp ${p.price.toLocaleString('id-ID')}*`
+            );
+            await reply(
+                `🏠 *LAYANAN SEWA BOT GRUP SHIROKO*\n\n${lines.join('\n')}\n\n` +
+                (isGroup
+                    ? `Ketik *,sewa <nomor_paket>* di grup ini untuk membuat invoice QRIS.\nCek masa aktif dengan *,ceksewa*.`
+                    : `Jalankan *,sewa <nomor_paket>* di dalam grup yang ingin disewa.`)
+            );
+            return true;
+        }
+        if (!isGroup) {
+            await reply('🏠 Jalankan *,sewa <paket>* di dalam grup tujuan.');
+            return true;
+        }
+        if (!process.env.STATIC_QRIS) {
+            await reply(`🏠 Paket *${plan.name}* (Rp ${plan.price.toLocaleString('id-ID')}).\nHubungi Owner untuk aktivasi manual dengan *,addsewa ${plan.days}*.`);
+            return true;
+        }
+        try {
+            const { invoice, dynamicQris } = paymentService.createInvoice({
+                userId: senderId,
+                chatId: from,
+                type: 'sewa',
+                payload: { groupJid: from, days: plan.days, planName: plan.name },
+                baseAmount: plan.price
+            });
+            const cardBuffer = await paymentService.renderQrisCardBuffer({
+                qrisString: dynamicQris,
+                title: plan.name,
+                subtitle: 'Aktivasi Sewa Bot Grup',
+                baseAmount: invoice.baseAmount,
+                uniqueCode: invoice.uniqueCode,
+                totalAmount: invoice.totalAmount,
+                invoiceId: invoice.id,
+                expiresAt: invoice.expiresAt
+            });
+            await sock.sendMessage(from, {
+                image: cardBuffer,
+                caption: `🏠 *INVOICE SEWA GRUP*\n📦 *Paket:* ${plan.name}\n🧾 *Invoice:* \`${invoice.id}\`\n💳 *Total:* *Rp ${invoice.totalAmount.toLocaleString('id-ID')}*`
+            }, { quoted: msg });
+        } catch (err) {
+            await reply(`❌ Gagal membuat invoice sewa: ${err.message}`);
+        }
+        return true;
+    }
+
+    if (cmd === ',ceksewa') {
+        const targetGc = body.includes('@g.us') ? body : (isGroup ? from : '');
+        if (!targetGc) {
+            await reply('🏠 Gunakan perintah ini di grup atau sertakan JID grup.');
+            return true;
+        }
+        const rec = sewaService.getSewa(targetGc);
+        if (!rec) {
+            await reply('🏠 Grup ini belum terdaftar memiliki masa sewa.');
+            return true;
+        }
+        const remaining = rec.expiresAt - Date.now();
+        await reply(
+            `🏠 *STATUS SEWA GRUP*\n\n` +
+            `• *Paket:* ${rec.planName || '-'}\n` +
+            `• *Status:* ${remaining > 0 ? '✅ Aktif' : '❌ Kedaluwarsa'}\n` +
+            `• *Sisa Waktu:* ${sewaService.formatRemaining(remaining)}\n` +
+            `• *Berakhir:* ${sewaService.formatWib(rec.expiresAt)}`
+        );
+        return true;
+    }
+
+    if (cmd === ',addsewa') {
+        if (!isOwner) { await reply('Nn... Khusus Owner.'); return true; }
+        const parts = body.split(/\s+/).filter(Boolean);
+        const days = parseInt(parts[0], 10);
+        const targetGc = parts[1] && parts[1].includes('@g.us') ? parts[1] : (isGroup ? from : '');
+        if (!days || days <= 0 || !targetGc) {
+            await reply('Format: *,addsewa <jumlah_hari> [groupJid]*');
+            return true;
+        }
+        const rec = sewaService.addSewa(targetGc, days, { addedBy: senderId, planName: `Manual ${days} Hari` });
+        await reply(`✅ Sewa grup \`${targetGc}\` ditambah *${days} hari*.\nBerakhir: *${sewaService.formatWib(rec.expiresAt)}*`);
+        return true;
+    }
+
+    if (cmd === ',delsewa') {
+        if (!isOwner) { await reply('Nn... Khusus Owner.'); return true; }
+        const targetGc = body.includes('@g.us') ? body : (isGroup ? from : '');
+        if (!targetGc) { await reply('Format: *,delsewa [groupJid]*'); return true; }
+        const ok = sewaService.removeSewa(targetGc);
+        await reply(ok ? `✅ Data sewa grup \`${targetGc}\` dihapus.` : '❌ Data sewa grup tidak ditemukan.');
+        return true;
+    }
+
+    if (cmd === ',listsewa') {
+        if (!isOwner) { await reply('Nn... Khusus Owner.'); return true; }
+        const list = sewaService.listSewa();
+        if (!list.length) {
+            await reply('🏠 Belum ada grup yang terdaftar dalam data sewa.');
+            return true;
+        }
+        const lines = list.map((s, i) => `${i + 1}. \`${s.groupJid}\`\n   ${s.active ? '✅' : '❌'} ${sewaService.formatRemaining(s.remainingMs)} (${sewaService.formatWib(s.expiresAt)})`);
+        await reply(`🏠 *DAFTAR SEWA GRUP (${list.length})*\n\n${lines.join('\n')}`);
         return true;
     }
 

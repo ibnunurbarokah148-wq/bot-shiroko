@@ -153,6 +153,10 @@ const data = require('../commands/data');
 const minecraft = require('../commands/minecraft');
 const group = require('../commands/group');
 const games = require('../commands/games');
+const htmlGames = require('../commands/html-games');
+const werewolf = require('../commands/werewolf');
+const productivity = require('../commands/productivity');
+const stalker = require('../commands/stalker');
 const profile = require('../commands/profile');
 const reminder = require('../commands/reminder');
 const xpService = require('../services/xp.service');
@@ -162,6 +166,62 @@ const { recordActivity } = require('../services/activity.service');
 
 const processedMessageIds = new Map();
 const MESSAGE_DEDUPE_TTL = 5 * 60 * 1000;
+const autoStickerCooldowns = new Map();
+const autoDlCooldowns = new Map();
+const AUTO_DL_URL_REGEX = /https?:\/\/(?:(?:www\.|m\.|vm\.|vt\.)?tiktok\.com|(?:www\.)?instagram\.com\/(?:reel|p|tv|stories)|(?:www\.|m\.)?facebook\.com|fb\.watch|(?:www\.)?(?:x|twitter)\.com|(?:www\.)?capcut\.com|youtu\.be|(?:www\.)?youtube\.com\/(?:watch|shorts)|pin\.it|(?:www\.)?pinterest\.com\/pin)\/[^\s<>"{}|\\^`[\]]+/i;
+
+function damerauLevenshtein(a, b) {
+    const al = a.length;
+    const bl = b.length;
+    if (!al) return bl;
+    if (!bl) return al;
+    const matrix = Array.from({ length: al + 1 }, () => Array(bl + 1).fill(0));
+    for (let i = 0; i <= al; i++) matrix[i][0] = i;
+    for (let j = 0; j <= bl; j++) matrix[0][j] = j;
+    for (let i = 1; i <= al; i++) {
+        for (let j = 1; j <= bl; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            matrix[i][j] = Math.min(
+                matrix[i - 1][j] + 1,
+                matrix[i][j - 1] + 1,
+                matrix[i - 1][j - 1] + cost
+            );
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                matrix[i][j] = Math.min(matrix[i][j], matrix[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    return matrix[al][bl];
+}
+
+function findDidYouMean(typedCmd, isOwner = false) {
+    const raw = String(typedCmd || '').trim().toLowerCase();
+    if (!raw.startsWith(',') || raw.length < 3 || !/^,[a-z0-9_-]+$/i.test(raw)) return null;
+    const bare = raw.slice(1);
+    const catalog = require('../config/command-catalog');
+    const { similarity } = require('../utils/similarity');
+    const commands = catalog.getAllCommands(Boolean(isOwner));
+    const threshold = bare.length <= 5 ? 0.65 : 0.58;
+
+    let best = null;
+    for (const item of commands) {
+        const candidates = [item.cmd, ...(item.aliases || [])];
+        for (const cand of candidates) {
+            const candLower = String(cand || '').toLowerCase();
+            if (!candLower.startsWith(',')) continue;
+            if (candLower === raw) return null;
+            const candBare = candLower.slice(1);
+            const maxLen = Math.max(bare.length, candBare.length) || 1;
+            const editScore = 1 - (damerauLevenshtein(bare, candBare) / maxLen);
+            const bigramScore = similarity(bare, candBare);
+            const score = Math.max(editScore, bigramScore);
+            if (score >= threshold && (!best || score > best.score)) {
+                best = { cmd: candLower, desc: item.desc, score };
+            }
+        }
+    }
+    return best;
+}
 
 function wasAlreadyProcessed(messageId) {
     if (!messageId) return false;
@@ -509,6 +569,38 @@ function registerMessageHandler(sock, isJadibot = false) {
         }
 
         // ==========================================
+        // AUTO-STICKER GRUP (OPT-IN)
+        // ==========================================
+        if (isGroup && !textClean && (msgType === 'imageMessage' || msgType === 'videoMessage')) {
+            try {
+                const groupService = require('../services/group.service');
+                const settings = groupService.getSettings(from);
+                const videoSec = Number(normalizedMessage.videoMessage?.seconds || 0);
+                if (settings.autosticker && (msgType === 'imageMessage' || (videoSec > 0 && videoSec <= 10))) {
+                    const cdKey = `${from}:${senderId}`;
+                    const lastAt = autoStickerCooldowns.get(cdKey) || 0;
+                    if (Date.now() - lastAt >= 5000) {
+                        autoStickerCooldowns.set(cdKey, Date.now());
+                        const stickerUtils = require('../utils/sticker');
+                        if (msgType === 'imageMessage') {
+                            const buf = await downloadMediaBaileys(normalizedMessage.imageMessage, 'image');
+                            const webp = await stickerUtils.imageToStickerBuffer(buf, { packName: 'Auto Sticker', authorName: 'Bot Shiroko' });
+                            await sock.sendMessage(from, { sticker: webp }, { quoted: msg });
+                            return;
+                        } else if (typeof stickerUtils.videoToStickerBuffer === 'function') {
+                            const buf = await downloadMediaBaileys(normalizedMessage.videoMessage, 'video');
+                            const webp = await stickerUtils.videoToStickerBuffer(buf, { packName: 'Auto Sticker', authorName: 'Bot Shiroko' });
+                            await sock.sendMessage(from, { sticker: webp }, { quoted: msg });
+                            return;
+                        }
+                    }
+                }
+            } catch (err) {
+                console.warn('[AUTO-STICKER] Gagal konversi otomatis:', err.message);
+            }
+        }
+
+        // ==========================================
         // HANDLER KHUSUS GHOST MODE (,kepo)
         // ==========================================
         if (textLower === ',kepo' || textLower === ',snipe') {
@@ -587,7 +679,10 @@ function registerMessageHandler(sock, isJadibot = false) {
             if (await topup.handle(ctx)) return;
             if (await panitia.handle(ctx)) return;
             if (await group.handle(ctx)) return;
+            if (await productivity.handle(ctx)) return;
             if (await profile.handle(ctx)) return;
+            if (await werewolf.handle(ctx)) return;
+            if (await htmlGames.handle(ctx)) return;
             if (await games.handle(ctx)) return;
             if (await general.handle(ctx)) return;
             if (await akademik.handle(ctx)) return;
@@ -595,6 +690,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             if (await sticker.handle(ctx)) return;
             if (await audio.handle(ctx)) return;
             if (await tools.handle(ctx)) return;
+            if (await stalker.handle(ctx)) return;
             if (await islamic.handle(ctx)) return;
             if (await canvas.handle(ctx)) return;
             if (await anime.handle(ctx)) return;
@@ -605,8 +701,35 @@ function registerMessageHandler(sock, isJadibot = false) {
             if (await minecraft.handle(ctx)) return;
             if (await social.handle(ctx)) return;
             if (isGroup && textClean && !textLower.startsWith(',')) {
-                const customReply = require('../services/group.service').matchCustomReply(from, textClean);
+                const groupService = require('../services/group.service');
+                const settings = groupService.getSettings(from);
+                if (settings.autodl) {
+                    const urlMatch = textClean.match(AUTO_DL_URL_REGEX);
+                    if (urlMatch) {
+                        const lastDl = autoDlCooldowns.get(from) || 0;
+                        if (Date.now() - lastDl >= 8000) {
+                            autoDlCooldowns.set(from, Date.now());
+                            const dlText = `,dl ${urlMatch[0]}`;
+                            await downloader.handle({
+                                ...ctx,
+                                text: dlText,
+                                textClean: dlText,
+                                textLower: dlText.toLowerCase()
+                            });
+                            return;
+                        }
+                    }
+                }
+                const customReply = groupService.matchCustomReply(from, textClean);
                 if (customReply) { await reply(customReply); return; }
+            }
+            if (textClean.startsWith(',')) {
+                const typedCmd = textClean.split(/\s+/)[0].toLowerCase();
+                const suggestion = findDidYouMean(typedCmd, isOwner);
+                if (suggestion) {
+                    await reply(`Nn... Perintah *${typedCmd}* tidak dikenal.\nMaksud Sensei *${suggestion.cmd}* (${suggestion.desc})?\nKetik *,carifitur <kata>* untuk mencari perintah lain.`);
+                    return;
+                }
             }
             if (await ai.handle(ctx)) return;  // HARUS TERAKHIR — punya catch-all chat
         } catch (error) {
@@ -639,5 +762,6 @@ module.exports = {
     unwrapMessage,
     getPrimaryMessageType,
     mergeQuotedMessages,
-    hasDownloadableMedia
+    hasDownloadableMedia,
+    findDidYouMean
 };

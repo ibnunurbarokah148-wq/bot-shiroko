@@ -620,6 +620,22 @@ async function handle(ctx) {
         await sock.sendMessage(from, { text: messageText, mentions }, { quoted: msg });
         return true;
     }
+    if ([',autodl', ',autosticker'].some(p => textLower === p || textLower.startsWith(p + ' '))) {
+        if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
+        const isAutoDl = textLower.startsWith(',autodl');
+        const key = isAutoDl ? 'autodl' : 'autosticker';
+        const label = isAutoDl ? 'Auto-Download link sosmed' : 'Auto-Sticker media';
+        const arg = textLower.split(/\s+/)[1];
+        const current = Boolean(groupService.getSettings(from)[key]);
+        if (!['on', 'off'].includes(arg)) {
+            await reply(`⚙️ Status *${label}*: *${current ? 'ON' : 'OFF'}*\nGunakan: *,${key} on* atau *,${key} off*`);
+            return true;
+        }
+        await groupService.saveSettings(from, { [key]: arg === 'on' });
+        await reply(`✅ *${label}* di grup ini sekarang *${arg.toUpperCase()}*.`);
+        return true;
+    }
+
     if ([',closegc', ',opengc'].includes(textLower)) {
         if (await adminOnly()) { await reply('Nn... Perintah ini hanya untuk admin grup.'); return true; }
         if (!(await groupService.isBotAdmin(sock, from).catch(() => false))) { await reply('Nn... Bot harus menjadi admin grup.'); return true; }

@@ -26,6 +26,9 @@ const watchdog = require('./services/watchdog.service');
 const autoBio = require('./services/auto-bio.service');
 const bmkgWatcher = require('./services/bmkg-watcher.service');
 const groupService = require('./services/group.service');
+const paymentService = require('./services/payment.service');
+const sewaService = require('./services/sewa.service');
+const birthdayService = require('./services/birthday.service');
 const commandCatalog = require('./config/command-catalog');
 
 // Services (auto-init saat di-require: Pixiv login, AI memory cleanup)
@@ -226,6 +229,15 @@ bmkgWatcher.init();
 cron.schedule('* * * * *', () => {
     groupService.tickGroupSchedules(getSocket()).catch(() => {});
 }, { timezone: 'Asia/Jakarta' });
+cron.schedule('*/10 * * * *', () => {
+    sewaService.tickSewaExpiry(getSocket()).catch(() => {});
+}, { timezone: 'Asia/Jakarta' });
+cron.schedule('5 0 * * *', () => {
+    birthdayService.tickBirthdayWishes(getSocket()).catch(() => {});
+}, { timezone: 'Asia/Jakarta' });
+cron.schedule('0 7 * * *', () => {
+    birthdayService.tickBirthdayWishes(getSocket()).catch(() => {});
+}, { timezone: 'Asia/Jakarta' });
 
 // ==========================================
 // EXPRESS API (Laporan Minecraft / Webhook)
@@ -270,6 +282,19 @@ function requireApiKey(req, res) {
 
 app.get('/', (req, res) => {
     res.send('🐺 Bot Shiroko aktif.');
+});
+
+app.post('/api/payment/webhook', async (req, res) => {
+    if (!requireApiKey(req, res)) return;
+    try {
+        const result = await paymentService.handleWebhookPayload(req.body || {}, getSocket());
+        if (!result.ok) {
+            return res.status(404).json({ status: 'error', reason: result.reason });
+        }
+        return res.json({ status: 'ok', invoiceId: result.invoice?.id });
+    } catch (err) {
+        return res.status(500).json({ status: 'error', message: err.message });
+    }
 });
 
 // ==========================================
@@ -730,6 +755,7 @@ async function gracefulShutdown(signal) {
     try { flushPendingSave(); } catch (error) { console.error('[SHUTDOWN] Gagal menyimpan database:', error.message); }
     try { if (activeSocket) activeSocket.end(undefined); } catch (_) { }
     try { reminderService.stop(); } catch (_) { }
+    try { paymentService.stopWatcher(); } catch (_) { }
     try { if (global.discordClient?.destroy) global.discordClient.destroy(); } catch (_) { }
     await new Promise(resolve => server.close(() => resolve()));
     process.exit(0);
@@ -744,6 +770,7 @@ initDatabase().then(async () => {
     console.log('[STARTUP] Database SQLite berhasil diinisialisasi.');
     startBackupScheduler();
     try { reminderService.init(); } catch (error) { console.error('[REMINDER] Gagal inisialisasi reminder:', error.message); }
+    try { paymentService.startWatcher(getSocket); } catch (error) { console.error('[PAYMENT] Gagal start watcher:', error.message); }
 
     // Koneksi WhatsApp diprioritaskan; pekerjaan pemeliharaan dijalankan paralel
     // agar migrasi/cleanup tidak menahan proses pairing atau reconnect WA.
