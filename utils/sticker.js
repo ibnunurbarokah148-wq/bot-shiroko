@@ -104,6 +104,7 @@ async function cleanupFiles(paths) {
 }
 
 const DEFAULT_MAX_ANIM_WEBP_BYTES = 480 * 1024;
+const DEFAULT_MAX_AUDIO_SECONDS = 30;
 
 async function encodeAnimatedWebpWithLadder(inPath, outPath, presets, maxSize) {
     const targetBytes = Math.max(64 * 1024, maxSize - 512);
@@ -224,7 +225,7 @@ async function convertAudioToOpusBuffer(inputBuffer, options = {}) {
     if (!Buffer.isBuffer(inputBuffer) || inputBuffer.length === 0) {
         throw new Error('Buffer audio kosong.');
     }
-    const maxSeconds = Number(options.maxSeconds) > 0 ? Number(options.maxSeconds) : 10;
+    const maxSeconds = Number(options.maxSeconds) > 0 ? Number(options.maxSeconds) : DEFAULT_MAX_AUDIO_SECONDS;
 
     const inPath = makeTempFilePath('saudio_aud_in', 'bin');
     const outPath = makeTempFilePath('saudio_aud_out', 'ogg');

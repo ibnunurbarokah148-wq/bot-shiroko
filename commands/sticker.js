@@ -217,7 +217,7 @@ async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, s
     if (!visual || !audioSource) {
         await reply(
             `🔊 *SOUND STICKER MAKER (,saudio)* 🎵\n\n` +
-            `Nn... Format penggunaan:\n` +
+            `Nn... Format penggunaan (maks. audio 30 detik):\n` +
             `1️⃣ *Reply stiker/foto/video* dengan:\n` +
             `   \`,saudio <URL Audio MP3/OGG>\`\n` +
             `2️⃣ *Reply audio/VN* lalu kirim foto/video dengan caption:\n` +
@@ -263,7 +263,7 @@ async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, s
         }
 
         const { buffer: opusBuffer, seconds: opusSeconds } = await convertAudioToOpusBuffer(rawAudioBuffer, {
-            maxSeconds: 10
+            maxSeconds: 30
         });
 
         const [stickerMedia, audioMedia] = await Promise.all([

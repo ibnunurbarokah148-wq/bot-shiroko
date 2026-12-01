@@ -605,6 +605,8 @@ const { dbTodos } = require('../config/db');
     const sharpLib = require('sharp');
     const saudioTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-saudio-test-'));
     let sampleMp4Buf;
+    let longAudioBuf;
+    let widePng;
     try {
         const sampleMp4Path = path.join(saudioTmpDir, 'sample.mp4');
         await stickerUtils.runFfmpeg([
@@ -632,7 +634,7 @@ const { dbTodos } = require('../config/db');
         const animMeta = await sharpLib(webpAnimBuf).metadata();
         assert.strictEqual(animMeta.width, animMeta.height, 'videoToStickerBuffer harus menghasilkan rasio 1:1');
 
-        const widePng = await sharpLib({
+        widePng = await sharpLib({
             create: { width: 300, height: 150, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } }
         }).png().toBuffer();
         const staticSquareWebp = await stickerUtils.imageToStickerBuffer(widePng);
@@ -643,23 +645,37 @@ const { dbTodos } = require('../config/db');
         const pngThumbBuf = await stickerUtils.extractStickerPngThumb(webpAnimBuf, 64);
         assert.deepStrictEqual(pngThumbBuf.subarray(0, 4), Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'extractStickerPngThumb harus menghasilkan PNG valid');
 
-        const opusRes = await stickerUtils.convertAudioToOpusBuffer(sampleMp4Buf, { maxSeconds: 10 });
+        const opusRes = await stickerUtils.convertAudioToOpusBuffer(sampleMp4Buf, { maxSeconds: 30 });
         assert.strictEqual(opusRes.buffer.subarray(0, 4).toString('ascii'), 'OggS', 'convertAudioToOpusBuffer harus menghasilkan OGG Opus valid');
         assert(opusRes.seconds >= 1, 'convertAudioToOpusBuffer harus mengembalikan durasi >= 1 detik');
+
+        const midAudioPath = path.join(saudioTmpDir, 'mid.wav');
+        await stickerUtils.runFfmpeg([
+            '-hide_banner',
+            '-loglevel', 'error',
+            '-y',
+            '-f', 'lavfi', '-i', 'sine=f=440:d=25',
+            midAudioPath
+        ], 30000);
+        const midAudioBuf = fs.readFileSync(midAudioPath);
+        const fullTwentyFiveRes = await stickerUtils.convertAudioToOpusBuffer(midAudioBuf, { maxSeconds: 30 });
+        assert.strictEqual(fullTwentyFiveRes.buffer.subarray(0, 4).toString('ascii'), 'OggS');
+        assert.strictEqual(fullTwentyFiveRes.seconds, 25, 'convertAudioToOpusBuffer maxSeconds=30 harus mempertahankan durasi 25 detik');
+        assert(fullTwentyFiveRes.buffer.length < 130 * 1024, 'convertAudioToOpusBuffer 24k voip 25 detik harus < 130 KB');
 
         const longAudioPath = path.join(saudioTmpDir, 'long.wav');
         await stickerUtils.runFfmpeg([
             '-hide_banner',
             '-loglevel', 'error',
             '-y',
-            '-f', 'lavfi', '-i', 'sine=f=440:d=8',
+            '-f', 'lavfi', '-i', 'sine=f=440:d=35',
             longAudioPath
         ], 30000);
-        const longAudioBuf = fs.readFileSync(longAudioPath);
-        const fullTenRes = await stickerUtils.convertAudioToOpusBuffer(longAudioBuf, { maxSeconds: 10 });
-        assert.strictEqual(fullTenRes.buffer.subarray(0, 4).toString('ascii'), 'OggS');
-        assert.strictEqual(fullTenRes.seconds, 8, 'convertAudioToOpusBuffer maxSeconds=10 harus mempertahankan durasi 8 detik');
-        assert(fullTenRes.buffer.length < 40 * 1024, 'convertAudioToOpusBuffer 24k voip 8 detik harus < 40 KB');
+        longAudioBuf = fs.readFileSync(longAudioPath);
+        const defaultThirtyRes = await stickerUtils.convertAudioToOpusBuffer(longAudioBuf);
+        assert.strictEqual(defaultThirtyRes.buffer.subarray(0, 4).toString('ascii'), 'OggS');
+        assert.strictEqual(defaultThirtyRes.seconds, 30, 'convertAudioToOpusBuffer default harus membatasi durasi 30 detik');
+        assert(defaultThirtyRes.buffer.length < 150 * 1024, 'convertAudioToOpusBuffer 24k voip 30 detik harus < 150 KB');
 
         const cappedOpus = await stickerUtils.convertAudioToOpusBuffer(longAudioBuf, { maxSeconds: 5 });
         assert.strictEqual(cappedOpus.buffer.subarray(0, 4).toString('ascii'), 'OggS');
@@ -766,6 +782,33 @@ const { dbTodos } = require('../config/db');
         assert.strictEqual(wrapRelayCalls[0].opts?.additionalAttributes?.mediatype, 'sticker');
         const wrappedDecoded = proto.Message.decode(proto.Message.encode(wrapRelayCalls[0].payload).finish());
         assert.strictEqual(wrappedDecoded.audioStickerMessage?.message?.stickerMessage?.audioMessage?.ptt, true);
+
+        // Mode 2: self imageMessage + quoted audioMessage berdurasi 35 detik -> dipotong ke 30 detik
+        const mode2RelayCalls = [];
+        mockSock.relayMessage = async (jid, payload, opts) => {
+            mode2RelayCalls.push({ jid, payload, opts });
+        };
+        const mode2Handled = await isolatedSticker.handle({
+            sock: mockSock,
+            msg: {
+                key: { id: 'saudio-m2', remoteJid: mockUser },
+                message: { imageMessage: { caption: ',saudio', mimetype: 'image/png' } }
+            },
+            normalizedMessage: { imageMessage: { caption: ',saudio', mimetype: 'image/png' } },
+            from: mockUser,
+            senderId: mockUser,
+            textClean: ',saudio',
+            isQuoted: true,
+            quotedMsg: { audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true } },
+            quotedType: 'audioMessage',
+            reply: async () => {},
+            downloadMediaBaileys: async (_node, dlType) => (dlType === 'audio' ? longAudioBuf : widePng)
+        });
+        assert.strictEqual(mode2Handled, true);
+        assert.strictEqual(mode2RelayCalls.length, 1);
+        const mode2Decoded = proto.Message.decode(proto.Message.encode(mode2RelayCalls[0].payload).finish());
+        assert.strictEqual(mode2Decoded.stickerMessage?.audioMessage?.ptt, true);
+        assert.strictEqual(mode2Decoded.stickerMessage?.audioMessage?.seconds, 30, 'Mode 2 ,saudio harus mendukung audio hingga 30 detik');
     } finally {
         require.cache[dbPath] = origDbCache;
         require.cache[stickerCmdPath] = origStickerCache;
