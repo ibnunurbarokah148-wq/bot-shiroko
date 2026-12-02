@@ -57,6 +57,7 @@ type config struct {
 	pairPhone    string
 	pairDisplay  string
 	ytdlpPath    string
+	ytdlpCookies string
 	ffmpegPath   string
 	musicMaxMB   int
 	musicMaxDur  time.Duration
@@ -188,6 +189,7 @@ func loadConfig() (config, error) {
 		pairPhone:    digits(env("CALL_PAIRING_PHONE", os.Getenv("WA_PHONE_NUMBER"))),
 		pairDisplay:  env("CALL_PAIRING_DISPLAY_NAME", "Chrome (Linux)"),
 		ytdlpPath:    env("CALL_YTDLP_PATH", "yt-dlp"),
+		ytdlpCookies: env("CALL_YTDLP_COOKIES", ""),
 		ffmpegPath:   env("CALL_FFMPEG_PATH", "ffmpeg"),
 		musicMaxMB:   intEnv("CALL_MUSIC_MAX_MB", 32),
 		musicMaxDur:  durationEnv("CALL_MUSIC_MAX_DURATION", 15*time.Minute),
@@ -443,11 +445,9 @@ func (s *server) musicCallHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.musicOnly = true
-	s.mu.Unlock()
-	s.attach(call, target, "ringing")
-	s.mu.Lock()
 	s.musicQueue = append(s.musicQueue, item)
 	s.mu.Unlock()
+	s.attach(call, target, "ringing")
 	writeJSON(w, http.StatusAccepted, map[string]any{"state": "ringing", "position": 0})
 }
 
@@ -469,11 +469,9 @@ func (s *server) startPendingMusicCall() {
 	}
 	s.mu.Lock()
 	s.musicOnly = true
-	s.mu.Unlock()
-	s.attach(call, next.target, "ringing")
-	s.mu.Lock()
 	s.musicQueue = append(s.musicQueue, next.item)
 	s.mu.Unlock()
+	s.attach(call, next.target, "ringing")
 }
 
 func (s *server) musicPlayHandler(w http.ResponseWriter, r *http.Request) {
@@ -691,12 +689,25 @@ func normalizeYouTubeURL(rawURL string) (string, error) {
 }
 
 func (s *server) downloadYouTube(ctx context.Context, rawURL string) (musicItem, error) {
-	if _, err := exec.LookPath(s.cfg.ytdlpPath); err != nil {
-		return musicItem{}, fmt.Errorf("yt-dlp tidak ditemukan di %q; install dengan: pip install -U yt-dlp", s.cfg.ytdlpPath)
-	}
 	canonicalURL, err := normalizeYouTubeURL(rawURL)
 	if err != nil {
 		return musicItem{}, err
+	}
+	item, ytErr := s.downloadYouTubeWithYtDlp(ctx, canonicalURL)
+	if ytErr == nil {
+		return item, nil
+	}
+	s.log.Warn().Err(ytErr).Msg("yt-dlp gagal; mencoba fallback API YouTube")
+	item, apiErr := s.downloadYouTubeViaAPI(ctx, canonicalURL)
+	if apiErr == nil {
+		return item, nil
+	}
+	return musicItem{}, fmt.Errorf("%v; fallback API: %v", ytErr, apiErr)
+}
+
+func (s *server) downloadYouTubeWithYtDlp(ctx context.Context, canonicalURL string) (musicItem, error) {
+	if _, err := exec.LookPath(s.cfg.ytdlpPath); err != nil {
+		return musicItem{}, fmt.Errorf("yt-dlp tidak ditemukan di %q; install dengan: pip install -U yt-dlp", s.cfg.ytdlpPath)
 	}
 	dir, err := youtubeTempDir(s.cfg.ytdlpPath)
 	if err != nil {
@@ -704,16 +715,23 @@ func (s *server) downloadYouTube(ctx context.Context, rawURL string) (musicItem,
 	}
 	defer os.RemoveAll(dir)
 	output := filepath.Join(dir, "audio.%(ext)s")
-	commandCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	commandCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	args := []string{
 		"--no-playlist", "--no-warnings", "--no-progress", "--restrict-filenames",
 		"--format", "bestaudio/best", "--extract-audio", "--audio-format", "wav", "--audio-quality", "0",
+		"--ffmpeg-location", s.cfg.ffmpegPath,
 		"--match-filter", fmt.Sprintf("duration <= %d", int(s.cfg.musicMaxDur.Seconds())),
 		"--max-filesize", fmt.Sprintf("%dM", s.cfg.musicMaxMB),
 		"--print", "after_move:filepath",
-		"--output", output, canonicalURL,
 	}
+	if nodePath, lookErr := exec.LookPath("node"); lookErr == nil {
+		args = append(args, "--js-runtimes", "node:"+nodePath)
+	}
+	if s.cfg.ytdlpCookies != "" && fileExists(s.cfg.ytdlpCookies) {
+		args = append(args, "--cookies", s.cfg.ytdlpCookies)
+	}
+	args = append(args, "--output", output, canonicalURL)
 	result := exec.CommandContext(commandCtx, s.cfg.ytdlpPath, args...)
 	result.Dir = dir
 	var stdout, stderr bytes.Buffer
@@ -757,7 +775,9 @@ func (s *server) downloadYouTube(ctx context.Context, rawURL string) (musicItem,
 		return musicItem{}, fmt.Errorf("yt-dlp tidak menghasilkan file audio (stdout=%q)", strings.TrimSpace(stdout.String()))
 	}
 	path := filepath.Join(os.TempDir(), fmt.Sprintf("shiroko-youtube-%d.wav", time.Now().UnixNano()))
-	if err := convertAudioFile(commandCtx, s.cfg.ffmpegPath, downloaded, path); err != nil {
+	convertCtx, cancelConvert := context.WithTimeout(ctx, 90*time.Second)
+	defer cancelConvert()
+	if err := convertAudioFile(convertCtx, s.cfg.ffmpegPath, downloaded, path); err != nil {
 		return musicItem{}, fmt.Errorf("konversi audio YouTube gagal: %w", err)
 	}
 	data, err := os.ReadFile(path)
@@ -776,6 +796,221 @@ func (s *server) downloadYouTube(ctx context.Context, rawURL string) (musicItem,
 		return musicItem{}, fmt.Errorf("decode YouTube gagal: %w", err)
 	}
 	return musicItem{source: &removeOnCloseSource{AudioSource: source, path: path}, path: path, format: "wav", url: canonicalURL}, nil
+}
+
+// downloadYouTubeViaAPI dipakai sebagai fallback saat yt-dlp diblokir YouTube
+// (mis. "Sign in to confirm you're not a bot" dari IP server).
+func (s *server) downloadYouTubeViaAPI(ctx context.Context, canonicalURL string) (musicItem, error) {
+	apiCtx, cancelAPI := context.WithTimeout(ctx, 45*time.Second)
+	defer cancelAPI()
+	apiURL := "https://my.izuka-api.xyz/api/downloader/ytmp4?url=" + url.QueryEscape(canonicalURL)
+	req, err := http.NewRequestWithContext(apiCtx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return musicItem{}, err
+	}
+	req.Header.Set("User-Agent", "ShirokoCall/1.0")
+	response, err := (&http.Client{Timeout: 45 * time.Second}).Do(req)
+	if err != nil {
+		return musicItem{}, fmt.Errorf("API YouTube tidak dapat dihubungi: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return musicItem{}, fmt.Errorf("API YouTube HTTP %d", response.StatusCode)
+	}
+	var payload struct {
+		Status bool `json:"status"`
+		Result struct {
+			Data struct {
+				Duration string `json:"duration"`
+				Medias   []struct {
+					Format string `json:"format"`
+					Locked bool   `json:"locked"`
+					URL    string `json:"url"`
+				} `json:"medias"`
+			} `json:"data"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&payload); err != nil {
+		return musicItem{}, fmt.Errorf("respons API YouTube tidak valid: %w", err)
+	}
+	if !payload.Status {
+		return musicItem{}, errors.New("API YouTube menolak permintaan")
+	}
+	if seconds, err := strconv.Atoi(strings.TrimSpace(payload.Result.Data.Duration)); err == nil && seconds > int(s.cfg.musicMaxDur.Seconds()) {
+		return musicItem{}, fmt.Errorf("video ditolak karena durasi melebihi batas %s", s.cfg.musicMaxDur)
+	}
+	audioURL := ""
+	audioExt := ".m4a"
+	for _, ext := range []string{".m4a", ".weba", ".opus", ".mp3"} {
+		for _, media := range payload.Result.Data.Medias {
+			if media.Locked || media.URL == "" {
+				continue
+			}
+			if strings.Contains(strings.ToLower(media.Format), ext) {
+				audioURL = media.URL
+				audioExt = ext
+				break
+			}
+		}
+		if audioURL != "" {
+			break
+		}
+	}
+	if audioURL == "" {
+		return musicItem{}, errors.New("API YouTube tidak menyediakan audio")
+	}
+	maxBytes := int64(s.cfg.musicMaxMB) << 20
+	downloadCtx, cancelDownload := context.WithTimeout(ctx, 90*time.Second)
+	defer cancelDownload()
+	data, err := s.downloadBytesRange(downloadCtx, audioURL, maxBytes)
+	if err != nil {
+		return musicItem{}, err
+	}
+	inputPath := filepath.Join(os.TempDir(), fmt.Sprintf("shiroko-youtube-api-%d%s", time.Now().UnixNano(), audioExt))
+	if err := os.WriteFile(inputPath, data, 0600); err != nil {
+		return musicItem{}, err
+	}
+	defer os.Remove(inputPath)
+	outputPath := filepath.Join(os.TempDir(), fmt.Sprintf("shiroko-youtube-api-%d.wav", time.Now().UnixNano()))
+	convertCtx, cancelConvert := context.WithTimeout(ctx, 90*time.Second)
+	defer cancelConvert()
+	if err := convertAudioFile(convertCtx, s.cfg.ffmpegPath, inputPath, outputPath); err != nil {
+		_ = os.Remove(outputPath)
+		return musicItem{}, fmt.Errorf("konversi audio YouTube gagal: %w", err)
+	}
+	source, err := meowcaller.WAVFile(outputPath)
+	if err != nil {
+		_ = os.Remove(outputPath)
+		return musicItem{}, fmt.Errorf("decode YouTube gagal: %w", err)
+	}
+	return musicItem{source: &removeOnCloseSource{AudioSource: source, path: outputPath}, path: outputPath, format: "wav", url: canonicalURL}, nil
+}
+
+// downloadBytesRange mengunduh audio secara bertahap dengan header Range per 1 MiB
+// untuk menghindari throttling bandwidth (~32 KB/s) dari server googlevideo.
+func (s *server) downloadBytesRange(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error) {
+	return downloadBytesRangeWithOptions(ctx, rawURL, maxBytes, s.cfg.musicMaxMB, false)
+}
+
+func downloadBytesRangeWithOptions(ctx context.Context, rawURL string, maxBytes int64, maxMB int, skipPrivateCheck bool) ([]byte, error) {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return nil, errors.New("URL audio YouTube tidak valid")
+	}
+	if !skipPrivateCheck {
+		if err := rejectPrivateURL(ctx, parsed); err != nil {
+			return nil, err
+		}
+	}
+	client := &http.Client{
+		Timeout: 30 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("terlalu banyak redirect")
+			}
+			if !skipPrivateCheck {
+				if err := rejectPrivateURL(req.Context(), req.URL); err != nil {
+					return err
+				}
+			}
+			if len(req.URL.String()) > 2048 {
+				return errors.New("redirect URL terlalu panjang")
+			}
+			return nil
+		},
+	}
+	const chunkSize int64 = 1 << 20
+	var buf bytes.Buffer
+	var offset int64
+	var totalSize int64
+	for {
+		end := offset + chunkSize - 1
+		if totalSize > 0 && end >= totalSize {
+			end = totalSize - 1
+		}
+		if maxBytes > 0 && offset+chunkSize > maxBytes {
+			// Tetap minta hingga maxBytes agar tidak memicu false limit jika ternyata file pas di batas
+			if end >= maxBytes {
+				end = maxBytes
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "ShirokoCall/1.0")
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", offset, end))
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("download audio YouTube gagal: %w", err)
+		}
+		if resp.StatusCode == http.StatusPartialContent {
+			if total, ok := parseContentRangeTotal(resp.Header.Get("Content-Range")); ok && total > 0 {
+				totalSize = total
+				if totalSize > maxBytes {
+					resp.Body.Close()
+					return nil, fmt.Errorf("file musik terlalu besar; batas %d MB", maxMB)
+				}
+			}
+			remaining := maxBytes - int64(buf.Len())
+			chunk, readErr := io.ReadAll(io.LimitReader(resp.Body, remaining+1))
+			resp.Body.Close()
+			if readErr != nil {
+				return nil, fmt.Errorf("download audio YouTube gagal: %w", readErr)
+			}
+			if int64(len(chunk)) > remaining {
+				return nil, fmt.Errorf("file musik terlalu besar; batas %d MB", maxMB)
+			}
+			buf.Write(chunk)
+			offset += int64(len(chunk))
+			if (totalSize > 0 && offset >= totalSize) || len(chunk) == 0 || (totalSize == 0 && int64(len(chunk)) < chunkSize) {
+				break
+			}
+			continue
+		}
+		if resp.StatusCode == http.StatusOK && offset == 0 {
+			if resp.ContentLength > maxBytes {
+				resp.Body.Close()
+				return nil, fmt.Errorf("file musik terlalu besar; batas %d MB", maxMB)
+			}
+			data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+			resp.Body.Close()
+			if readErr != nil {
+				return nil, fmt.Errorf("download audio YouTube gagal: %w", readErr)
+			}
+			if int64(len(data)) > maxBytes {
+				return nil, fmt.Errorf("file musik terlalu besar; batas %d MB", maxMB)
+			}
+			buf.Write(data)
+			break
+		}
+		if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && offset > 0 {
+			resp.Body.Close()
+			break
+		}
+		resp.Body.Close()
+		return nil, fmt.Errorf("download audio YouTube HTTP %d", resp.StatusCode)
+	}
+	if buf.Len() == 0 {
+		return nil, errors.New("audio YouTube kosong")
+	}
+	return buf.Bytes(), nil
+}
+
+func parseContentRangeTotal(header string) (int64, bool) {
+	_, rest, ok := strings.Cut(strings.TrimSpace(header), "/")
+	if !ok {
+		return 0, false
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" || rest == "*" {
+		return 0, false
+	}
+	total, err := strconv.ParseInt(rest, 10, 64)
+	if err != nil || total <= 0 {
+		return 0, false
+	}
+	return total, true
 }
 
 func youtubeTempDir(ytdlpPath string) (string, error) {
@@ -812,11 +1047,17 @@ func convertAudioFile(ctx context.Context, ffmpegPath, input, output string) err
 	)
 	log, err := command.CombinedOutput()
 	if err != nil {
-		message := strings.TrimSpace(string(log))
-		if len(message) > 300 {
-			message = message[len(message)-300:]
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fmt.Errorf("ffmpeg dihentikan: %w", ctxErr)
 		}
-		return errors.New(message)
+		message := strings.TrimSpace(string(log))
+		if len(message) > 600 {
+			message = message[len(message)-600:]
+		}
+		if message == "" {
+			return err
+		}
+		return fmt.Errorf("%v: %s", err, message)
 	}
 	return nil
 }

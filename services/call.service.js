@@ -48,7 +48,7 @@ function play(url) {
 }
 
 function startMusicCall(number, url) {
-    return request('post', '/call/music', { target: String(number || '').replace(/[^0-9+]/g, ''), url }, { timeout: 210000 });
+    return request('post', '/call/music', { target: String(number || '').replace(/[^0-9+]/g, ''), url }, { timeout: 300000 });
 }
 
 function pauseMusic(number) {
