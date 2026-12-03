@@ -11,6 +11,7 @@ const animeImageService = require('../services/anime-image.service');
 const { extractUrl } = require('./downloader');
 
 const TIKTOK_SESSION_TIMEOUT_MS = 120000;
+const WAIFU_SESSION_TTL_MS = 3 * 60 * 1000;
 
 function scheduleTikTokTimer(senderId, from, sock, timeoutMs = TIKTOK_SESSION_TIMEOUT_MS) {
     const timer = setTimeout(() => {
@@ -295,15 +296,23 @@ async function handle(ctx) {
     if (state.sesiWaifu[senderId]) {
         const sesi = state.sesiWaifu[senderId];
         const pilihan = textLower.trim();
+        const isReplyingSession = isQuoted && Boolean(sesi.msgIds?.has(quotedStanzaId));
 
-        if (pilihan.startsWith(',') && pilihan !== ',next' && pilihan !== ',batal') {
+        if (sesi.expiresAt && Date.now() > sesi.expiresAt) {
+            delete state.sesiWaifu[senderId];
+        } else if (pilihan.startsWith(',') && pilihan !== ',next' && pilihan !== ',batal') {
             delete state.sesiWaifu[senderId];
             // Jatuh ke handler command lain
         } else if (pilihan === 'batal' || pilihan === 'cancel' || pilihan === ',batal') {
             delete state.sesiWaifu[senderId];
             await reply('Nn... Pencarian gambar anime dibatalkan.');
             return true;
+        } else if (pilihan === ',next' && sesi.step !== 'viewing') {
+            sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+            await reply('Nn... Selesaikan pilihan sumber/tag terlebih dahulu sebelum memakai *,next*, atau ketik *batal*.');
+            return true;
         } else if (sesi.step === 'viewing') {
+            sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
             if (pilihan === ',next' || pilihan === 'next' || pilihan === 'lanjut') {
                 sesi.index += 1;
                 if (sesi.index >= sesi.items.length && sesi.hasMore) {
@@ -341,7 +350,7 @@ async function handle(ctx) {
                 return true;
             }
             // Jika user membalas pesan gambar tapi bukan ,next, abaikan sesi bila user tidak me-reply pesan sesi
-            if (!isQuoted || !sesi.msgIds?.has(quotedStanzaId)) {
+            if (!isReplyingSession) {
                 delete state.sesiWaifu[senderId];
                 // Jatuh ke handler lain (mis. chat AI biasa di PM)
             } else {
@@ -356,54 +365,77 @@ async function handle(ctx) {
             };
             const chosenGateway = gatewayMap[pilihan];
             if (!chosenGateway) {
-                await reply('Nn... Pilihan tidak valid. Balas dengan angka *1* (Pixiv), *2* (Zerochan), atau *3* (Danbooru).');
+                if (!isReplyingSession) {
+                    delete state.sesiWaifu[senderId];
+                    // Jatuh ke handler lain agar chat biasa tidak terus-menerus dicegat
+                } else {
+                    sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+                    await reply('Nn... Pilihan tidak valid. Balas dengan angka *1* (Pixiv), *2* (Zerochan), atau *3* (Danbooru).');
+                    return true;
+                }
+            } else {
+                sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+                try {
+                    await startTagDiscovery(ctx, sesi, chosenGateway);
+                } catch (err) {
+                    delete state.sesiWaifu[senderId];
+                    await reply(`Nn... Gagal menghubungi server ${chosenGateway}: ${err.message}`);
+                }
                 return true;
             }
-            try {
-                await startTagDiscovery(ctx, sesi, chosenGateway);
-            } catch (err) {
-                delete state.sesiWaifu[senderId];
-                await reply(`Nn... Gagal menghubungi server ${chosenGateway}: ${err.message}`);
-            }
-            return true;
         } else if (sesi.step === 'pick_tag') {
             const match = pilihan.match(/^(\d+)(?:\s+(sfw|nsfw))?$/i);
             if (!match) {
-                await reply(`Nn... Balas dengan nomor urut tag (1-${sesi.tags.length}), atau ketik *batal*.`);
+                if (!isReplyingSession) {
+                    delete state.sesiWaifu[senderId];
+                } else {
+                    sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+                    await reply(`Nn... Balas dengan nomor urut tag (1-${sesi.tags.length}), atau ketik *batal*.`);
+                    return true;
+                }
+            } else {
+                const idx = parseInt(match[1], 10) - 1;
+                const chosenTag = sesi.tags[idx];
+                if (!chosenTag) {
+                    sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+                    await reply(`Nn... Nomor tidak tersedia. Pilih angka 1 sampai ${sesi.tags.length}.`);
+                    return true;
+                }
+
+                sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+                const inlineMode = match[2]?.toLowerCase() || null;
+                if (sesi.gateway === 'zerochan') {
+                    return executeAnimeImageSearch(ctx, sesi, chosenTag, false);
+                }
+                if (inlineMode) {
+                    return executeAnimeImageSearch(ctx, sesi, chosenTag, inlineMode === 'nsfw');
+                }
+
+                sesi.step = 'pick_mode';
+                sesi.chosenTag = chosenTag;
+                const sent = await sock.sendMessage(from, {
+                    text: `Nn... Tag *${chosenTag.label}* dipilih.\nBalas dengan:\n1️⃣ *SFW* 🟢\n2️⃣ *NSFW* 🔴 _(Khusus VIP Premium)_\n\n_Ketik *batal* untuk membatalkan._`
+                }, { quoted: msg });
+                if (sent?.key?.id) sesi.msgIds.add(sent.key.id);
                 return true;
             }
-            const idx = parseInt(match[1], 10) - 1;
-            const chosenTag = sesi.tags[idx];
-            if (!chosenTag) {
-                await reply(`Nn... Nomor tidak tersedia. Pilih angka 1 sampai ${sesi.tags.length}.`);
-                return true;
-            }
-
-            const inlineMode = match[2]?.toLowerCase() || null;
-            if (sesi.gateway === 'zerochan') {
-                return executeAnimeImageSearch(ctx, sesi, chosenTag, false);
-            }
-            if (inlineMode) {
-                return executeAnimeImageSearch(ctx, sesi, chosenTag, inlineMode === 'nsfw');
-            }
-
-            sesi.step = 'pick_mode';
-            sesi.chosenTag = chosenTag;
-            const sent = await sock.sendMessage(from, {
-                text: `Nn... Tag *${chosenTag.label}* dipilih.\nBalas dengan:\n1️⃣ *SFW* 🟢\n2️⃣ *NSFW* 🔴 _(Khusus VIP Premium)_\n\n_Ketik *batal* untuk membatalkan._`
-            }, { quoted: msg });
-            if (sent?.key?.id) sesi.msgIds.add(sent.key.id);
-            return true;
         } else if (sesi.step === 'pick_mode') {
             let isNsfw = null;
             if (pilihan === '1' || pilihan === 'sfw') isNsfw = false;
             else if (pilihan === '2' || pilihan === 'nsfw') isNsfw = true;
 
             if (isNsfw === null) {
-                await reply('Nn... Balas dengan *1 / SFW* atau *2 / NSFW*, atau ketik *batal*.');
-                return true;
+                if (!isReplyingSession) {
+                    delete state.sesiWaifu[senderId];
+                } else {
+                    sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+                    await reply('Nn... Balas dengan *1 / SFW* atau *2 / NSFW*, atau ketik *batal*.');
+                    return true;
+                }
+            } else {
+                sesi.expiresAt = Date.now() + WAIFU_SESSION_TTL_MS;
+                return executeAnimeImageSearch(ctx, sesi, sesi.chosenTag, isNsfw);
             }
-            return executeAnimeImageSearch(ctx, sesi, sesi.chosenTag, isNsfw);
         }
     }
 
@@ -501,7 +533,8 @@ async function handle(ctx) {
         const sesi = {
             step: 'gateway',
             query: rawArgs,
-            msgIds: new Set()
+            msgIds: new Set(),
+            expiresAt: Date.now() + WAIFU_SESSION_TTL_MS
         };
         state.sesiWaifu[senderId] = sesi;
 
@@ -534,7 +567,8 @@ async function handle(ctx) {
         const sesi = {
             step: 'gateway',
             query: rawArgs,
-            msgIds: new Set()
+            msgIds: new Set(),
+            expiresAt: Date.now() + WAIFU_SESSION_TTL_MS
         };
         state.sesiWaifu[senderId] = sesi;
 
@@ -544,6 +578,11 @@ async function handle(ctx) {
             delete state.sesiWaifu[senderId];
             await reply(`Nn... Gagal mencari tag Pixiv: ${err.message}`);
         }
+        return true;
+    }
+
+    if (command === ',next') {
+        await reply('Nn... Belum ada sesi pencarian gambar aktif.\nMulai dulu dengan *,waifu <karakter>* atau *,pixiv <tag>*.');
         return true;
     }
 

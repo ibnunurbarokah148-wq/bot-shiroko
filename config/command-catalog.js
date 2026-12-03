@@ -295,7 +295,7 @@ const CATEGORIES = [
             { cmd: ',gacha', aliases: [], desc: 'Gacha ilustrasi karakter', tier: 'free' },
             { cmd: ',anischedule', aliases: [',jadwalanime'], desc: 'Jadwal tayang anime mingguan', tier: 'free' },
             { cmd: ',animeseason', aliases: [], desc: 'Daftar anime ongoing musim ini', tier: 'free' },
-            { cmd: ',topanime', aliases: [], desc: 'Peringkat anime terbaik MyAnimeList', tier: 'free' },
+            { cmd: ',topanime', aliases: [], desc: 'Peringkat anime terbaik AniList', tier: 'free' },
             { cmd: ',animeinfo', aliases: [',anilist'], desc: 'Detail informasi anime via AniList', tier: 'free' },
             { cmd: ',komik', aliases: [',mangasearch'], desc: 'Cari informasi manga/komik di MangaDex', tier: 'free' }
         ]

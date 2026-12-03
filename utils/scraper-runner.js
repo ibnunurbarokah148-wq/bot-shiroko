@@ -65,11 +65,25 @@ function recordSuccess(host) {
     st.lastError = null;
 }
 
+function formatErrorMessage(err) {
+    if (!err) return 'Unknown error';
+    if (err.message) return err.message;
+    if (Array.isArray(err.errors) && err.errors.length > 0) {
+        const subMsgs = err.errors
+            .map(sub => sub?.message || sub?.code)
+            .filter(Boolean);
+        const detail = subMsgs[0] || '';
+        if (err.code && detail) return `${err.code}: ${detail}`;
+        if (detail) return detail;
+    }
+    return err.code || err.name || String(err);
+}
+
 function recordFailure(host, err) {
     const st = getHostState(host);
     st.failures += 1;
     st.lastFailAt = Date.now();
-    st.lastError = err?.message || String(err || 'Unknown error');
+    st.lastError = formatErrorMessage(err);
     if (st.failures >= FAIL_THRESHOLD) {
         st.openUntil = Date.now() + OPEN_DURATION_MS;
     }
@@ -99,7 +113,8 @@ async function requestWithGuard(url, options = {}) {
         responseType = 'json',
         retries = 1,
         checkSsrf = false,
-        maxContentLength = 25 * 1024 * 1024
+        maxContentLength = 25 * 1024 * 1024,
+        validateStatus = undefined
     } = options;
 
     const parsed = checkSsrf ? assertSafeUrl(url) : new URL(url);
@@ -126,7 +141,8 @@ async function requestWithGuard(url, options = {}) {
                 params,
                 responseType,
                 maxContentLength,
-                maxBodyLength: maxContentLength
+                maxBodyLength: maxContentLength,
+                ...(typeof validateStatus === 'function' ? { validateStatus } : {})
             });
             recordSuccess(host);
             return res;
@@ -137,6 +153,9 @@ async function requestWithGuard(url, options = {}) {
             if (attempt < retries && retryable) {
                 await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
                 continue;
+            }
+            if (!err.message) {
+                err.message = formatErrorMessage(err);
             }
             recordFailure(host, err);
             throw err;

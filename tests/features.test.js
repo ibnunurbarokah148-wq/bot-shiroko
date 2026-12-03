@@ -90,6 +90,34 @@ const { dbTodos } = require('../config/db');
     assert.strictEqual(pixivHandled, true, ',pixiv tanpa argumen harus memberi panduan tag');
     assert(/Contoh:/i.test(pixivReplies[0]));
 
+    // Pastikan ,next tanpa sesi aktif memberi panduan, bukan jatuh ke AI
+    const nextNoSessionReplies = [];
+    const nextNoSessionHandled = await dataCmd.handle({
+        senderId: mockUser, from: mockUser, isOwner: false, isGroup: false,
+        textClean: ',next', textLower: ',next', msg: { key: { id: 'm3b' } },
+        reply: async (t) => nextNoSessionReplies.push(t), sock: {}
+    });
+    assert.strictEqual(nextNoSessionHandled, true, ',next tanpa sesi aktif harus ditangani commands/data.js');
+    assert(/,waifu/i.test(nextNoSessionReplies[0]) && /,pixiv/i.test(nextNoSessionReplies[0]), 'Pesan ,next tanpa sesi harus mengarahkan ke ,waifu / ,pixiv');
+
+    // Pastikan sesiWaifu pada step gateway tidak mencegat chat acak non-reply
+    await dataCmd.handle({
+        senderId: mockUser, from: mockUser, isOwner: false, isGroup: false,
+        textClean: ',waifu shiroko', textLower: ',waifu shiroko', msg: { key: { id: 'm3c' } },
+        reply: async () => {},
+        sock: { sendMessage: async () => ({ key: { id: 'gw2' } }) }
+    });
+    assert(state.sesiWaifu[mockUser], 'Sesi waifu harus aktif setelah ,waifu shiroko');
+    const strayReplies = [];
+    const strayHandled = await dataCmd.handle({
+        senderId: mockUser, from: mockUser, isOwner: false, isGroup: false,
+        isQuoted: false, quotedStanzaId: null,
+        textClean: 'halo lagi ngapain', textLower: 'halo lagi ngapain', msg: { key: { id: 'm3d' } },
+        reply: async (t) => strayReplies.push(t), sock: {}
+    });
+    assert.strictEqual(strayHandled, false, 'Chat acak non-reply saat step gateway harus melepas sesi dan return false');
+    assert.strictEqual(state.sesiWaifu[mockUser], undefined, 'Sesi waifu harus dihapus setelah dilewati chat acak non-reply');
+
     // 6. Pastikan ,bucin aktif dari config/game-data/bucin.json
     const bucinReplies = [];
     const bucinHandled = await gamesCmd.handle({

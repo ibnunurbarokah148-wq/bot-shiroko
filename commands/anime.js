@@ -88,7 +88,7 @@ async function handle(ctx) {
             const role = `${detail.SquadType || '-'} / ${detail.TacticRole || '-'} (${detail.Position || '-'})`;
             const school = detail.School || '-';
             const club = detail.Club || '-';
-            const age = detail.CharAge || '-';
+            const age = detail.CharacterAge || detail.CharAge || '-';
             const height = detail.CharHeightMetric || '-';
             const birthday = detail.Birthday || '-';
             const hobby = detail.Hobby || '-';
@@ -235,7 +235,7 @@ async function handle(ctx) {
             const lines = res.items.map((a, i) => `${i + 1}. *${a.title}* (${a.broadcast?.string || '-'})`);
             await reply(`📅 *JADWAL RILIS ANIME (${res.day.toUpperCase()})*\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ Gagal mengambil jadwal anime: ${err.message}`);
+            await reply(`❌ Gagal mengambil jadwal anime: ${err?.message || err?.code || 'Gangguan jaringan'}`);
         }
         return true;
     }
@@ -247,7 +247,7 @@ async function handle(ctx) {
             const lines = list.map((a, i) => `${i + 1}. *${a.title}* ⭐ ${a.score || '-'} (${a.episodes || '?'} eps)`);
             await reply(`📺 *ANIME ONGOING MUSIM INI*\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ Gagal memuat anime musim ini: ${err.message}`);
+            await reply(`❌ Gagal memuat anime musim ini: ${err?.message || err?.code || 'Gangguan jaringan'}`);
         }
         return true;
     }
@@ -257,9 +257,9 @@ async function handle(ctx) {
             const list = await animeInfoService.getTopAnime(12);
             if (!list.length) { await reply('🏆 Data top anime tidak tersedia.'); return true; }
             const lines = list.map((a, i) => `${i + 1}. *${a.title}* — ⭐ *${a.score || '-'}*`);
-            await reply(`🏆 *TOP ANIME (MyAnimeList)*\n\n${lines.join('\n')}`);
+            await reply(`🏆 *TOP ANIME (AniList)*\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ Gagal memuat top anime: ${err.message}`);
+            await reply(`❌ Gagal memuat top anime: ${err?.message || err?.code || 'Gangguan jaringan'}`);
         }
         return true;
     }
@@ -269,12 +269,22 @@ async function handle(ctx) {
         try {
             const m = await animeInfoService.searchAniList(query);
             const title = m.title?.romaji || m.title?.english || query;
-            const desc = String(m.description || '').replace(/<[^>]+>/g, '').slice(0, 380);
+            const desc = String(m.description || '')
+                .replace(/<[^>]+>/g, '')
+                .replace(/&quot;/g, '"')
+                .replace(/&#039;/g, "'")
+                .replace(/&amp;/g, '&')
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 380);
+            const releaseStr = [m.season, m.seasonYear].filter(Boolean).join(' ') || '-';
             const caption =
                 `🎬 *${title}*${m.title?.native ? ` (${m.title.native})` : ''}\n\n` +
                 `• *Format:* ${m.format || '-'} | *Status:* ${m.status || '-'}\n` +
                 `• *Episode:* ${m.episodes || '?'} | *Skor:* ${m.averageScore ? `${m.averageScore}/100` : '-'}\n` +
-                `• *Rilis:* ${m.season || ''} ${m.seasonYear || ''}\n` +
+                `• *Rilis:* ${releaseStr}\n` +
                 `• *Genre:* ${(m.genres || []).join(', ') || '-'}\n` +
                 `• *URL:* ${m.siteUrl}\n\n` +
                 `_${desc}${desc.length >= 380 ? '...' : ''}_`;
@@ -287,7 +297,7 @@ async function handle(ctx) {
             }
             await reply(caption);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(`❌ ${err?.message || err?.code || 'Gangguan jaringan'}`);
         }
         return true;
     }
@@ -301,7 +311,7 @@ async function handle(ctx) {
             );
             await reply(`📖 *HASIL PENCARIAN MANGADEX: ${query}*\n\n${lines.join('\n\n')}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(`❌ ${err?.message || err?.code || 'Gangguan jaringan'}`);
         }
         return true;
     }
