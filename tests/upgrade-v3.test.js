@@ -236,13 +236,36 @@ async function run() {
     assert.strictEqual(await htmlGamesCmd.handle(makeCtx(mockSock, ',2048', { from: testGroup })), true);
     assert(mockSock.relayed.length >= 1);
 
-    console.log('7. Testing Smart UX (DidYouMean, Auto-DL, Auto-Sticker toggles)...');
+    console.log('7. Testing Smart UX (DidYouMean, Wrong-Prefix Notice, Auto-DL, Auto-Sticker toggles)...');
     const messageHandler = require('../handlers/message');
     const groupCmd = require('../commands/group');
     const groupService = require('../services/group.service');
     const dym = messageHandler.findDidYouMean(',stikr', false);
     assert(dym && dym.cmd === ',stiker', `Expected ,stiker suggestion, got ${JSON.stringify(dym)}`);
     assert.strictEqual(messageHandler.findDidYouMean('halo shiroko', false), null);
+    const wpDot = messageHandler.detectWrongPrefix('.menu', false);
+    assert(wpDot && wpDot.prefix === '.' && wpDot.suggestedCmd === ',menu', `Expected .menu -> ,menu, got ${JSON.stringify(wpDot)}`);
+    const wpDotArgs = messageHandler.detectWrongPrefix('.brat halo dunia', false);
+    assert(wpDotArgs && wpDotArgs.suggestedText === ',brat halo dunia', `Expected .brat args preserved, got ${JSON.stringify(wpDotArgs)}`);
+    const wpBang = messageHandler.detectWrongPrefix('!stiker', false);
+    assert(wpBang && wpBang.prefix === '!' && wpBang.suggestedCmd === ',stiker', `Expected !stiker -> ,stiker, got ${JSON.stringify(wpBang)}`);
+    const wpSlash = messageHandler.detectWrongPrefix('/ping', false);
+    assert(wpSlash && wpSlash.prefix === '/' && wpSlash.suggestedCmd === ',ping', `Expected /ping -> ,ping, got ${JSON.stringify(wpSlash)}`);
+    const wpAlias = messageHandler.detectWrongPrefix('.s', false);
+    assert(wpAlias && wpAlias.suggestedCmd === ',stiker', `Expected .s -> ,stiker, got ${JSON.stringify(wpAlias)}`);
+    const wpHelp = messageHandler.detectWrongPrefix('/help', false);
+    assert(wpHelp && wpHelp.suggestedCmd === ',menu', `Expected /help -> ,menu, got ${JSON.stringify(wpHelp)}`);
+    const wpTypo = messageHandler.detectWrongPrefix('.stikr', false);
+    assert(wpTypo && wpTypo.suggestedCmd === ',stiker', `Expected .stikr -> ,stiker, got ${JSON.stringify(wpTypo)}`);
+    const wpNotice = messageHandler.formatWrongPrefixNotice(wpDot);
+    assert(wpNotice.includes('koma (,)') && wpNotice.includes(',menu'), `Invalid wrong prefix notice: ${wpNotice}`);
+    // Pastikan tidak false-positive pada chat normal / format WA / path / hashtag
+    for (const safeMsg of [',menu', 'halo shiroko', '...', '..menu', '.env', '.com', '!mantap', '/s', '/usr/bin/node', '#fyp', '#ig #viral', '#me di pantai', '~menu~', '$2048', '#2048', '*menu*', ':p']) {
+        assert.strictEqual(messageHandler.detectWrongPrefix(safeMsg, false), null, `Should not trigger wrong prefix for: ${safeMsg}`);
+    }
+    // Pastikan perintah owner tidak dibocorkan ke non-owner, tetapi tetap terdeteksi untuk owner
+    assert.strictEqual(messageHandler.detectWrongPrefix('.cekpixai', false), null, 'Owner command must not match for non-owner');
+    assert(messageHandler.detectWrongPrefix('.cekpixai', true)?.suggestedCmd === ',cekpixai', 'Owner command should match for owner');
     await groupCmd.handle(makeCtx(mockSock, ',autodl on', { from: testGroup, isOwner: true }));
     await groupCmd.handle(makeCtx(mockSock, ',autosticker on', { from: testGroup, isOwner: true }));
     assert.strictEqual(groupService.getSettings(testGroup).autodl, true);

@@ -3,7 +3,7 @@
 // ==========================================
 const { downloadMediaMessage, downloadContentFromMessage } = require('@whiskeysockets/baileys');
 require('../utils/proto-patch').patchSoundStickerProto();
-const { ID_OWNER } = require('../config/constants');
+const { ID_OWNER, COMMAND_PREFIX } = require('../config/constants');
 const { getCoreNumber, dbStickerCommands } = require('../config/db');
 const { cacheMessage, getAlbumParentId, getMessageFromCache, getAlbumMessages, getImageMessage, saveDeletedMessage, getLastDeletedMessage } = require('../config/cache');
 const state = require('../config/state');
@@ -205,6 +205,7 @@ function findDidYouMean(typedCmd, isOwner = false) {
 
     let best = null;
     for (const item of commands) {
+        if (!isOwner && item.tier === 'owner') continue;
         const candidates = [item.cmd, ...(item.aliases || [])];
         for (const cand of candidates) {
             const candLower = String(cand || '').toLowerCase();
@@ -221,6 +222,155 @@ function findDidYouMean(typedCmd, isOwner = false) {
         }
     }
     return best;
+}
+
+const WRONG_PREFIX_LABELS = {
+    '.': 'titik',
+    '!': 'tanda seru',
+    '/': 'garis miring',
+    '#': 'pagar',
+    '$': 'dolar',
+    '?': 'tanda tanya',
+    '~': 'tilde',
+    ';': 'titik koma',
+    '>': 'panah',
+    '\\': 'backslash'
+};
+const WRONG_PREFIX_REGEX = /^([.!\/#$?~;>\\])([a-z0-9_-]+)$/i;
+
+// Perintah/alias yang aktif di handler namun tidak semuanya tercantum di command-catalog.
+const EXTRA_PUBLIC_COMMANDS = new Set([
+    ',menu', ',allmenu', ',fitur', ',kepo', ',snipe',
+    ',bantuan', ',clue', ',games', ',kuis', ',menyerah', ',quotesbucin', ',tutupgame',
+    ',jadwalsalat', ',salat',
+    ',download', ',instagram', ',youtube', ',youtubemp3', ',youtubemp4', ',ytdl', ',yta', ',ytaudio', ',ytv', ',ytvideo',
+    ',ccdl', ',fbdl', ',mfdl', ',spdl', ',twdl', ',xdl',
+    ',bratgif', ',bratgreen', ',bratvideo', ',mixemoji', ',quotesticker', ',soundsticker',
+    ',stickertovideo', ',telegramsticker', ',telestick', ',tgsticker', ',webmtomp4',
+    ',setmodelgambar', ',togambar', ',watermark',
+    ',catbox', ',readview', ',readvo', ',tmpmail', ',tolink', ',webss',
+    ',harian', ',lvl', ',peringkat', ',rank', ',xp',
+    ',hapus_tugas', ',ingatkan', ',list_tugas', ',r', ',reminder', ',simpan_tugas', ',todos', ',tugas',
+    ',aihumanize', ',carimahasiswa', ',humanizer', ',paraphrase', ',zerogpt',
+    ',animeapaini', ',animesearch', ',ba', ',bluearchive-char', ',murid',
+    ',antijudi', ',antislot', ',bmkg', ',gempabumi', ',infogempa',
+    ',previewgoodbye', ',previewwelcome', ',tesbye',
+    ',list_anggota', ',list_tugas_panitia',
+    ',stop', ',batal'
+]);
+const EXTRA_OWNER_COMMANDS = new Set([
+    ',statusalarm', ',testsalat', ',testsubuh',
+    ',audiosupervisi', ',podcast_supervisi', ',raporsupervisi'
+]);
+// Alias umum dari bot WhatsApp/Telegram lain agar tetap diarahkan ke perintah Shiroko.
+const COMMON_ALIAS_REDIRECTS = {
+    help: ',menu',
+    start: ',menu',
+    cmd: ',menu',
+    commands: ',menu',
+    listmenu: ',menu',
+    sticker: ',stiker',
+    stik: ',stiker',
+    stkr: ',stiker',
+    s: ',stiker'
+};
+
+let cachedPublicCommandSet = null;
+let cachedOwnerCommandSet = null;
+
+function getKnownCommandSet(isOwner = false) {
+    if (isOwner && cachedOwnerCommandSet) return cachedOwnerCommandSet;
+    if (!isOwner && cachedPublicCommandSet) return cachedPublicCommandSet;
+
+    const catalog = require('../config/command-catalog');
+    const commands = catalog.getAllCommands(Boolean(isOwner));
+    const set = new Set(EXTRA_PUBLIC_COMMANDS);
+    if (isOwner) {
+        for (const cmd of EXTRA_OWNER_COMMANDS) set.add(cmd);
+    }
+    for (const item of commands) {
+        if (!isOwner && item.tier === 'owner') continue;
+        if (item.cmd) set.add(String(item.cmd).toLowerCase());
+        for (const alias of (item.aliases || [])) {
+            set.add(String(alias).toLowerCase());
+        }
+    }
+
+    if (isOwner) cachedOwnerCommandSet = set;
+    else cachedPublicCommandSet = set;
+    return set;
+}
+
+function detectWrongPrefix(textClean, isOwner = false) {
+    const trimmed = String(textClean || '').trim();
+    if (!trimmed || trimmed.startsWith(COMMAND_PREFIX)) return null;
+
+    const spaceIdx = trimmed.search(/\s/);
+    const firstToken = spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx);
+    const restArgs = spaceIdx === -1 ? '' : trimmed.slice(spaceIdx + 1).trim();
+
+    const match = firstToken.match(WRONG_PREFIX_REGEX);
+    if (!match) return null;
+
+    const prefix = match[1];
+    const bare = match[2].toLowerCase();
+
+    // Hindari false positive pada format WhatsApp, hashtag berantai, /s (sarkasme), dan angka ($2048, #1)
+    if (prefix === '~' && trimmed.slice(1).includes('~')) return null;
+    if (prefix === '#' && /(?:^|\s)#[a-z0-9_-]+/i.test(restArgs)) return null;
+    if (prefix === '/' && bare === 's') return null;
+    if (/^\d+$/.test(bare) && !['.', '!', '/'].includes(prefix)) return null;
+
+    // Penjagaan ketat untuk perintah 1 huruf agar tidak mengganggu obrolan biasa
+    if (bare.length === 1) {
+        if (bare === 's' && !(['.', '!', '#'].includes(prefix) && !restArgs)) return null;
+        else if (bare === 'p' && !(['.', '!', '/'].includes(prefix) && !restArgs)) return null;
+        else if (bare === 'x' && !(['.', '!', '/'].includes(prefix) && Boolean(restArgs))) return null;
+        else if (bare === 'r' && !(['.', '!'].includes(prefix) && Boolean(restArgs))) return null;
+        else if (!['s', 'p', 'x', 'r'].includes(bare)) return null;
+    }
+
+    // Hindari false positive pada hashtag 2 huruf di tengah kalimat (#me di pantai, #ig keren)
+    if (prefix === '#' && bare.length === 2 && restArgs && !/^https?:\/\//i.test(restArgs)) return null;
+
+    const candidateCmd = `${COMMAND_PREFIX}${bare}`;
+    const knownCommands = getKnownCommandSet(isOwner);
+    let suggestedCmd = null;
+
+    if (knownCommands.has(candidateCmd)) {
+        suggestedCmd = candidateCmd;
+    } else if (COMMON_ALIAS_REDIRECTS[bare]) {
+        suggestedCmd = COMMON_ALIAS_REDIRECTS[bare];
+    } else if (bare.length >= 4 && ['.', '!', '/', '#', ';'].includes(prefix)) {
+        const fuzzy = findDidYouMean(candidateCmd, isOwner);
+        if (fuzzy && fuzzy.score >= 0.78) {
+            suggestedCmd = fuzzy.cmd;
+        }
+    }
+
+    if (!suggestedCmd) return null;
+
+    const suggestedText = restArgs ? `${suggestedCmd} ${restArgs}` : suggestedCmd;
+    return {
+        prefix,
+        prefixLabel: WRONG_PREFIX_LABELS[prefix] || prefix,
+        typedCmd: firstToken,
+        suggestedCmd,
+        suggestedText
+    };
+}
+
+function formatWrongPrefixNotice(info) {
+    if (!info) return '';
+    const example = info.suggestedText.length <= 80 ? info.suggestedText : info.suggestedCmd;
+    return [
+        `⚠️ *Prefix Perintah Menggunakan Koma (${COMMAND_PREFIX})*`,
+        '',
+        `Nn... Bot ini menggunakan prefix *koma (${COMMAND_PREFIX})*, bukan ${info.prefixLabel} (*${info.prefix}*).`,
+        `Coba ketik: *${example}*`,
+        '',
+        `_Ketik *,menu* untuk melihat daftar perintah._`
+    ].join('\n');
 }
 
 function wasAlreadyProcessed(messageId) {
@@ -730,6 +880,13 @@ function registerMessageHandler(sock, isJadibot = false) {
                     await reply(`Nn... Perintah *${typedCmd}* tidak dikenal.\nMaksud Sensei *${suggestion.cmd}* (${suggestion.desc})?\nKetik *,carifitur <kata>* untuk mencari perintah lain.`);
                     return;
                 }
+            } else if (textClean) {
+                const wrongPrefix = detectWrongPrefix(textClean, isOwner);
+                if (wrongPrefix) {
+                    console.log(`[PREFIX] ${msg.pushName || senderId} memakai prefix "${wrongPrefix.prefix}" (${wrongPrefix.typedCmd}) -> disarankan ${wrongPrefix.suggestedCmd}`);
+                    await reply(formatWrongPrefixNotice(wrongPrefix));
+                    return;
+                }
             }
             if (await ai.handle(ctx)) return;  // HARUS TERAKHIR — punya catch-all chat
         } catch (error) {
@@ -763,5 +920,7 @@ module.exports = {
     getPrimaryMessageType,
     mergeQuotedMessages,
     hasDownloadableMedia,
-    findDidYouMean
+    findDidYouMean,
+    detectWrongPrefix,
+    formatWrongPrefixNotice
 };
