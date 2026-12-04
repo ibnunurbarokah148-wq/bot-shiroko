@@ -4,6 +4,7 @@
 // ==========================================
 const stalkerService = require('../services/stalker.service');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
+const { handleUserError } = require('../utils/error-handler');
 
 async function handle(ctx) {
     const { sock, msg, from, senderId, textClean, reply } = ctx;
@@ -136,7 +137,7 @@ async function handle(ctx) {
         }
     } catch (err) {
         kembalikanLimit(senderId);
-        await reply(`❌ Gagal stalk: ${err.message}`);
+        await reply(handleUserError('STALKER', err, '❌ Gagal mengambil data profil saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
     }
     return true;
 }

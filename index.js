@@ -3,8 +3,10 @@
 // Minimal bootstrap: Baileys + Express + Cron
 // ==========================================
 require('dotenv').config();
+require('./scripts/apply-baileys-android-patch').applyBaileysAndroidPatch({ silent: true });
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore, fetchLatestBaileysVersion, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 require('./utils/proto-patch').patchSoundStickerProto();
+const { resolveWaDeviceConfig, inspectSessionDeviceMode, recordSessionDeviceMode } = require('./utils/wa-device');
 const pino = require('pino');
 const cron = require('node-cron');
 const express = require('express');
@@ -73,7 +75,17 @@ async function startBot() {
     if (startInProgress || activeSocket) return;
     startInProgress = true;
     try {
-        const { state: authState, saveCreds } = await useMultiFileAuthState('./auth_session');
+        const sessionDir = './auth_session';
+        const deviceConfig = resolveWaDeviceConfig();
+        const sessionCheck = inspectSessionDeviceMode(sessionDir, deviceConfig.mode);
+        if (sessionCheck.mismatch) {
+            console.warn(
+                `⚠️ [WA] Mode perangkat berubah (${sessionCheck.previousMode} -> ${deviceConfig.mode}), tetapi sesi lama di ${sessionDir} masih memakai identitas ${sessionCheck.previousMode}. ` +
+                `Agar fitur View Once (,rvo) aktif penuh di mode Android, hapus folder auth_session lalu pairing ulang.`
+            );
+        }
+
+        const { state: authState, saveCreds } = await useMultiFileAuthState(sessionDir);
 
         // Fetch latest WA Web version langsung dari web.whatsapp.com untuk mencegah error 405 (Method Not Allowed).
         // Fallback ke fetchLatestBaileysVersion() jika gagal, dan jangan biarkan request versi menahan startup tanpa batas.
@@ -101,7 +113,7 @@ async function startBot() {
         } catch (error) {
             console.warn(`[WA] Gagal mengambil versi terbaru (${error.message}), menggunakan fallback v${fallbackVersion.join('.')}.`);
         }
-        console.log(`[WA] Menggunakan WA v${version.join('.')}, isLatest: ${isLatest}`);
+        console.log(`[WA] Menggunakan WA v${version.join('.')}, isLatest: ${isLatest}, deviceMode: ${deviceConfig.mode} (${deviceConfig.browser.join(' / ')})`);
 
         const sock = makeWASocket({
             version,
@@ -110,8 +122,8 @@ async function startBot() {
                 keys: makeCacheableSignalKeyStore(authState.keys, pino({ level: 'silent' }))
             },
             printQRInTerminal: false,
-            logger: pino({ level: 'silent' }),
-            browser: ['Ubuntu', 'Chrome', '20.0.04']
+            logger: pino({ level: process.env.WA_LOG_LEVEL || 'error' }),
+            browser: deviceConfig.browser
         });
         activeSocket = sock;
         whatsappConnectionStatus = 'CONNECTING';
@@ -126,9 +138,10 @@ async function startBot() {
         sock.ev.on('creds.update', saveCreds);
 
         // ==========================================
-        // PAIRING CODE (Tanpa QR) — hanya saat belum terdaftar
+        // PAIRING (QR atau Pairing Code) — hanya saat belum terdaftar
         // ==========================================
-        if (!sock.authState.creds.registered) {
+        const pairingMethod = String(process.env.WA_PAIRING_METHOD || 'code').trim().toLowerCase();
+        if (!sock.authState.creds.registered && pairingMethod !== 'qr') {
             setTimeout(async () => {
             let nomorTelepon = process.env.WA_PHONE_NUMBER;
             if (!nomorTelepon) {
@@ -151,7 +164,24 @@ async function startBot() {
     // CONNECTION UPDATE & RECONNECT (FIX BUG #9 + #14)
     // ==========================================
     sock.ev.on('connection.update', (update) => {
-        const { connection, lastDisconnect } = update;
+        const { connection, lastDisconnect, qr } = update;
+
+        if (qr && pairingMethod === 'qr') {
+            const QRCode = require('qrcode');
+            const fs = require('fs');
+            const path = require('path');
+            QRCode.toString(qr, { type: 'terminal', small: true }).then((qrStr) => {
+                console.log('\n📱 SCAN QR WHATSAPP (Mode: ' + deviceConfig.mode + '):\n' + qrStr);
+                console.log('Buka WhatsApp > Perangkat Tertaut > Tautkan Perangkat > Scan QR di atas.\n');
+            }).catch((err) => {
+                console.error('[WA] Gagal merender QR ke terminal:', err.message);
+            });
+            try {
+                const qrPngPath = path.join(__dirname, 'tmp', 'wa-qr.png');
+                fs.mkdirSync(path.dirname(qrPngPath), { recursive: true });
+                QRCode.toFile(qrPngPath, qr, { margin: 2, width: 360 }).catch(() => {});
+            } catch {}
+        }
 
         if (connection === 'close') {
             if (activeSocket !== sock) return;
@@ -162,8 +192,9 @@ async function startBot() {
             recordActivity({ platform: 'whatsapp', type: 'connection', message: 'Koneksi WhatsApp terputus.' });
             emitServiceStatus();
             const statusCode = lastDisconnect?.error?.output?.statusCode;
+            const disconnectReason = lastDisconnect?.error?.message || lastDisconnect?.error?.data?.reason || '';
             const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-            console.log(`🔌 Koneksi terputus (kode: ${statusCode || 'unknown'}). Reconnect: ${shouldReconnect}`);
+            console.log(`🔌 Koneksi terputus (kode: ${statusCode || 'unknown'}${disconnectReason ? `, pesan: ${disconnectReason}` : ''}). Reconnect: ${shouldReconnect}`);
             if (shouldReconnect) {
                 // Delay reconnect 3 detik untuk menghindari loop terlalu cepat
                 if (!reconnectTimer) {
@@ -176,6 +207,9 @@ async function startBot() {
                 console.log('Sesi telah logout. Hapus folder auth_session dan jalankan ulang.');
             }
         } else if (connection === 'open') {
+            if (!sessionCheck.mismatch) {
+                recordSessionDeviceMode(sessionDir, deviceConfig.mode);
+            }
             whatsappConnectionStatus = 'ONLINE';
             whatsappHeartbeatAt = Date.now();
             recordActivity({ platform: 'whatsapp', type: 'connection', message: 'WhatsApp Bot berhasil terhubung.' });

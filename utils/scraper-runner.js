@@ -114,6 +114,7 @@ async function requestWithGuard(url, options = {}) {
         retries = 1,
         checkSsrf = false,
         maxContentLength = 25 * 1024 * 1024,
+        maxRedirects = undefined,
         validateStatus = undefined
     } = options;
 
@@ -142,6 +143,7 @@ async function requestWithGuard(url, options = {}) {
                 responseType,
                 maxContentLength,
                 maxBodyLength: maxContentLength,
+                ...(maxRedirects !== undefined ? { maxRedirects } : {}),
                 ...(typeof validateStatus === 'function' ? { validateStatus } : {})
             });
             recordSuccess(host);

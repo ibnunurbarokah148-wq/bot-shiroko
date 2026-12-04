@@ -8,6 +8,7 @@ const { dbLimit, dbRole, dbSaldo, dbPaymentInvoices, simpanDB, simpanRole, getCo
 const state = require('../config/state');
 const paymentService = require('../services/payment.service');
 const sewaService = require('../services/sewa.service');
+const { handleUserError } = require('../utils/error-handler');
 
 function toWhatsAppJid(identifier) {
     const value = String(identifier || '').trim();
@@ -132,7 +133,7 @@ async function handle(ctx) {
                 caption: `💳 *INVOICE TOP-UP SALDO*\n🧾 ID: \`${invoice.id}\`\n💰 Total Bayar: *Rp ${invoice.totalAmount.toLocaleString('id-ID')}*\n\n${verifyInfo}`
             }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat invoice QRIS: ${err.message}`);
+            await reply(handleUserError('TOPUP:QRIS', err, '❌ Gagal membuat invoice QRIS saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -247,7 +248,7 @@ async function handle(ctx) {
                 caption: `🏠 *INVOICE SEWA GRUP*\n📦 *Paket:* ${plan.name}\n🧾 *Invoice:* \`${invoice.id}\`\n💳 *Total:* *Rp ${invoice.totalAmount.toLocaleString('id-ID')}*`
             }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat invoice sewa: ${err.message}`);
+            await reply(handleUserError('TOPUP:SEWA', err, '❌ Gagal membuat invoice sewa saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }

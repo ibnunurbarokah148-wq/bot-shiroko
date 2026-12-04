@@ -14,6 +14,7 @@ const AIProvider = require('../services/ai/AIProvider');
 const commandCatalog = require('../config/command-catalog');
 const { sendButtonsSafe, sendListSafe } = require('../utils/interactive');
 const { getHealthReport } = require('../utils/scraper-runner');
+const { logError } = require('../utils/error-handler');
 
 const DB_FILE_PATH = path.join(__dirname, '..', 'data', 'bot.db');
 
@@ -214,7 +215,8 @@ async function handle(ctx) {
                 await axios.get(t.url, { timeout: 6000 });
                 lines.push(`🟢 *${t.name}:* ${Date.now() - start} ms`);
             } catch (err) {
-                lines.push(`🔴 *${t.name}:* Gagal (${err.code || err.message})`);
+                logError(`SPEEDTEST:${t.name}`, err);
+                lines.push(`🔴 *${t.name}:* Gagal terhubung`);
             }
         }
         await reply(lines.join('\n'));
@@ -230,7 +232,7 @@ async function handle(ctx) {
         const lines = ['🩺 *STATUS SIRKUIT SCRAPER*', ''];
         for (const r of report.slice(0, 20)) {
             const icon = r.state === 'OPEN' ? '🔴 OPEN' : '🟢 CLOSED';
-            lines.push(`• *${r.host}* — ${icon} (ok: ${r.successes}, fail: ${r.failures})${r.lastError ? `\n  _Err: ${r.lastError}_` : ''}`);
+            lines.push(`• *${r.host}* — ${icon} (ok: ${r.successes}, fail: ${r.failures})`);
         }
         await reply(lines.join('\n'));
         return true;

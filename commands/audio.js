@@ -2,6 +2,7 @@
 // COMMAND: AUDIO FX & VOICE CHANGER (FFmpeg Lokal)
 // ==========================================
 const audioService = require('../services/audio.service');
+const { handleUserError } = require('../utils/error-handler');
 
 const EFFECT_COMMANDS = Object.keys(audioService.EFFECTS).map(k => `,${k}`);
 
@@ -68,8 +69,7 @@ async function handle(ctx) {
         const asPtt = target.type === 'audio' && Boolean(target.node?.ptt);
         await sock.sendMessage(from, { audio: res.buffer, mimetype: res.mimetype, ptt: asPtt }, { quoted: msg });
     } catch (err) {
-        console.error(`[AUDIO FX ${cmd}] Error:`, err.message);
-        await reply(`❌ Nn... Gagal memproses audio: ${err.message}`);
+        await reply(handleUserError(`AUDIO FX:${cmd}`, err, '❌ Nn... Gagal memproses audio. Pastikan file audio valid lalu coba lagi.'));
     }
     return true;
 }

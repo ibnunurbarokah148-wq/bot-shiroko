@@ -148,7 +148,8 @@ async function stalkMlbb(id, zone) {
         if (!nickname) throw new Error('Nickname tidak ditemukan.');
         return { id: cleanId, zone: cleanZone, nickname: decodeURIComponent(nickname) };
     } catch (err) {
-        throw new Error(`Lookup MLBB gagal atau ID tidak ditemukan (${err.message}).`);
+        console.error('[STALKER:MLBB] Error:', err?.message || err);
+        throw new Error('Lookup MLBB gagal atau ID tidak ditemukan.');
     }
 }
 
@@ -173,7 +174,8 @@ async function stalkFf(id) {
         if (!nickname) throw new Error('Nickname tidak ditemukan.');
         return { id: cleanId, nickname: decodeURIComponent(nickname) };
     } catch (err) {
-        throw new Error(`Lookup Free Fire gagal atau UID tidak ditemukan (${err.message}).`);
+        console.error('[STALKER:FF] Error:', err?.message || err);
+        throw new Error('Lookup Free Fire gagal atau UID tidak ditemukan.');
     }
 }
 
@@ -202,17 +204,71 @@ async function stalkInstagram(username) {
             avatar: user.profile_pic_url_hd || user.profile_pic_url
         };
     } catch (err) {
-        throw new Error(`Instagram membatasi akses publik saat ini (${err.message}).`);
+        console.error('[STALKER:IG] Error:', err?.message || err);
+        throw new Error('Instagram sedang membatasi akses publik saat ini.');
     }
 }
 
 async function stalkTiktok(username) {
     const clean = String(username || '').trim().replace(/^@/, '');
     if (!clean) throw new Error('Masukkan username TikTok.');
+
+    // Provider 1: Izuka Stalk TikTok
+    try {
+        const res = await requestWithGuard('https://my.izuka-api.xyz/api/stalk/tiktok', {
+            params: { username: clean },
+            timeout: 12000,
+            retries: 0
+        });
+        const r = res.data?.result;
+        if (res.data?.status && r && (r.username || r.nickname)) {
+            return {
+                uniqueId: r.username || clean,
+                nickname: r.nickname || '-',
+                signature: r.signature || '-',
+                verified: Boolean(r.verified),
+                followers: r.stats?.followers ?? 0,
+                following: r.stats?.following ?? 0,
+                likes: r.stats?.hearts ?? 0,
+                videos: r.stats?.videos ?? 0,
+                avatar: r.avatar?.larger || r.avatar?.medium || r.avatar?.thumb || null
+            };
+        }
+    } catch (err) {
+        console.warn('[STALKER:TIKTOK][izuka] Fallback:', err?.message || err);
+    }
+
+    // Provider 2: Nexray eu.cc Stalker TikTok
+    try {
+        const res = await requestWithGuard('https://api.nexray.eu.cc/stalker/tiktok', {
+            params: { username: clean },
+            timeout: 12000,
+            retries: 0
+        });
+        const r = res.data?.result;
+        if (res.data?.status && r && (r.username || r.name)) {
+            return {
+                uniqueId: r.username || clean,
+                nickname: r.name || '-',
+                signature: r.bio || '-',
+                verified: String(r.verified || '').toLowerCase() === 'verified' || r.verified === true,
+                followers: r.stats?.raw_followers ?? r.stats?.followers ?? 0,
+                following: r.stats?.raw_following ?? r.stats?.following ?? 0,
+                likes: r.stats?.raw_likes ?? r.stats?.likes ?? 0,
+                videos: r.stats?.raw_videos ?? r.stats?.videos ?? 0,
+                avatar: r.avatar || null
+            };
+        }
+    } catch (err) {
+        console.warn('[STALKER:TIKTOK][nexray] Fallback:', err?.message || err);
+    }
+
+    // Provider 3: TikWM (cadangan)
     try {
         const res = await requestWithGuard('https://www.tikwm.com/api/user/info', {
             params: { unique_id: clean },
-            timeout: 12000
+            timeout: 10000,
+            retries: 0
         });
         const user = res.data?.data?.user;
         const stats = res.data?.data?.stats;
@@ -229,7 +285,8 @@ async function stalkTiktok(username) {
             avatar: user.avatarLarger || user.avatarMedium
         };
     } catch (err) {
-        throw new Error(`Lookup TikTok gagal (${err.message}).`);
+        console.error('[STALKER:TIKTOK] Error:', err?.message || err);
+        throw new Error('Lookup TikTok gagal saat ini.');
     }
 }
 

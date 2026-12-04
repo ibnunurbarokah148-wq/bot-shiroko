@@ -343,23 +343,8 @@ async function handle(ctx) {
 
             await reply('Nn... Mengonversi pola tulisan AI menjadi gaya penulisan manusia yang alami (Anti-AI Detector)... ⏳');
 
-            let hasilTeks = '';
-            // Coba API Nexray Humanizer (Referensi Elaina-MD humanizer.js) terlebih dahulu jika >= 50 karakter
-            if (textTarget.length >= 50) {
-                try {
-                    const { data: nexRes } = await axios.get(`https://api.nexray.web.id/ai/humanizer?teks=${encodeURIComponent(textTarget)}`, {
-                        timeout: 25000
-                    });
-                    if ((nexRes?.success || nexRes?.status) && nexRes?.result) {
-                        hasilTeks = String(nexRes.result).trim();
-                    }
-                } catch {}
-            }
-
-            if (!hasilTeks) {
-                const promptAI = `Tulis ulang teks berikut dalam bahasa Indonesia sehingga terkesan 100% ditulis oleh manusia asli dan lolos deteksi AI detector (seperti Turnitin/ZeroGPT).\nAturan:\n- Variasikan ritme dan panjang kalimat.\n- Hilangkan frasa klise robotik seperti "Dapat disimpulkan bahwa", "Secara keseluruhan", "Penting untuk dicatat".\n- Pertahankan argumen, esensi, dan fakta utama.\n- Gunakan bahasa yang wajar, santun, dan mengalir alami.\n\nTEKS:\n"${textTarget}"\n\nKeluarkan HANYA hasil penulisan ulangnya tanpa komentar atau pengantar.`;
-                hasilTeks = await prosesAkademikAI(promptAI);
-            }
+            const promptAI = `Tulis ulang teks berikut dalam bahasa Indonesia sehingga terkesan 100% ditulis oleh manusia asli dan lolos deteksi AI detector (seperti Turnitin/ZeroGPT).\nAturan:\n- Variasikan ritme dan panjang kalimat.\n- Hilangkan frasa klise robotik seperti "Dapat disimpulkan bahwa", "Secara keseluruhan", "Penting untuk dicatat".\n- Pertahankan argumen, esensi, dan fakta utama.\n- Gunakan bahasa yang wajar, santun, dan mengalir alami.\n\nTEKS:\n"${textTarget}"\n\nKeluarkan HANYA hasil penulisan ulangnya tanpa komentar atau pengantar.`;
+            const hasilTeks = await prosesAkademikAI(promptAI);
 
             await reply(`✨ *HASIL HUMANISASI TEKS (BYPASS AI)*\n\n${hasilTeks}`);
         } catch (error) {

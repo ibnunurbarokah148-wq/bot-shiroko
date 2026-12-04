@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { getSocket } = require('../utils/socket');
 const { dbJadibot, getCoreNumber } = require('../config/db');
+const { resolveWaDeviceConfig } = require('../utils/wa-device');
 
 const jadibotSockets = new Map();
 
@@ -30,12 +31,13 @@ async function startJadibot(sessionName, phoneNumber, replyFn) {
         ? waWebResult
         : await fetchLatestBaileysVersion();
 
+    const deviceConfig = resolveWaDeviceConfig();
     const sock = makeWASocket({
         version,
         auth: state,
         printQRInTerminal: false,
         logger: pino({ level: 'silent' }),
-        browser: ['Ubuntu', 'Chrome', '20.0.04'],
+        browser: deviceConfig.browser,
         markOnlineOnConnect: true
     });
 

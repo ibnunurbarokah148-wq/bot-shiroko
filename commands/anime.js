@@ -7,6 +7,8 @@ const FormData = require('form-data');
 const sharp = require('sharp');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const animeInfoService = require('../services/anime-info.service');
+const komikuService = require('../services/komiku.service');
+const { handleUserError } = require('../utils/error-handler');
 
 let baCharacterCache = null;
 let lastBaCacheTime = 0;
@@ -235,7 +237,7 @@ async function handle(ctx) {
             const lines = res.items.map((a, i) => `${i + 1}. *${a.title}* (${a.broadcast?.string || '-'})`);
             await reply(`📅 *JADWAL RILIS ANIME (${res.day.toUpperCase()})*\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ Gagal mengambil jadwal anime: ${err?.message || err?.code || 'Gangguan jaringan'}`);
+            await reply(handleUserError('ANIME:SCHEDULE', err, '❌ Gagal mengambil jadwal anime saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -247,7 +249,7 @@ async function handle(ctx) {
             const lines = list.map((a, i) => `${i + 1}. *${a.title}* ⭐ ${a.score || '-'} (${a.episodes || '?'} eps)`);
             await reply(`📺 *ANIME ONGOING MUSIM INI*\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ Gagal memuat anime musim ini: ${err?.message || err?.code || 'Gangguan jaringan'}`);
+            await reply(handleUserError('ANIME:SEASON', err, '❌ Gagal memuat anime musim ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -259,7 +261,7 @@ async function handle(ctx) {
             const lines = list.map((a, i) => `${i + 1}. *${a.title}* — ⭐ *${a.score || '-'}*`);
             await reply(`🏆 *TOP ANIME (AniList)*\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ Gagal memuat top anime: ${err?.message || err?.code || 'Gangguan jaringan'}`);
+            await reply(handleUserError('ANIME:TOP', err, '❌ Gagal memuat daftar top anime. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -297,13 +299,126 @@ async function handle(ctx) {
             }
             await reply(caption);
         } catch (err) {
-            await reply(`❌ ${err?.message || err?.code || 'Gangguan jaringan'}`);
+            await reply(handleUserError('ANIME:INFO', err, '❌ Gagal mengambil informasi anime. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
 
-    if ([',komik', ',mangasearch'].includes(command)) {
-        if (!query) { await reply('📖 Format: *,komik <judul manga>*'); return true; }
+    if ([',komik', ',komiku'].includes(command)) {
+        if (!query) {
+            await reply(
+                '📖 *KOMIKU — BACA KOMIK SUB INDO*\n\n' +
+                '• *,komik <judul>* — Cari komik di Komiku\n' +
+                '• *,komik detail <slug>* — Lihat sinopsis & daftar chapter\n' +
+                '• *,komik baca <slug-chapter>* — Unduh & baca chapter (PDF)\n' +
+                '• *,mangadex <judul>* — Cari komik global di MangaDex\n\n' +
+                '_Contoh: *,komik solo leveling*_'
+            );
+            return true;
+        }
+
+        const subArgs = query.split(/\s+/);
+        const sub = subArgs[0].toLowerCase();
+        const subTarget = subArgs.slice(1).join(' ').trim();
+
+        if (sub === 'detail' || sub === 'info') {
+            if (!subTarget) {
+                await reply('📖 Format: *,komik detail <slug-atau-url>*\nContoh: *,komik detail alone-leveling-ragnarok*');
+                return true;
+            }
+            try {
+                const d = await komikuService.getKomikuDetail(subTarget);
+                const tipe = d.metadata?.tipe || '-';
+                const status = d.metadata?.status || '-';
+                const author = d.metadata?.author || '-';
+                const genreStr = d.genres.length ? d.genres.join(', ') : (d.metadata?.genre || '-');
+                const sinopsis = d.synopsis ? `${d.synopsis.slice(0, 350)}${d.synopsis.length > 350 ? '...' : ''}` : '-';
+
+                let caption = `📖 *${d.title.toUpperCase()}*\n\n`;
+                caption += `• *Tipe:* ${tipe} | *Status:* ${status}\n`;
+                caption += `• *Author:* ${author}\n`;
+                caption += `• *Genre:* ${genreStr}\n`;
+                caption += `• *URL:* ${d.url}\n\n`;
+                caption += `*Sinopsis:*\n_${sinopsis}_\n\n`;
+
+                const recentChapters = d.chapters.slice(0, 10);
+                if (recentChapters.length) {
+                    caption += `📜 *Chapter Terbaru (${d.chapters.length} total):*\n`;
+                    for (const ch of recentChapters) {
+                        caption += `• *${ch.title}*${ch.date ? ` (${ch.date})` : ''}\n  ↳ \`${ch.slug}\`\n`;
+                    }
+                    caption += `\n_Ketik *,komik baca ${recentChapters[0].slug}* untuk membaca sebagai PDF._`;
+                }
+
+                if (d.image) {
+                    try {
+                        const imgRes = await axios.get(d.image, {
+                            responseType: 'arraybuffer',
+                            headers: { 'Referer': 'https://komiku.org/' },
+                            timeout: 12000
+                        });
+                        await sock.sendMessage(from, { image: Buffer.from(imgRes.data), caption }, { quoted: msg });
+                        return true;
+                    } catch {}
+                }
+                await reply(caption);
+            } catch (err) {
+                await reply(handleUserError('KOMIKU:DETAIL', err, '❌ Gagal memuat detail komik. Silakan coba lagi nanti.', { allowSafeMessage: true }));
+            }
+            return true;
+        }
+
+        if (sub === 'baca' || sub === 'read' || sub === 'ch') {
+            if (!subTarget) {
+                await reply('📖 Format: *,komik baca <slug-chapter-atau-url>*\nContoh: *,komik baca solo-leveling-ragnarok-chapter-75*');
+                return true;
+            }
+            if (!cekDanPotongLimit(senderId)) { await reply('Nn... Token limit kamu habis.'); return true; }
+
+            await reply('📖 Nn... Mengunduh halaman chapter dari Komiku dan menyusun PDF... ⏳');
+            try {
+                const pdf = await komikuService.buildKomikuChapterPdf(subTarget);
+                const noteTruncated = pdf.truncated
+                    ? `\n⚠️ _Dibatasi ${pdf.downloadedPages} dari ${pdf.totalImages} halaman._`
+                    : '';
+                const caption =
+                    `📖 *${pdf.title}*\n` +
+                    `• *Halaman:* ${pdf.downloadedPages}/${pdf.totalImages}\n` +
+                    `• *Sumber:* ${pdf.chapterUrl}${noteTruncated}`;
+                await sock.sendMessage(from, {
+                    document: pdf.buffer,
+                    mimetype: 'application/pdf',
+                    fileName: pdf.fileName,
+                    caption
+                }, { quoted: msg });
+            } catch (err) {
+                kembalikanLimit(senderId);
+                await reply(handleUserError('KOMIKU:PDF', err, '❌ Gagal memuat chapter komik. Silakan coba lagi nanti.', { allowSafeMessage: true }));
+            }
+            return true;
+        }
+
+        try {
+            const list = await komikuService.searchKomiku(query, 7);
+            const lines = list.map((c, i) =>
+                `${i + 1}. *${c.title}*${c.latestChapter ? ` (${c.latestChapter})` : ''}\n` +
+                `   🆔 Slug: \`${c.slug}\`\n` +
+                (c.description ? `   _${c.description}_\n` : '') +
+                `   🔗 ${c.url}`
+            );
+            await reply(
+                `📖 *HASIL PENCARIAN KOMIKU: ${query}*\n\n` +
+                `${lines.join('\n\n')}\n\n` +
+                `_Ketik *,komik detail <slug>* untuk melihat sinopsis & chapter._`
+            );
+        } catch (err) {
+            await reply(handleUserError('KOMIKU:SEARCH', err, '❌ Gagal mencari komik di Komiku. Silakan coba lagi nanti.', { allowSafeMessage: true }));
+        }
+        return true;
+    }
+
+    if ([',mangadex', ',mangasearch'].includes(command)) {
+        if (!query) { await reply('📖 Format: *,mangadex <judul manga>*'); return true; }
         try {
             const list = await animeInfoService.searchMangaDex(query);
             const lines = list.slice(0, 6).map((m, i) =>
@@ -311,7 +426,7 @@ async function handle(ctx) {
             );
             await reply(`📖 *HASIL PENCARIAN MANGADEX: ${query}*\n\n${lines.join('\n\n')}`);
         } catch (err) {
-            await reply(`❌ ${err?.message || err?.code || 'Gangguan jaringan'}`);
+            await reply(handleUserError('MANGADEX:SEARCH', err, '❌ Gagal mencari komik di MangaDex. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }

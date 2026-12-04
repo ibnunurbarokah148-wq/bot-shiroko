@@ -7,6 +7,7 @@ const FormData = require('form-data');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const { transcribeAudio } = require('../services/ai/media.service');
 const toolsService = require('../services/tools.service');
+const { handleUserError } = require('../utils/error-handler');
 
 const userTempMail = new Map();
 
@@ -97,8 +98,25 @@ async function uploadToQuax(buffer, filename = 'file.bin') {
     throw new Error('Gagal mengunggah ke Qu.ax');
 }
 
+async function uploadToTmpfiles(buffer, filename = 'file.bin') {
+    const form = new FormData();
+    form.append('file', buffer, { filename });
+
+    const { data } = await axios.post('https://tmpfiles.org/api/v1/upload', form, {
+        headers: form.getHeaders(),
+        timeout: 45000
+    });
+
+    const pageUrl = data?.data?.url;
+    if (data?.status === 'success' && typeof pageUrl === 'string' && pageUrl.startsWith('http')) {
+        const directUrl = pageUrl.replace(/^https?:\/\/tmpfiles\.org\//i, 'https://tmpfiles.org/dl/');
+        return { host: 'Tmpfiles (Sementara)', url: directUrl };
+    }
+    throw new Error('Gagal mengunggah ke Tmpfiles');
+}
+
 async function uploadMediaMultiHost(buffer, filename = 'file.bin') {
-    const uploaders = [uploadToCatbox, uploadToQuax, uploadToLitterbox];
+    const uploaders = [uploadToQuax, uploadToTmpfiles, uploadToCatbox, uploadToLitterbox];
     let lastErr = null;
     for (const fn of uploaders) {
         try {
@@ -126,7 +144,13 @@ async function handle(ctx) {
             return true;
         }
 
-        const isEmptyViewOnce = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'].includes(quotedType);
+        const isEmptyViewOnce = [
+            'viewOnceMessage',
+            'viewOnceMessageV2',
+            'viewOnceMessageV2Extension',
+            'viewOnceMessageV3',
+            'viewOnceMessageV3Extension'
+        ].includes(quotedType);
         const isMedia = ['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage'].includes(quotedType);
         if (!isMedia && !isEmptyViewOnce) {
             await reply('Nn... Pesan yang di-reply bukan media (foto, video, atau voice note).');
@@ -141,7 +165,10 @@ async function handle(ctx) {
                 : (mediaObj.mediaKey.byteLength ?? mediaObj.mediaKey.length ?? Object.keys(mediaObj.mediaKey).length) > 0)
         );
         if (isEmptyViewOnce || !hasMediaKey || !(mediaObj?.url || mediaObj?.directPath)) {
-            await reply('Nn... Media sekali lihat tidak bisa dibuka karena kunci medianya tidak tersedia (mungkin pesan dikirim sebelum bot aktif, sudah dibuka sebelum bot menerimanya, atau sudah kedaluwarsa dari cache/server WhatsApp).');
+            const detailHint = ctx.quotedViewOnceUnavailable
+                ? 'WhatsApp menahan pengiriman payload View Once ke sesi ini (pastikan bot sudah di-pairing ulang dengan mode Android / `WA_DEVICE_MODE=android`).'
+                : 'mungkin pesan dikirim sebelum bot aktif, sudah dibuka sebelum bot menerimanya, kedaluwarsa, atau sesi bot belum di-pairing ulang dengan mode Android (`WA_DEVICE_MODE=android`).';
+            await reply(`Nn... Media sekali lihat tidak bisa dibuka karena kunci medianya tidak tersedia (${detailHint})`);
             return true;
         }
 
@@ -202,9 +229,8 @@ async function handle(ctx) {
             const sizeMb = (buffer.length / (1024 * 1024)).toFixed(2);
             await reply(`🔗 *Upload Berhasil!*\n\n*Server:* ${uploaded.host}\n*Link URL:* ${uploaded.url}\n*Ukuran:* ${sizeMb} MB\n*Format:* ${ext.toUpperCase()}`);
         } catch (error) {
-            console.error('[TOURL] Error:', error.message);
             kembalikanLimit(senderId);
-            await reply(`Nn... Gagal mengunggah media ke hosting: ${error.message}`);
+            await reply(handleUserError('TOOLS:TOURL', error, 'Nn... Gagal mengunggah media ke hosting saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -320,29 +346,6 @@ async function handle(ctx) {
             const mediaNode = quotedMsg[quotedType];
             const buffer = await downloadMediaBaileys(mediaNode, quotedType === 'videoMessage' ? 'video' : 'audio');
 
-            let identified = null;
-            try {
-                const uploaded = await uploadMediaMultiHost(buffer, `audio_${Date.now()}.mp3`);
-                const { data } = await axios.get(`https://api.siputzx.my.id/api/tools/whatmusic?url=${encodeURIComponent(uploaded.url)}`, {
-                    timeout: 25000
-                });
-                const res = data?.data || data?.result;
-                if (res && (res.title || res.track)) {
-                    identified = {
-                        title: res.title || res.track,
-                        artist: res.artists || res.artist || '-',
-                        album: res.album || '-',
-                        release: res.release_date || '-'
-                    };
-                }
-            } catch {}
-
-            if (identified) {
-                await reply(`🎵 *Musik Berhasil Teridentifikasi!*\n\n*Judul:* ${identified.title}\n*Artis:* ${identified.artist}\n*Album:* ${identified.album}\n*Rilis:* ${identified.release}`);
-                return true;
-            }
-
-            // Fallback ke AI Audio Transcription + Analisis Lirik jika API Shazam sedang down
             const mime = mediaNode?.mimetype || (quotedType === 'videoMessage' ? 'video/mp4' : 'audio/ogg');
             const analysis = await transcribeAudio(
                 buffer,
@@ -369,7 +372,7 @@ async function handle(ctx) {
             const buf = await toolsService.generateQr(text);
             await sock.sendMessage(from, { image: buf, caption: `📱 *QR Code Generated*\n\nIsi: \`${text.slice(0, 120)}\`` }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:QR', err, '❌ Gagal membuat QR Code. Silakan coba lagi.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -383,7 +386,7 @@ async function handle(ctx) {
             const decoded = await toolsService.scanQr(buf);
             await reply(`🔍 *HASIL SCAN QR CODE*\n\n${decoded}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:SCANQR', err, '❌ Gagal membaca QR Code. Pastikan gambar jelas.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -416,7 +419,7 @@ async function handle(ctx) {
                 caption: `📄 PDF berhasil dibuat dari *${buffers.length} gambar*.`
             }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat PDF: ${err.message}`);
+            await reply(handleUserError('TOOLS:IMG2PDF', err, '❌ Gagal membuat dokumen PDF. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -436,7 +439,7 @@ async function handle(ctx) {
             if (mediaType === 'image') await sock.sendMessage(from, { image: res.buffer, caption: cap }, { quoted: msg });
             else await sock.sendMessage(from, { video: res.buffer, caption: cap }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal kompresi media: ${err.message}`);
+            await reply(handleUserError('TOOLS:COMPRESS', err, '❌ Gagal mengompres media. Pastikan ukuran dan format media valid.'));
         }
         return true;
     }
@@ -451,7 +454,7 @@ async function handle(ctx) {
             const result = toolsService.evaluateMath(expr);
             await reply(`🧮 *HASIL PERHITUNGAN*\n\n\`${expr}\` = *${result}*`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:CALC', err, '❌ Ekspresi matematika tidak valid.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -465,7 +468,7 @@ async function handle(ctx) {
             const res = toolsService.convertUnit(args[0], args[1], args[2]);
             await reply(`📐 *KONVERSI SATUAN*\n\n*${args[0]} ${res.from}* = *${res.value} ${res.to}*`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:KONVERSI', err, '❌ Gagal mengonversi satuan. Cek kembali format satuan.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -481,7 +484,7 @@ async function handle(ctx) {
             const res = await toolsService.translateText(targetLang, bodyText);
             await reply(`🌐 *TERJEMAHAN (${res.detected} → ${res.target})*\n\n${res.translated}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:TRANSLATE', err, '❌ Gagal menerjemahkan teks saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -493,7 +496,7 @@ async function handle(ctx) {
             const res = await toolsService.lookupKbbi(word);
             await reply(`📖 *KBBI: ${res.word}*\n\n${res.definitions.map((d, i) => `${i + 1}. ${d}`).join('\n')}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:KBBI', err, '❌ Gagal mencari kata di KBBI saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -505,7 +508,7 @@ async function handle(ctx) {
             const res = await toolsService.searchWikipedia(q);
             await reply(`📚 *WIKIPEDIA: ${res.title}*\n${res.description ? `_${res.description}_\n` : ''}\n${res.extract}\n\n🔗 ${res.url}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:WIKI', err, '❌ Gagal mencari artikel Wikipedia saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -516,7 +519,7 @@ async function handle(ctx) {
             const w = await toolsService.fetchWeather(city);
             await reply(`🌤️ *CUACA SAAT INI: ${w.name}*\n\n• 🌡️ Suhu: *${w.temp}°C* (terasa ${w.feelsLike}°C)\n• 💧 Kelembapan: *${w.humidity}%*\n• 💨 Kecepatan Angin: *${w.wind} km/j*`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:CUACA', err, '❌ Gagal mengambil data cuaca saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -527,7 +530,7 @@ async function handle(ctx) {
             const res = await toolsService.convertCurrency(args[0], args[1], args[2]);
             await reply(`💱 *KURS MATA UANG*\n\n*${res.amount.toLocaleString('id-ID')} ${res.from}* = *${res.converted.toLocaleString('id-ID', { maximumFractionDigits: 2 })} ${res.to}*\n_Rate: 1 ${res.from} = ${res.rate.toLocaleString('id-ID')} ${res.to}_`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:KURS', err, '❌ Gagal mengambil data kurs saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -539,7 +542,7 @@ async function handle(ctx) {
             const chg = typeof c.change24h === 'number' ? `${c.change24h >= 0 ? '📈 +' : '📉 '}${c.change24h.toFixed(2)}%` : '-';
             await reply(`🪙 *HARGA KRIPTO: ${c.id.toUpperCase()}*\n\n• 🇮🇩 IDR: *Rp ${Number(c.idr || 0).toLocaleString('id-ID')}*\n• 🇺🇸 USD: *\$${Number(c.usd || 0).toLocaleString('en-US')}*\n• 24j: ${chg}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:CRYPTO', err, '❌ Gagal mengambil harga kripto saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -551,7 +554,7 @@ async function handle(ctx) {
             const res = await toolsService.searchLyrics(q);
             await reply(`🎶 *${res.title} — ${res.artist}*\n\n${res.lyrics.slice(0, 3500)}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:LIRIK', err, '❌ Gagal mencari lirik lagu saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -563,7 +566,7 @@ async function handle(ctx) {
             const res = await toolsService.searchChord(q);
             await reply(`🎸 *${res.title}*\n\n${res.chord}\n\n🔗 ${res.url}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:CHORD', err, '❌ Gagal mencari chord gitar saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -575,7 +578,7 @@ async function handle(ctx) {
             const short = await toolsService.createShortlink(url);
             await reply(`🔗 *SHORTLINK BERHASIL*\n\n${short}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:SHORTLINK', err, '❌ Gagal memperpendek tautan. Pastikan URL valid lalu coba lagi.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -595,7 +598,7 @@ async function handle(ctx) {
             await reply(`📝 *HASIL OCR*\n\n${text}`);
         } catch (err) {
             kembalikanLimit(senderId);
-            await reply(`❌ Gagal membaca teks: ${err.message}`);
+            await reply(handleUserError('TOOLS:OCR', err, '❌ Gagal membaca teks dari gambar saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -613,7 +616,7 @@ async function handle(ctx) {
             await reply(`📺 *RINGKASAN YOUTUBE*\n*Judul:* ${res.title}\n*Sumber:* ${res.hasTranscript ? 'Transkrip Subtitle' : 'Metadata Video'}\n\n${res.summary}`);
         } catch (err) {
             kembalikanLimit(senderId);
-            await reply(`❌ Gagal merangkum YouTube: ${err.message}`);
+            await reply(handleUserError('TOOLS:YTSUM', err, '❌ Gagal merangkum video YouTube saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -632,7 +635,7 @@ async function handle(ctx) {
                 `*Catatan:*\n${reasonLines}`
             );
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:PHISHING', err, '❌ Gagal memeriksa tautan. Pastikan URL valid.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -644,7 +647,7 @@ async function handle(ctx) {
             const lines = res.items.slice(0, 20).map(h => `• *${h.tanggal || h.date}* — ${h.keterangan || h.name}`);
             await reply(`📅 *HARI LIBUR NASIONAL ${res.year}*\n_(Sumber: ${res.source})_\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:LIBUR', err, '❌ Gagal memuat daftar hari libur saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -656,7 +659,7 @@ async function handle(ctx) {
             const lines = events.map(e => `• *${e.home}* ${e.homeScore} - ${e.awayScore} *${e.away}* _(${e.status})_`);
             await reply(`⚽ *LIVESCORE & JADWAL SEPAKBOLA*\n\n${lines.join('\n')}`);
         } catch (err) {
-            await reply(`❌ Gagal mengambil skor bola: ${err.message}`);
+            await reply(handleUserError('TOOLS:BOLA', err, '❌ Gagal mengambil jadwal dan skor sepakbola saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -680,7 +683,7 @@ async function handle(ctx) {
                 `*Riwayat Terakhir:*\n${hist || '-'}`
             );
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:RESI', err, '❌ Gagal melacak nomor resi saat ini. Periksa kurir & nomor resi lalu coba lagi.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -701,7 +704,7 @@ async function handle(ctx) {
             }, { quoted: msg });
         } catch (err) {
             kembalikanLimit(senderId);
-            await reply(`❌ Gagal menghapus background: ${err.message}`);
+            await reply(handleUserError('TOOLS:REMOVEBG', err, '❌ Gagal menghapus background foto saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -720,7 +723,7 @@ async function handle(ctx) {
                 caption: `📄 PDF dikompres: ${(res.beforeBytes / 1024).toFixed(1)} KB → ${(res.afterBytes / 1024).toFixed(1)} KB`
             }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:COMPRESSPDF', err, '❌ Gagal mengompres file PDF saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -732,7 +735,7 @@ async function handle(ctx) {
             const res = await toolsService.bypassShortlink(url);
             await reply(`🔓 *HASIL BYPASS SHORTLINK*\n\n• *Awal:* ${res.original}\n• *Tujuan Akhir:* ${res.destination}\n• *Redirect:* ${res.hops} lompatan`);
         } catch (err) {
-            await reply(`❌ Gagal bypass: ${err.message}`);
+            await reply(handleUserError('TOOLS:BYPASS', err, '❌ Gagal membuka tujuan akhir shortlink. Pastikan URL valid.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -746,7 +749,7 @@ async function handle(ctx) {
             const lines = list.map((r, i) => `${i + 1}. *${r.fullName}* ⭐ ${r.stars} (${r.language})\n   _${r.desc}_\n   🔗 ${r.url}`);
             await reply(`🐙 *HASIL GITHUB: ${q}*\n\n${lines.join('\n\n')}`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('TOOLS:GITHUB', err, '❌ Gagal mencari repository GitHub saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }

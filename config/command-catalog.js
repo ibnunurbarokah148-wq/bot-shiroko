@@ -297,7 +297,8 @@ const CATEGORIES = [
             { cmd: ',animeseason', aliases: [], desc: 'Daftar anime ongoing musim ini', tier: 'free' },
             { cmd: ',topanime', aliases: [], desc: 'Peringkat anime terbaik AniList', tier: 'free' },
             { cmd: ',animeinfo', aliases: [',anilist'], desc: 'Detail informasi anime via AniList', tier: 'free' },
-            { cmd: ',komik', aliases: [',mangasearch'], desc: 'Cari informasi manga/komik di MangaDex', tier: 'free' }
+            { cmd: ',komik', aliases: [',komiku'], desc: 'Cari, lihat detail & baca chapter komik (PDF) dari Komiku', tier: 'free' },
+            { cmd: ',mangadex', aliases: [',mangasearch'], desc: 'Cari informasi manga global di MangaDex', tier: 'free' }
         ]
     },
     {

@@ -5,6 +5,7 @@ const imageHub = require('../services/ai/image-hub.service');
 const AIProvider = require('../services/ai/AIProvider');
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const { incrementStat } = require('../config/database');
+const { handleUserError } = require('../utils/error-handler');
 
 const STYLE_PRESETS = {
     ',toghibli': {
@@ -111,8 +112,7 @@ async function handle(ctx) {
         incrementStat('imageGenerated');
     } catch (err) {
         if (!isOwner) kembalikanLimit(senderId, cost);
-        console.error(`[AI STYLE ${cmd}] Error:`, err.message);
-        await reply(`❌ Nn... Gagal memproses gambar: ${err.message}\n_Token limit dikembalikan._`);
+        await reply(handleUserError(`AI STYLE:${cmd}`, err, '❌ Nn... Gagal memproses gambar saat ini. Silakan coba lagi nanti.\n_Token limit dikembalikan._'));
     }
 
     return true;

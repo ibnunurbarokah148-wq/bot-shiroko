@@ -4,6 +4,7 @@
 // ==========================================
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const downloaderService = require('../services/downloader.service');
+const { handleUserError } = require('../utils/error-handler');
 
 function extractUrl(text, quotedText = '') {
     const cleanMatch = (source) => {
@@ -313,9 +314,8 @@ async function handle(ctx) {
         try {
             await executePlatformDownload(ctx, platform, url);
         } catch (error) {
-            console.error(`[DOWNLOADER][${command}]`, error.message);
             kembalikanLimit(senderId);
-            await reply(`Nn... Gagal mengunduh media dari link tersebut (${error.message || 'Error server'}).`);
+            await reply(handleUserError(`DOWNLOADER:${command}`, error, 'Nn... Gagal mengunduh media dari tautan tersebut. Pastikan link publik dan coba lagi nanti.'));
         }
         return true;
     }
@@ -353,9 +353,8 @@ async function handle(ctx) {
                 );
             }
         } catch (error) {
-            console.error(`[DOWNLOADER][${command}]`, error.message);
             kembalikanLimit(senderId);
-            await reply(`Nn... Gagal mengambil Pinterest: ${error.message}`);
+            await reply(handleUserError(`DOWNLOADER:${command}`, error, 'Nn... Gagal mengambil media Pinterest saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -387,9 +386,8 @@ async function handle(ctx) {
         try {
             await executePlatformDownload(ctx, 'spotify', query);
         } catch (error) {
-            console.error(`[DOWNLOADER][${command}]`, error.message);
             kembalikanLimit(senderId);
-            await reply(`Nn... Gagal mengunduh lagu Spotify: ${error.message}`);
+            await reply(handleUserError(`DOWNLOADER:${command}`, error, 'Nn... Gagal mengunduh lagu Spotify saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -419,9 +417,8 @@ async function handle(ctx) {
         try {
             await executePlatformDownload(ctx, directSpec.platform, url);
         } catch (error) {
-            console.error(`[DOWNLOADER][${command}]`, error.message);
             kembalikanLimit(senderId);
-            await reply(`${directSpec.failPrefix}: ${error.message}`);
+            await reply(handleUserError(`DOWNLOADER:${command}`, error, `${directSpec.failPrefix}. Silakan coba lagi nanti.`));
         }
         return true;
     }

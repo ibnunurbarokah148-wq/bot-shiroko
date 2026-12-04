@@ -118,6 +118,141 @@ const { dbTodos } = require('../config/db');
     assert.strictEqual(strayHandled, false, 'Chat acak non-reply saat step gateway harus melepas sesi dan return false');
     assert.strictEqual(state.sesiWaifu[mockUser], undefined, 'Sesi waifu harus dihapus setelah dilewati chat acak non-reply');
 
+    // Pastikan komikuService & ,komik / ,komiku tanpa argumen berfungsi aman
+    const komikuService = require('../services/komiku.service');
+    assert.strictEqual(
+        komikuService.normalizeKomikuUrl('solo-leveling-id', 'manga'),
+        'https://komiku.org/manga/solo-leveling-id/'
+    );
+    assert.strictEqual(
+        komikuService.normalizeKomikuUrl('https://komiku.org/manga/solo-leveling-id/', 'manga'),
+        'https://komiku.org/manga/solo-leveling-id/'
+    );
+    assert.throws(() => komikuService.normalizeKomikuUrl('https://evil.example.com/manga/test', 'manga'), /komiku\.org/);
+    assert.throws(() => komikuService.normalizeKomikuUrl('http://127.0.0.1/admin', 'manga'), /SSRF|internal/i);
+
+    for (const cmd of [',komik', ',komiku']) {
+        const kReplies = [];
+        const kHandled = await animeCmd.handle({
+            senderId: mockUser, from: mockUser, isOwner: false, isGroup: false,
+            textClean: cmd, isQuoted: false, quotedMsg: null, quotedType: null,
+            reply: async (t) => kReplies.push(t), sock: {},
+            downloadMediaBaileys: async () => Buffer.alloc(0)
+        });
+        assert.strictEqual(kHandled, true, `${cmd} tanpa argumen harus ditangani commands/anime.js`);
+        assert(/detail/i.test(kReplies[0]) && /baca/i.test(kReplies[0]), `${cmd} harus menampilkan panduan detail dan baca`);
+    }
+
+    // Pastikan auto-read selalu dipanggil sebelum bot mulai mengetik / mengirim balasan
+    const {
+        createInteractionAckHelper,
+        createAckWrappedSocket
+    } = require('../handlers/message');
+    {
+        const events = [];
+        const testMsg = { key: { id: 'ack-1', remoteJid: mockUser, fromMe: false } };
+        const fakeSock = {
+            readMessages: async (keys) => events.push(['read', keys.map(k => k.id)]),
+            sendPresenceUpdate: async (p, jid) => events.push(['presence', p, jid]),
+            sendMessage: async (jid, content) => events.push(['send', jid, content])
+        };
+        const ack = createInteractionAckHelper(fakeSock, testMsg, mockUser);
+        await ack.startTyping('composing');
+        await ack.startTyping('composing');
+        await ack.stopTyping();
+        await ack.stopTyping();
+        assert.deepStrictEqual(events, [
+            ['read', ['ack-1']],
+            ['presence', 'composing', mockUser],
+            ['presence', 'composing', mockUser],
+            ['presence', 'paused', mockUser]
+        ], 'readMessages harus dipanggil sekali sebelum composing dan stopTyping paused sekali');
+
+        // Abaikan status@broadcast dan fromMe: true
+        const skipEvents = [];
+        const skipSock = {
+            readMessages: async () => skipEvents.push('read'),
+            sendPresenceUpdate: async () => skipEvents.push('presence')
+        };
+        const ackBroadcast = createInteractionAckHelper(skipSock, { key: { id: 'b1', fromMe: false } }, 'status@broadcast');
+        await ackBroadcast.startTyping('composing');
+        const ackFromMe = createInteractionAckHelper(skipSock, { key: { id: 'f1', fromMe: true } }, mockUser);
+        await ackFromMe.startTyping('composing');
+        assert.deepStrictEqual(skipEvents, [], 'status@broadcast dan fromMe tidak boleh memicu read/typing');
+
+        // Uji createAckWrappedSocket
+        const wrapEvents = [];
+        const baseSock = {
+            readMessages: async (keys) => wrapEvents.push(['read', keys[0].id]),
+            sendPresenceUpdate: async (p, jid) => wrapEvents.push(['presence', p, jid]),
+            sendMessage: async (jid, content) => wrapEvents.push(['send', jid, Object.keys(content)[0]])
+        };
+        const ackWrap = createInteractionAckHelper(baseSock, { key: { id: 'w1', fromMe: false } }, mockUser);
+        const wrapped = createAckWrappedSocket(baseSock, mockUser, ackWrap);
+        await wrapped.sendMessage(mockUser, { delete: { id: 'old' } });
+        assert.deepStrictEqual(wrapEvents, [['send', mockUser, 'delete']], 'Pesan delete tidak boleh memicu readMessages');
+        await wrapped.sendPresenceUpdate('composing', mockUser);
+        await wrapped.sendMessage(mockUser, { text: 'halo' });
+        assert.deepStrictEqual(wrapEvents, [
+            ['send', mockUser, 'delete'],
+            ['read', 'w1'],
+            ['presence', 'composing', mockUser],
+            ['send', mockUser, 'text']
+        ], 'Wrapped socket harus memanggil readMessages sebelum composing dan sendMessage');
+
+        const wrapSendEvents = [];
+        const baseSock2 = {
+            readMessages: async (keys) => wrapSendEvents.push(['read', keys[0].id]),
+            sendPresenceUpdate: async (p, jid) => wrapSendEvents.push(['presence', p, jid]),
+            sendMessage: async (jid, content) => wrapSendEvents.push(['send', jid, Object.keys(content)[0]])
+        };
+        const ackWrap2 = createInteractionAckHelper(baseSock2, { key: { id: 'w2', fromMe: false } }, mockUser);
+        const wrapped2 = createAckWrappedSocket(baseSock2, mockUser, ackWrap2);
+        await wrapped2.sendMessage(mockUser, { text: 'langsung' });
+        assert.deepStrictEqual(wrapSendEvents, [
+            ['read', 'w2'],
+            ['send', mockUser, 'text']
+        ], 'Wrapped sendMessage langsung harus memicu readMessages sebelum sendMessage');
+    }
+
+    // Pastikan error-handler menyembunyikan kode error/detail teknis dari user
+    const { isSafeUserErrorMessage, handleUserError } = require('../utils/error-handler');
+    {
+        const origConsoleError = console.error;
+        const logged = [];
+        console.error = (...args) => logged.push(args.join(' '));
+        try {
+            const techSamples = [
+                new Error('Request failed with status code 500'),
+                new Error('connect ETIMEDOUT 135.181.39.91:443'),
+                new Error('FFmpeg gagal: [mp3 @ 0x123] Invalid data'),
+                new Error('UnoRouter Error (request id: 202612031501): status_code=429'),
+                new TypeError("Cannot read properties of undefined (reading 'title')"),
+                new Error('ENOENT: no such file or directory, open /home/user/bot-shiroko/tmp/a.mp3'),
+                new Error('HTTP 502 Bad Gateway')
+            ];
+            for (const err of techSamples) {
+                assert.strictEqual(isSafeUserErrorMessage(err.message), false, `Harus dianggap error teknis: ${err.message}`);
+                const msgOut = handleUserError('TEST', err, '❌ Terjadi kesalahan.', { allowSafeMessage: true });
+                assert.strictEqual(msgOut, '❌ Terjadi kesalahan.', `Error teknis tidak boleh bocor ke user: ${err.message}`);
+            }
+
+            const friendly = new Error('Anime "xyz" tidak ditemukan di AniList.');
+            assert.strictEqual(isSafeUserErrorMessage(friendly.message), true, 'Pesan validasi/not-found ramah harus dianggap aman');
+            assert.strictEqual(
+                handleUserError('TEST', friendly, '❌ Fallback.', { allowSafeMessage: true }),
+                '❌ Anime "xyz" tidak ditemukan di AniList.'
+            );
+            assert.strictEqual(
+                handleUserError('TEST', friendly, '❌ Fallback.'),
+                '❌ Fallback.'
+            );
+            assert(logged.length >= techSamples.length + 2, 'Detail error harus tetap dicatat ke terminal log');
+        } finally {
+            console.error = origConsoleError;
+        }
+    }
+
     // 6. Pastikan ,bucin aktif dari config/game-data/bucin.json
     const bucinReplies = [];
     const bucinHandled = await gamesCmd.handle({
@@ -302,6 +437,70 @@ const { dbTodos } = require('../config/db');
         downloadMediaBaileys: async () => { throw new Error('Tidak boleh dipanggil'); }
     });
     assert(/kunci medianya tidak tersedia/i.test(rvoMissingKeyReplies[0]), ',rvo harus memberi pesan informatif saat wrapper viewOnce kosong / belum ter-cache');
+
+    // 9b. Uji Android companion mode, cache khusus View Once 24 jam, dan deteksi rekursif View Once
+    const {
+        cacheViewOnceMessage,
+        getViewOnceFromCache,
+        markViewOnceUnavailable,
+        isViewOnceUnavailable
+    } = require('../config/cache');
+    const { isViewOnceMessage, isViewOnceUnavailableStub } = require('../handlers/message');
+    const { resolveWaDeviceConfig } = require('../utils/wa-device');
+    const { patchSocketFile } = require('../scripts/apply-baileys-android-patch');
+
+    assert.deepStrictEqual(resolveWaDeviceConfig({}).browser, ['Ubuntu', 'Chrome', '20.0.04'], 'Default WA_DEVICE_MODE harus mode web stabil');
+    assert.deepStrictEqual(resolveWaDeviceConfig({ WA_DEVICE_MODE: 'android' }).browser, ['Chrome', 'Android', ''], 'WA_DEVICE_MODE=android harus memakai identitas Android companion');
+
+    assert.strictEqual(isViewOnceMessage(voRawMessage.message), true, 'isViewOnceMessage harus mendeteksi viewOnce di dalam ephemeralMessage');
+    assert.strictEqual(isViewOnceMessage({ imageMessage: { viewOnce: true } }), true, 'isViewOnceMessage harus mendeteksi flag viewOnce: true langsung');
+    assert.strictEqual(isViewOnceMessage({ ptvMessage: { mimetype: 'video/mp4' } }), true, 'isViewOnceMessage harus mendeteksi ptvMessage');
+    assert.strictEqual(isViewOnceMessage({ imageMessage: { mimetype: 'image/jpeg' } }), false, 'isViewOnceMessage tidak boleh false-positive pada gambar biasa');
+    assert.strictEqual(isViewOnceUnavailableStub({ key: { id: 'vo-stub-1', isViewOnce: true } }), true, 'isViewOnceUnavailableStub harus mendeteksi stub isViewOnce tanpa payload');
+
+    const voDedicatedId = 'test-vo-dedicated-1';
+    const cachedVoOk = cacheViewOnceMessage(
+        { key: { id: voDedicatedId, remoteJid: voSenderLid, remoteJidAlt: mockUser } },
+        'imageMessage',
+        {
+            url: 'https://mmg.whatsapp.net/v/t62.7118-24/vo24h.enc',
+            directPath: '/v/t62.7118-24/vo24h.enc',
+            mediaKey: Buffer.from([11, 22, 33, 44]),
+            mimetype: 'image/jpeg',
+            jpegThumbnail: Buffer.from('should-be-stripped'),
+            caption: 'VO 24h'
+        }
+    );
+    assert.strictEqual(cachedVoOk, true, 'cacheViewOnceMessage harus menyimpan View Once valid');
+    const recalledVo = getViewOnceFromCache(voDedicatedId, [mockUser]);
+    assert.strictEqual(recalledVo?.message?.imageMessage?.caption, 'VO 24h', 'getViewOnceFromCache harus bisa recall lintas PN/LID');
+    assert.strictEqual(recalledVo?.message?.imageMessage?.jpegThumbnail, undefined, 'cacheViewOnceMessage harus membuang jpegThumbnail agar hemat RAM');
+
+    const voStubId = 'test-vo-stub-unavailable';
+    markViewOnceUnavailable(voStubId);
+    assert.strictEqual(isViewOnceUnavailable(voStubId), true, 'isViewOnceUnavailable harus menandai pesan stub View Once');
+
+    const rvoUnavailableReplies = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async () => { throw new Error('Tidak boleh dipanggil'); } },
+        msg: { key: { id: 'rvo-5' } },
+        from: mockUser,
+        senderId: mockUser,
+        textClean: ',rvo',
+        isQuoted: true,
+        quotedMsg: { viewOnceMessageV3: {} },
+        quotedType: 'viewOnceMessageV3',
+        quotedViewOnceUnavailable: true,
+        reply: async (t) => rvoUnavailableReplies.push(t),
+        downloadMediaBaileys: async () => { throw new Error('Tidak boleh dipanggil'); }
+    });
+    assert(/WA_DEVICE_MODE=android/i.test(rvoUnavailableReplies[0]), ',rvo harus menyertakan petunjuk Android mode saat View Once ditahan WhatsApp');
+
+    const sampleSock = `content: getCompanionPlatformId(browser)\ncontent: \`\${browser[1]} (\${browser[0]})\``;
+    const patchedSock = patchSocketFile(sampleSock);
+    assert.strictEqual(patchedSock.changed, 2, 'patchSocketFile harus menerapkan 2 patch pairing Android sekaligus');
+    assert(/Chrome.*Mac OS/.test(patchedSock.out), 'patchSocketFile harus memetakan companion_platform_display Android ke format valid Mac OS');
+    assert.strictEqual(patchSocketFile(patchedSock.out).changed, 0, 'patchSocketFile harus idempoten');
 
     // 10. Test deteksi platform tambahan & ekstraksi ID YouTube
     assert.strictEqual(downloaderService.detectPlatform('https://www.youtube.com/live/jfKfPfyJRdk?si=abc'), 'youtube');

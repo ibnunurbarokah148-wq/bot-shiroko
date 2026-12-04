@@ -5,15 +5,32 @@ const { downloadMediaMessage, downloadContentFromMessage } = require('@whiskeyso
 require('../utils/proto-patch').patchSoundStickerProto();
 const { ID_OWNER, COMMAND_PREFIX } = require('../config/constants');
 const { getCoreNumber, dbStickerCommands } = require('../config/db');
-const { cacheMessage, getAlbumParentId, getMessageFromCache, getAlbumMessages, getImageMessage, saveDeletedMessage, getLastDeletedMessage } = require('../config/cache');
+const {
+    cacheMessage,
+    getAlbumParentId,
+    getMessageFromCache,
+    getAlbumMessages,
+    getImageMessage,
+    saveDeletedMessage,
+    getLastDeletedMessage,
+    cacheViewOnceMessage,
+    getViewOnceFromCache,
+    markViewOnceUnavailable,
+    isViewOnceUnavailable
+} = require('../config/cache');
 const state = require('../config/state');
 const { extractButtonCommand } = require('../utils/interactive');
 
-const WRAPPER_MESSAGE_KEYS = [
-    'ephemeralMessage',
+const VIEW_ONCE_WRAPPER_KEYS = [
     'viewOnceMessage',
     'viewOnceMessageV2',
     'viewOnceMessageV2Extension',
+    'viewOnceMessageV3',
+    'viewOnceMessageV3Extension'
+];
+const WRAPPER_MESSAGE_KEYS = [
+    'ephemeralMessage',
+    ...VIEW_ONCE_WRAPPER_KEYS,
     'documentWithCaptionMessage',
     'editedMessage',
     'associatedChildMessage',
@@ -67,6 +84,40 @@ function unwrapMessage(message) {
         current = next;
     }
     return current || message;
+}
+
+// Deteksi pesan View Once secara rekursif (termasuk yang dibungkus ephemeralMessage,
+// ptvMessage, atau media dengan properti viewOnce: true).
+function isViewOnceMessage(rawMessage) {
+    if (!rawMessage || typeof rawMessage !== 'object') return false;
+    let current = rawMessage;
+    for (let i = 0; i < 10 && current && typeof current === 'object'; i++) {
+        if (VIEW_ONCE_WRAPPER_KEYS.some(key => current[key] !== undefined && current[key] !== null)) {
+            return true;
+        }
+        if (current.ptvMessage) return true;
+        for (const mediaKey of ['imageMessage', 'videoMessage', 'audioMessage']) {
+            if (current[mediaKey]?.viewOnce === true) return true;
+        }
+        let next = null;
+        for (const key of WRAPPER_MESSAGE_KEYS) {
+            if (current[key]?.message) {
+                next = current[key].message;
+                break;
+            }
+        }
+        if (!next) break;
+        current = next;
+    }
+    return false;
+}
+
+function isViewOnceUnavailableStub(msg) {
+    if (!msg || typeof msg !== 'object') return false;
+    if (msg.key?.isViewOnce === true && !msg.message) return true;
+    const params = Array.isArray(msg.messageStubParameters) ? msg.messageStubParameters : [];
+    if (params.some(p => /view_once_unavailable/i.test(String(p)))) return true;
+    return false;
 }
 
 function getPrimaryMessageType(messageObj) {
@@ -384,13 +435,127 @@ function wasAlreadyProcessed(messageId) {
     return false;
 }
 
+function createInteractionAckHelper(sock, msg, from) {
+    const canAck = Boolean(
+        from &&
+        msg?.key?.id &&
+        !msg.key.fromMe &&
+        from !== 'status@broadcast' &&
+        !from.endsWith('@broadcast') &&
+        !from.endsWith('@newsletter')
+    );
+    let hasRead = false;
+    let readPromise = null;
+    let isTyping = false;
+
+    async function ensureRead() {
+        if (!canAck || hasRead) return;
+        if (readPromise) return readPromise;
+        readPromise = (async () => {
+            if (typeof sock?.readMessages === 'function') {
+                try {
+                    await sock.readMessages([msg.key]);
+                    hasRead = true;
+                } catch (err) {
+                    console.warn(`[MESSAGE] Gagal readMessages (${msg.key.id}):`, err?.message || err);
+                }
+            } else {
+                hasRead = true;
+            }
+            readPromise = null;
+        })();
+        return readPromise;
+    }
+
+    async function startTyping(presence = 'composing') {
+        if (!canAck) return;
+        await ensureRead();
+        if (typeof sock?.sendPresenceUpdate === 'function') {
+            try {
+                await sock.sendPresenceUpdate(presence, from);
+                if (presence === 'composing' || presence === 'recording') {
+                    isTyping = true;
+                }
+            } catch (err) {
+                console.warn(`[MESSAGE] Gagal sendPresenceUpdate(${presence}):`, err?.message || err);
+            }
+        }
+    }
+
+    async function stopTyping() {
+        if (!canAck || !isTyping) return;
+        isTyping = false;
+        if (typeof sock?.sendPresenceUpdate === 'function') {
+            try {
+                await sock.sendPresenceUpdate('paused', from);
+            } catch {}
+        }
+    }
+
+    return {
+        ensureRead,
+        startTyping,
+        stopTyping,
+        hasRead: () => hasRead,
+        isTyping: () => isTyping
+    };
+}
+
+function createAckWrappedSocket(sock, from, ack) {
+    if (!sock || typeof sock !== 'object') return sock;
+    return new Proxy(sock, {
+        get(target, prop, receiver) {
+            if (prop === 'sendPresenceUpdate') {
+                return async (presence, jid, ...rest) => {
+                    if (jid === from && (presence === 'composing' || presence === 'recording')) {
+                        return ack.startTyping(presence);
+                    }
+                    if (typeof target.sendPresenceUpdate === 'function') {
+                        return target.sendPresenceUpdate(presence, jid, ...rest);
+                    }
+                };
+            }
+            if (prop === 'sendMessage') {
+                return async (jid, content, ...rest) => {
+                    if (jid === from && content && !content.delete && !content.react) {
+                        await ack.ensureRead();
+                    }
+                    if (typeof target.sendMessage === 'function') {
+                        return target.sendMessage(jid, content, ...rest);
+                    }
+                };
+            }
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === 'function' ? value.bind(target) : value;
+        }
+    });
+}
+
 function registerMessageHandler(sock, isJadibot = false) {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
         // Cache semua pesan dalam batch terlebih dahulu (termasuk event append/history).
         // Penting agar pesan View Once atau album tetap memiliki mediaKey utuh saat di-reply.
         for (const batchMessage of (messages || [])) {
+            if (isViewOnceUnavailableStub(batchMessage) && batchMessage?.key?.id) {
+                markViewOnceUnavailable(batchMessage.key.id);
+                continue;
+            }
             if (batchMessage?.message && batchMessage?.key?.remoteJid) {
                 cacheMessage(batchMessage.key.remoteJid, batchMessage);
+                if (isViewOnceMessage(batchMessage.message)) {
+                    const unwrappedVo = unwrapMessage(batchMessage.message);
+                    const voType = getPrimaryMessageType(unwrappedVo);
+                    if (['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage'].includes(voType)) {
+                        const voNode = unwrappedVo?.[voType];
+                        if (hasDownloadableMedia(voNode)) {
+                            cacheViewOnceMessage(batchMessage, voType, voNode);
+                        } else if (batchMessage.key?.id) {
+                            markViewOnceUnavailable(batchMessage.key.id);
+                        }
+                    } else if (batchMessage.key?.id) {
+                        markViewOnceUnavailable(batchMessage.key.id);
+                    }
+                }
             }
         }
 
@@ -433,11 +598,7 @@ function registerMessageHandler(sock, isJadibot = false) {
 
         const callTarget = await resolveCallTarget();
 
-        const isViewOnceOriginal = Boolean(
-            msg.message?.viewOnceMessage ||
-            msg.message?.viewOnceMessageV2 ||
-            msg.message?.viewOnceMessageV2Extension
-        );
+        const isViewOnceOriginal = isViewOnceMessage(msg.message);
         const normalizedMessage = unwrapMessage(msg.message);
         const unwrapQuotedMessage = (message) => unwrapMessage(message);
         const msgType = getPrimaryMessageType(normalizedMessage);
@@ -481,11 +642,14 @@ function registerMessageHandler(sock, isJadibot = false) {
             normalizedMessage?.documentMessage?.contextInfo ||
             normalizedMessage?.documentWithCaptionMessage?.message?.documentMessage?.contextInfo || null;
         const rawQuotedMsg = contextInfo?.quotedMessage ? unwrapQuotedMessage(contextInfo.quotedMessage) : null;
-        const repliedOriginal = contextInfo?.stanzaId ? getMessageFromCache(from, contextInfo.stanzaId) : null;
+        const repliedOriginal = contextInfo?.stanzaId
+            ? (getViewOnceFromCache(contextInfo.stanzaId, [from, msg.key?.remoteJidAlt]) || getMessageFromCache(from, contextInfo.stanzaId))
+            : null;
         const cachedQuotedMsg = repliedOriginal?.message ? unwrapQuotedMessage(repliedOriginal.message) : null;
         const quotedMsg = mergeQuotedMessages(rawQuotedMsg, cachedQuotedMsg);
         const isQuoted = Boolean(contextInfo?.quotedMessage || quotedMsg);
         const quotedType = quotedMsg ? getPrimaryMessageType(quotedMsg) : null;
+        const quotedViewOnceUnavailable = Boolean(contextInfo?.stanzaId && isViewOnceUnavailable(contextInfo.stanzaId));
 
         const albumParentId = getAlbumParentId(msg) || getAlbumParentId(quotedMsg) ||
             getAlbumParentId(repliedOriginal) || null;
@@ -554,7 +718,10 @@ function registerMessageHandler(sock, isJadibot = false) {
             } : (messageObj?.key ? { ...messageObj, message: payload } : { ...msg, message: payload });
 
             try {
-                return await downloadMediaMessage(sourceMessage, 'buffer', {});
+                const reuploadOpts = sock && typeof sock.updateMediaMessage === 'function'
+                    ? { logger: sock.logger, reuploadRequest: sock.updateMediaMessage }
+                    : undefined;
+                return await downloadMediaMessage(sourceMessage, 'buffer', {}, reuploadOpts);
             } catch (primaryErr) {
                 const stream = await downloadContentFromMessage(normalizedMediaNode, type);
                 const chunks = [];
@@ -567,9 +734,12 @@ function registerMessageHandler(sock, isJadibot = false) {
             }
         }
 
-        // Helper function: reply ke pesan
+        // Helper function: auto-read + reply ke pesan
+        const ack = createInteractionAckHelper(sock, msg, from);
+        const ctxSock = createAckWrappedSocket(sock, from, ack);
         const requestGeneration = memory.generation(senderId);
         const replyNow = async (teks) => {
+            await ack.ensureRead();
             await sock.sendMessage(from, { text: teks }, { quoted: msg });
         };
         const reply = async (teks) => {
@@ -582,15 +752,18 @@ function registerMessageHandler(sock, isJadibot = false) {
 
         // Objek konteks yang dikirim ke semua handler
         const ctx = {
-            sock, msg, normalizedMessage, from, senderId, callTarget, isOwner, isGroup,
+            sock: ctxSock, msg, normalizedMessage, from, senderId, callTarget, isOwner, isGroup,
             text: textClean, textClean, textLower, msgType,
-            isQuoted, quotedMsg, quotedType, quotedText, quotedTextLower,
+            isQuoted, quotedMsg, quotedType, quotedText, quotedTextLower, quotedViewOnceUnavailable,
             quotedStanzaId: contextInfo?.stanzaId || null,
              quotedParticipant: contextInfo?.participant || repliedOriginal?.key?.participant || null,
              mentionedJid, albumMessages, albumParentId, requestGeneration,
              getImageMessage,
              getAlbumMessagesForMessage: parentId => getAlbumMessages(from, parentId),
-             reply, replyNow, isRequestCurrent: () => memory.isCurrent(senderId, requestGeneration), downloadMediaBaileys
+             reply, replyNow, isRequestCurrent: () => memory.isCurrent(senderId, requestGeneration), downloadMediaBaileys,
+             markMessageRead: ack.ensureRead,
+             startTyping: ack.startTyping,
+             stopTyping: ack.stopTyping
         };
 
         // Anggota album dikirim sebagai event terpisah tanpa caption. Jangan
@@ -627,9 +800,9 @@ function registerMessageHandler(sock, isJadibot = false) {
             const senderIsAdmin = isOwner || await groupService.isAdmin(sock, from, senderId).catch(() => false);
 
             // Auto-buka View Once jika diaktifkan
-            if (isViewOnceOriginal && settings.antiviewonce && ['imageMessage', 'videoMessage', 'audioMessage'].includes(msgType)) {
+            if (isViewOnceOriginal && settings.antiviewonce && ['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage'].includes(msgType)) {
                 try {
-                    const mediaType = msgType.replace('Message', '');
+                    const mediaType = msgType === 'ptvMessage' ? 'video' : msgType.replace('Message', '');
                     const buf = await downloadMediaBaileys(normalizedMessage[msgType], mediaType);
                     const cap = `👁️ *ANTI VIEW ONCE*\nDari: @${senderId.split('@')[0]}`;
                     if (mediaType === 'image') await sock.sendMessage(from, { image: buf, caption: cap, mentions: [senderId] }, { quoted: msg });
@@ -754,34 +927,39 @@ function registerMessageHandler(sock, isJadibot = false) {
         // HANDLER KHUSUS GHOST MODE (,kepo)
         // ==========================================
         if (textLower === ',kepo' || textLower === ',snipe') {
-            const AIProvider = require('../services/ai/AIProvider');
-            const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
-            const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
-            
-            if (!isPremium && !isOwner) {
-                await reply('❌ Nn... Fitur *,kepo* (Ghost Mode) dikunci secara eksklusif untuk pengguna VIP Premium.\n\nKetik *,premium* untuk berlangganan.');
-                return;
-            }
-
-            const deletedMsg = getLastDeletedMessage(from);
-            if (!deletedMsg) {
-                await reply('Nn... Tidak ada jejak pesan yang dihapus baru-baru ini di markas ini.');
-                return;
-            }
-
-            await reply('Nn... Data berhasil diendus. Pesan yang dihapus sedang dikirim ke Japri (DM) Sensei secara rahasia... 🤫');
-            
             try {
-                const textOriginal = deletedMsg.message.conversation || deletedMsg.message.extendedTextMessage?.text;
-                if (textOriginal) {
-                    await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\n*Pesan Asli:*\n${textOriginal}` });
-                } else {
-                    await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\nNn... Berikut adalah media yang dihapusnya:` });
-                    await sock.sendMessage(senderId, { forward: deletedMsg });
+                await ack.startTyping('composing');
+                const AIProvider = require('../services/ai/AIProvider');
+                const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
+                const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
+
+                if (!isPremium && !isOwner) {
+                    await reply('❌ Nn... Fitur *,kepo* (Ghost Mode) dikunci secara eksklusif untuk pengguna VIP Premium.\n\nKetik *,premium* untuk berlangganan.');
+                    return;
                 }
-            } catch (err) {
-                console.error('ERROR KEPO:', err);
-                await sock.sendMessage(senderId, { text: 'Nn... Gagal meneruskan pesan yang dihapus (mungkin file aslinya sudah tidak tersedia di server WhatsApp).' });
+
+                const deletedMsg = getLastDeletedMessage(from);
+                if (!deletedMsg) {
+                    await reply('Nn... Tidak ada jejak pesan yang dihapus baru-baru ini di markas ini.');
+                    return;
+                }
+
+                await reply('Nn... Data berhasil diendus. Pesan yang dihapus sedang dikirim ke Japri (DM) Sensei secara rahasia... 🤫');
+
+                try {
+                    const textOriginal = deletedMsg.message.conversation || deletedMsg.message.extendedTextMessage?.text;
+                    if (textOriginal) {
+                        await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\n*Pesan Asli:*\n${textOriginal}` });
+                    } else {
+                        await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\nNn... Berikut adalah media yang dihapusnya:` });
+                        await sock.sendMessage(senderId, { forward: deletedMsg });
+                    }
+                } catch (err) {
+                    console.error('ERROR KEPO:', err);
+                    await sock.sendMessage(senderId, { text: 'Nn... Gagal meneruskan pesan yang dihapus (mungkin file aslinya sudah tidak tersedia di server WhatsApp).' });
+                }
+            } finally {
+                await ack.stopTyping();
             }
             return;
         }
@@ -818,6 +996,12 @@ function registerMessageHandler(sock, isJadibot = false) {
         }
 
         try {
+            // Pastikan pesan user di-read terlebih dahulu sebelum mulai mengetik / memproses
+            const isDirectInteraction = !isGroup || textClean.startsWith(',');
+            if (isDirectInteraction) {
+                await ack.startTyping('composing');
+            }
+
             // Routing ke command modules — urutan sesuai arsitektur asli
             // Session handlers dicek di dalam masing-masing module
             if (await alarm.handle(ctx)) return;
@@ -859,6 +1043,7 @@ function registerMessageHandler(sock, isJadibot = false) {
                         const lastDl = autoDlCooldowns.get(from) || 0;
                         if (Date.now() - lastDl >= 8000) {
                             autoDlCooldowns.set(from, Date.now());
+                            await ack.startTyping('composing');
                             const dlText = `,dl ${urlMatch[0]}`;
                             await downloader.handle({
                                 ...ctx,
@@ -883,6 +1068,7 @@ function registerMessageHandler(sock, isJadibot = false) {
             } else if (textClean) {
                 const wrongPrefix = detectWrongPrefix(textClean, isOwner);
                 if (wrongPrefix) {
+                    await ack.startTyping('composing');
                     console.log(`[PREFIX] ${msg.pushName || senderId} memakai prefix "${wrongPrefix.prefix}" (${wrongPrefix.typedCmd}) -> disarankan ${wrongPrefix.suggestedCmd}`);
                     await reply(formatWrongPrefixNotice(wrongPrefix));
                     return;
@@ -895,6 +1081,7 @@ function registerMessageHandler(sock, isJadibot = false) {
                 console.error('Gagal mengirim fallback error:', replyError.message);
             }
         } finally {
+            await ack.stopTyping();
             // Matikan status ngetik setelah selesai memproses (kasih delay sedikit biar natural)
             if (global.io) {
                 setTimeout(() => {
@@ -917,10 +1104,14 @@ function registerMessageHandler(sock, isJadibot = false) {
 module.exports = {
     registerMessageHandler,
     unwrapMessage,
+    isViewOnceMessage,
+    isViewOnceUnavailableStub,
     getPrimaryMessageType,
     mergeQuotedMessages,
     hasDownloadableMedia,
     findDidYouMean,
     detectWrongPrefix,
-    formatWrongPrefixNotice
+    formatWrongPrefixNotice,
+    createInteractionAckHelper,
+    createAckWrappedSocket
 };

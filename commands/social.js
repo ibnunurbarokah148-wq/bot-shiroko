@@ -2,6 +2,7 @@
 // COMMAND: SOCIAL — Anonymous Chat (,anon) & Confess / Menfess (,confess)
 // ==========================================
 const anonService = require('../services/anonymous.service');
+const { handleUserError } = require('../utils/error-handler');
 
 async function handle(ctx) {
     const { sock, from, senderId, isGroup, textClean, textLower, reply, msg } = ctx;
@@ -76,7 +77,7 @@ async function handle(ctx) {
             anonService.setConfessSender(targetJid, senderId);
             await reply(`✅ Pesan confess dari *${alias}* berhasil dikirim secara anonim!`);
         } catch (err) {
-            await reply(`❌ Gagal mengirim confess: ${err.message}`);
+            await reply(handleUserError('SOCIAL:CONFESS', err, '❌ Gagal mengirim pesan confess. Pastikan nomor tujuan aktif di WhatsApp.'));
         }
         return true;
     }

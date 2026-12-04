@@ -9,6 +9,7 @@ const AIProvider = require('../services/ai/AIProvider');
 const downloaderService = require('../services/downloader.service');
 const animeImageService = require('../services/anime-image.service');
 const { extractUrl } = require('./downloader');
+const { handleUserError } = require('../utils/error-handler');
 
 const TIKTOK_SESSION_TIMEOUT_MS = 120000;
 const WAIFU_SESSION_TTL_MS = 3 * 60 * 1000;
@@ -281,10 +282,9 @@ async function handle(ctx) {
                 delete state.sesiTikTok[senderId];
                 return true;
             } catch (error) {
-                console.error('[TIKTOK]', error.message);
                 delete state.sesiTikTok[senderId];
                 kembalikanLimit(senderId);
-                await reply(`Nn... Gagal mengunduh (${error.message}).`);
+                await reply(handleUserError('TIKTOK', error, 'Nn... Gagal mengunduh media TikTok saat ini. Silakan coba lagi nanti.'));
                 return true;
             }
         }
@@ -379,7 +379,7 @@ async function handle(ctx) {
                     await startTagDiscovery(ctx, sesi, chosenGateway);
                 } catch (err) {
                     delete state.sesiWaifu[senderId];
-                    await reply(`Nn... Gagal menghubungi server ${chosenGateway}: ${err.message}`);
+                    await reply(handleUserError(`WAIFU:${chosenGateway}`, err, `Nn... Gagal menghubungi server ${chosenGateway}. Silakan coba lagi nanti.`));
                 }
                 return true;
             }
@@ -576,7 +576,7 @@ async function handle(ctx) {
             await startTagDiscovery(ctx, sesi, 'pixiv');
         } catch (err) {
             delete state.sesiWaifu[senderId];
-            await reply(`Nn... Gagal mencari tag Pixiv: ${err.message}`);
+            await reply(handleUserError('PIXIV', err, 'Nn... Gagal mencari tag Pixiv saat ini. Silakan coba lagi nanti.'));
         }
         return true;
     }

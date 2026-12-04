@@ -5,6 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "node tests/smoke.test.js",
+    "postinstall": "node scripts/apply-baileys-android-patch.js",
+    "patch:baileys": "node scripts/apply-baileys-android-patch.js",
     "start": "node index.js",
     "call:build": "go build -C call-service -o call-service .",
     "call:start": "./call-service/call-service"
@@ -19,7 +21,7 @@
     "@huggingface/inference": "^4.13.22",
     "@img/sharp-wasm32": "^0.35.3",
     "@napi-rs/canvas": "^1.2.1",
-    "@whiskeysockets/baileys": "^7.0.0-rc13",
+    "@whiskeysockets/baileys": "^7.0.1",
     "adm-zip": "^0.6.0",
     "axios": "^1.16.1",
     "cheerio": "^1.2.0",

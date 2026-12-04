@@ -3,6 +3,7 @@
 // Handler: ,arcade, ,htmlgames, ,minigame, ,main, ,playgame, + 21 game triggers
 // ==========================================
 const htmlGamesService = require('../services/html-games.service');
+const { handleUserError } = require('../utils/error-handler');
 
 const DIRECT_GAME_COMMANDS = new Set([
     ',2048', ',blockblast', ',breakout', ',chess', ',catur', ',dino', ',flappy',
@@ -65,8 +66,7 @@ async function handle(ctx) {
             }
         });
     } catch (err) {
-        console.error(`[HTML GAME ${game.id}]`, err.message);
-        await reply(`❌ Nn... Gagal mengirim game *${game.title}*: ${err.message}`);
+        await reply(handleUserError(`HTML GAME:${game.id}`, err, `❌ Nn... Gagal mengirim game *${game.title}*. Silakan coba lagi nanti.`));
     }
     return true;
 }

@@ -283,12 +283,18 @@ async function translateText(targetLang, text) {
 async function searchWikipedia(query) {
     const clean = String(query || '').trim();
     if (!clean) throw new Error('Kata kunci Wikipedia kosong.');
+    const wikiHeaders = {
+        'User-Agent': 'Bot-Shiroko/3.0 (https://shiroko-project.com; contact@shiroko-project.com)',
+        'Accept': 'application/json'
+    };
     const search = await requestWithGuard('https://id.wikipedia.org/w/api.php', {
         params: { action: 'opensearch', search: clean, limit: 1, namespace: 0, format: 'json' },
+        headers: wikiHeaders,
         timeout: 10000
     });
     const title = search.data?.[1]?.[0] || clean;
     const summaryRes = await requestWithGuard(`https://id.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, {
+        headers: wikiHeaders,
         timeout: 10000
     });
     const d = summaryRes.data;
@@ -304,8 +310,9 @@ async function searchWikipedia(query) {
 async function lookupKbbi(word) {
     const clean = String(word || '').trim().toLowerCase();
     if (!clean) throw new Error('Kata KBBI kosong.');
+    // Primary: KBBI Kemendikdasmen resmi (domain baru pengganti kbbi.kemdikbud.go.id)
     try {
-        const res = await requestWithGuard(`https://kbbi.kemdikbud.go.id/entri/${encodeURIComponent(clean)}`, {
+        const res = await requestWithGuard(`https://kbbi.kemendikdasmen.go.id/entri/${encodeURIComponent(clean)}`, {
             responseType: 'text',
             timeout: 10000
         });
@@ -317,7 +324,26 @@ async function lookupKbbi(word) {
         });
         if (defs.length) return { word: clean, definitions: defs };
     } catch {}
-    throw new Error(`Entri "${clean}" tidak ditemukan atau server KBBI Kemdikbud sedang sibuk.`);
+
+    // Fallback: kbbi.web.id
+    try {
+        const res = await requestWithGuard(`https://kbbi.web.id/${encodeURIComponent(clean)}`, {
+            responseType: 'text',
+            timeout: 10000
+        });
+        const $ = cheerio.load(res.data);
+        const rawText = $('#d1').text().replace(/\s+/g, ' ').trim();
+        if (rawText) {
+            const parts = rawText
+                .split(/\s+(?=\d+\s+[a-z]\b)|;\s*/)
+                .map(s => s.trim())
+                .filter(Boolean)
+                .slice(0, 6);
+            if (parts.length) return { word: clean, definitions: parts };
+        }
+    } catch {}
+
+    throw new Error(`Entri "${clean}" tidak ditemukan atau server KBBI sedang sibuk.`);
 }
 
 async function fetchWeather(city) {
@@ -395,7 +421,13 @@ async function searchChord(query) {
             timeout: 12000
         });
         const $ = cheerio.load(res.data);
-        const link = $('a[href*="gitagram.com/chord/"], h3 a, .entry-title a').first().attr('href');
+        let link = null;
+        $('a[href*="/chords/"], a[href*="/chord/"], h3 a, .entry-title a').each((_, el) => {
+            if (link) return;
+            const href = $(el).attr('href');
+            if (!href || !/^https?:\/\/(?:www\.)?gitagram\.com\/chords?\/[^/?#]+/i.test(href)) return;
+            link = href;
+        });
         if (link) {
             const page = await requestWithGuard(link, { responseType: 'text', timeout: 12000 });
             const $p = cheerio.load(page.data);
@@ -410,23 +442,47 @@ async function searchChord(query) {
 async function createShortlink(rawUrl) {
     const url = String(rawUrl || '').trim();
     if (!/^https?:\/\//i.test(url)) throw new Error('URL harus diawali http:// atau https://');
+    // Provider 1: TinyURL (wajib raw query string karena TinyURL menolak %3A%2F%2F dengan HTTP 400)
     try {
-        const res = await requestWithGuard('https://tinyurl.com/api-create.php', {
+        const res = await requestWithGuard(`https://tinyurl.com/api-create.php?url=${encodeURI(url)}`, {
+            responseType: 'text',
+            checkSsrf: true,
+            timeout: 10000
+        });
+        const out = String(res.data || '').trim();
+        if (/^https?:\/\//i.test(out)) return out;
+    } catch {}
+    // Provider 2: da.gd
+    try {
+        const res2 = await requestWithGuard('https://da.gd/s', {
             params: { url },
             responseType: 'text',
             checkSsrf: true,
             timeout: 10000
         });
-        if (String(res.data).startsWith('http')) return String(res.data).trim();
+        const out = String(res2.data || '').trim();
+        if (/^https?:\/\//i.test(out)) return out;
     } catch {}
-    const res2 = await requestWithGuard('https://is.gd/create.php', {
+    // Provider 3: clck.ru
+    try {
+        const res3 = await requestWithGuard('https://clck.ru/--', {
+            params: { url },
+            responseType: 'text',
+            checkSsrf: true,
+            timeout: 10000
+        });
+        const out = String(res3.data || '').trim();
+        if (/^https?:\/\//i.test(out)) return out;
+    } catch {}
+    // Provider 4: is.gd
+    const res4 = await requestWithGuard('https://is.gd/create.php', {
         params: { format: 'simple', url },
         responseType: 'text',
         checkSsrf: true,
         timeout: 10000
     });
-    if (!String(res2.data).startsWith('http')) throw new Error('Gagal memperpendek tautan.');
-    return String(res2.data).trim();
+    if (!String(res4.data).startsWith('http')) throw new Error('Gagal memperpendek tautan.');
+    return String(res4.data).trim();
 }
 
 async function extractTextOcr(imageBuffer, mimeType = 'image/jpeg') {
@@ -448,37 +504,104 @@ function extractYoutubeId(rawUrl) {
     return m ? m[1] : null;
 }
 
-async function summarizeYoutube(rawUrl) {
-    const videoId = extractYoutubeId(rawUrl);
-    if (!videoId) throw new Error('Link YouTube tidak valid.');
-    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    const res = await requestWithGuard(watchUrl, {
-        responseType: 'text',
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/125.0.0.0', 'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8' },
-        timeout: 15000
-    });
-    const html = String(res.data || '');
-    const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
-    const title = (titleMatch ? titleMatch[1].replace(/\s*-\s*YouTube\s*$/i, '') : videoId).trim();
-    const descMatch = html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/);
+async function fetchYoutubeMetadataAndTranscript(videoId) {
+    let title = '';
     let shortDesc = '';
-    if (descMatch) {
-        try { shortDesc = JSON.parse(`"${descMatch[1]}"`); } catch { shortDesc = descMatch[1]; }
-    }
-
     let transcriptText = '';
-    const capMatch = html.match(/"captionTracks":\s*(\[[\s\S]*?\])/);
-    if (capMatch) {
+
+    const parseCaptionXml = (xml) => {
+        const $ = cheerio.load(String(xml || ''), { xmlMode: true });
+        return $('text, p, s').map((_, el) => $(el).text()).get().join(' ').replace(/\s+/g, ' ').trim();
+    };
+
+    const pickPreferredTrack = (tracks) => {
+        if (!Array.isArray(tracks) || !tracks.length) return null;
+        return tracks.find(t => /^id/i.test(t.languageCode))
+            || tracks.find(t => /^en/i.test(t.languageCode))
+            || tracks[0];
+    };
+
+    // Primary: YouTube Innertube ANDROID client (menghindari HTTP 429 pada halaman watch)
+    try {
+        const ytAndroidUa = 'com.google.android.youtube/20.10.38 (Linux; U; Android 14)';
+        const res = await requestWithGuard('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'User-Agent': ytAndroidUa },
+            data: {
+                videoId,
+                context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', hl: 'id', gl: 'ID' } }
+            },
+            timeout: 12000
+        });
+        const vd = res.data?.videoDetails;
+        if (vd?.title) title = String(vd.title).trim();
+        if (vd?.shortDescription) shortDesc = String(vd.shortDescription).trim();
+        const tracks = res.data?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        const preferred = pickPreferredTrack(tracks);
+        if (preferred?.baseUrl) {
+            try {
+                const capRes = await requestWithGuard(preferred.baseUrl, {
+                    responseType: 'text',
+                    headers: { 'User-Agent': ytAndroidUa },
+                    timeout: 12000
+                });
+                transcriptText = parseCaptionXml(capRes.data);
+            } catch {}
+        }
+    } catch {}
+
+    // Fallback 1: Direct watch HTML scrape
+    if (!title && !transcriptText) {
         try {
-            const tracks = JSON.parse(capMatch[1]);
-            const preferred = tracks.find(t => /^id/i.test(t.languageCode)) || tracks.find(t => /^en/i.test(t.languageCode)) || tracks[0];
-            if (preferred?.baseUrl) {
-                const capRes = await requestWithGuard(preferred.baseUrl, { responseType: 'text', timeout: 12000 });
-                const $ = cheerio.load(capRes.data, { xmlMode: true });
-                transcriptText = $('text').map((_, el) => $(el).text()).get().join(' ').replace(/\s+/g, ' ').trim();
+            const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+            const res = await requestWithGuard(watchUrl, {
+                responseType: 'text',
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/125.0.0.0', 'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8' },
+                timeout: 15000
+            });
+            const html = String(res.data || '');
+            const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
+            if (titleMatch) title = titleMatch[1].replace(/\s*-\s*YouTube\s*$/i, '').trim();
+            const descMatch = html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/);
+            if (descMatch) {
+                try { shortDesc = JSON.parse(`"${descMatch[1]}"`); } catch { shortDesc = descMatch[1]; }
+            }
+            const capMatch = html.match(/"captionTracks":\s*(\[[\s\S]*?\])/);
+            if (capMatch) {
+                try {
+                    const preferred = pickPreferredTrack(JSON.parse(capMatch[1]));
+                    if (preferred?.baseUrl) {
+                        const capRes = await requestWithGuard(preferred.baseUrl, { responseType: 'text', timeout: 12000 });
+                        transcriptText = parseCaptionXml(capRes.data);
+                    }
+                } catch {}
             }
         } catch {}
     }
+
+    // Fallback 2: YouTube oEmbed
+    if (!title) {
+        try {
+            const oembed = await requestWithGuard(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`, { timeout: 8000 });
+            if (oembed.data?.title) {
+                title = String(oembed.data.title).trim();
+                if (!shortDesc && oembed.data?.author_name) {
+                    shortDesc = `Channel: ${oembed.data.author_name}`;
+                }
+            }
+        } catch {}
+    }
+
+    if (!title && !shortDesc && !transcriptText) {
+        throw new Error('Gagal mengambil metadata atau subtitle video YouTube.');
+    }
+    return { title: title || videoId, shortDesc, transcriptText };
+}
+
+async function summarizeYoutube(rawUrl) {
+    const videoId = extractYoutubeId(rawUrl);
+    if (!videoId) throw new Error('Link YouTube tidak valid.');
+    const { title, shortDesc, transcriptText } = await fetchYoutubeMetadataAndTranscript(videoId);
 
     const material = transcriptText
         ? transcriptText.slice(0, 5000)
@@ -548,8 +671,20 @@ const FALLBACK_HOLIDAYS_2026 = [
 ];
 
 async function getHariLibur(year = new Date().getFullYear()) {
+    // Primary: Nager.Date Public Holidays API (gratis, tanpa API key, mendukung lintas tahun)
     try {
-        const res = await requestWithGuard('https://dayoffapi.vercel.app/api', { params: { year }, timeout: 10000 });
+        const res = await requestWithGuard(`https://date.nager.at/api/v3/PublicHolidays/${encodeURIComponent(year)}/ID`, { timeout: 10000 });
+        if (Array.isArray(res.data) && res.data.length > 0) {
+            const items = res.data.map(h => ({
+                tanggal: h.date,
+                keterangan: h.localName || h.name
+            }));
+            return { year, source: 'nager.date', items };
+        }
+    } catch {}
+    // Fallback 1: dayoffapi
+    try {
+        const res = await requestWithGuard('https://dayoffapi.vercel.app/api', { params: { year }, timeout: 8000 });
         if (Array.isArray(res.data) && res.data.length > 0) {
             return { year, source: 'dayoffapi', items: res.data };
         }
@@ -717,6 +852,7 @@ module.exports = {
     createShortlink,
     extractTextOcr,
     extractYoutubeId,
+    fetchYoutubeMetadataAndTranscript,
     summarizeYoutube,
     checkPhishingUrl,
     getHariLibur,

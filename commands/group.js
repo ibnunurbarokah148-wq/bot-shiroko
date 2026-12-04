@@ -5,6 +5,7 @@ const axios = require('axios');
 const cheerio = require('cheerio');
 const groupService = require('../services/group.service');
 const { dbStickerCommands } = require('../config/db');
+const { handleUserError } = require('../utils/error-handler');
 
 const BMKG_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -187,8 +188,7 @@ async function handle(ctx) {
                 caption: `🖼️ *[ ${statusLabel} ]*\n${bodyPreview}\n\n_Tips: ${firstWord} Nama | Nama Grup | Pesan_`
             }, { quoted: msg });
         } catch (err) {
-            console.error('[TEST WELCOME/GOODBYE] Error:', err.message);
-            await reply(`❌ Gagal merender preview banner: ${err.message}`);
+            await reply(handleUserError('TEST WELCOME/GOODBYE', err, '❌ Gagal merender preview banner. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -433,7 +433,7 @@ async function handle(ctx) {
             const sched = groupService.setGroupSchedule(from, args[0], args[1]);
             await reply(`✅ Jadwal otomatis grup diatur!\n🔓 Buka: *${sched.openTime} WIB*\n🔒 Tutup: *${sched.closeTime} WIB*`);
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('JADWAL GRUP', err, '❌ Gagal mengatur jadwal otomatis grup. Pastikan format jam benar (HH:MM).', { allowSafeMessage: true }));
         }
         return true;
     }

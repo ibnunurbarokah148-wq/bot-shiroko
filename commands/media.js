@@ -13,6 +13,7 @@ const sharp = require('sharp');
 const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 const pixaiService = require('../services/pixai.service');
 const AIProvider = require('../services/ai/AIProvider');
+const { handleUserError } = require('../utils/error-handler');
 const { getCoreNumber } = require('../utils/helpers');
 const mediaQueue = require('../services/media-queue.service');
 const imageHub = require('../services/ai/image-hub.service');
@@ -348,7 +349,7 @@ async function handle(ctx) {
 
             await reply(msgSuccess);
         } catch (err) {
-            await reply(`❌ *[ GENERATE TOKEN GAGAL ]*\n\n_${err.message}_\n\n💡 *Catatan:* Pastikan Email & Password akun PixAI sudah benar.`);
+            await reply(handleUserError('PIXAI:AUTH', err, '❌ *[ GENERATE TOKEN GAGAL ]*\n\nGagal login ke PixAI. Pastikan Email & Password akun PixAI sudah benar lalu coba lagi.'));
         }
         return true;
     }
@@ -433,7 +434,7 @@ async function handle(ctx) {
                 );
             } catch (err) {
                 delete state.sesiImageModel[senderId];
-                await reply(`❌ Gagal memuat daftar model AI Image: ${err.message}`);
+                await reply(handleUserError('MEDIA:MODELS', err, '❌ Gagal memuat daftar model AI Image saat ini. Silakan coba lagi nanti.'));
             }
             return true;
         }
@@ -457,7 +458,7 @@ async function handle(ctx) {
                 `${extraNotice}`
             );
         } catch (err) {
-            await reply(`❌ ${err.message}`);
+            await reply(handleUserError('MEDIA:SETMODEL', err, '❌ Gagal mengatur model AI Image. Silakan coba lagi.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -519,7 +520,7 @@ async function handle(ctx) {
                 return true;
             } catch (err) {
                 if (!isOwner) kembalikanLimit(senderId, route.cost);
-                await reply(`❌ Gagal memproses PixAI: ${err.message}`);
+                await reply(handleUserError('MEDIA:PIXAI', err, '❌ Gagal memproses gambar PixAI saat ini. Silakan coba lagi nanti.\n_Token limit dikembalikan._'));
                 return true;
             }
         }
@@ -545,8 +546,7 @@ async function handle(ctx) {
             incrementStat('imageGenerated');
         } catch (err) {
             if (!isOwner) kembalikanLimit(senderId, route.cost);
-            console.error('🚨 ERROR IMAGE HUB:', err.message);
-            await reply(`❌ Nn... Gagal membuat gambar: ${err.message}\n_Token limit dikembalikan._`);
+            await reply(handleUserError('IMAGE HUB', err, '❌ Nn... Gagal membuat gambar saat ini. Silakan coba lagi nanti.\n_Token limit dikembalikan._'));
         }
         return true;
     }
@@ -583,7 +583,7 @@ async function handle(ctx) {
                 );
             } catch (err) {
                 delete state.sesiImageModel[senderId];
-                await reply(`❌ ${err.message}`);
+                await reply(handleUserError('MEDIA:MODEL_SESSION', err, '❌ Gagal memproses pilihan model AI Image. Silakan coba lagi.', { allowSafeMessage: true }));
             }
             return true;
         }

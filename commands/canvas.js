@@ -3,6 +3,7 @@
 // ==========================================
 const canvasService = require('../services/canvas.service');
 const axios = require('axios');
+const { handleUserError } = require('../utils/error-handler');
 
 async function getAvatarBuffer(sock, jid) {
     if (!sock || !jid || typeof sock.profilePictureUrl !== 'function') return null;
@@ -42,7 +43,7 @@ async function handle(ctx) {
             const png = await canvasService.renderBlueArchiveLogo(left, right);
             await sock.sendMessage(from, { image: png, caption: `✨ *Blue Archive Logo*\n${left} ${right}` }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal merender logo: ${err.message}`);
+            await reply(handleUserError('CANVAS:BALOGO', err, '❌ Gagal merender logo. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -57,7 +58,7 @@ async function handle(ctx) {
             const png = await canvasService.renderCarbonCode(code, 'code');
             await sock.sendMessage(from, { image: png, caption: '💻 *CodeSnap Rendered*' }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal merender kode: ${err.message}`);
+            await reply(handleUserError('CANVAS:CARBON', err, '❌ Gagal merender kode. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -73,7 +74,7 @@ async function handle(ctx) {
             const png = await canvasService.renderIqcCard(text, nowWib);
             await sock.sendMessage(from, { image: png }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat iQC: ${err.message}`);
+            await reply(handleUserError('CANVAS:IQC', err, '❌ Gagal membuat iQC. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -92,7 +93,7 @@ async function handle(ctx) {
             const png = await canvasService.renderFakeTweet({ name, handle: handleName, text: tweetText, avatarBuffer: avatar });
             await sock.sendMessage(from, { image: png, caption: '_Parodi generator_' }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat Fake Tweet: ${err.message}`);
+            await reply(handleUserError('CANVAS:FAKETWEET', err, '❌ Gagal membuat Fake Tweet. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -110,7 +111,7 @@ async function handle(ctx) {
             const png = await canvasService.renderFakeChat({ name, text: chatText, avatarBuffer: avatar });
             await sock.sendMessage(from, { image: png, caption: '_Parodi generator_' }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat Fake Chat: ${err.message}`);
+            await reply(handleUserError('CANVAS:FAKECHAT', err, '❌ Gagal membuat Fake Chat. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -136,7 +137,7 @@ async function handle(ctx) {
             });
             await sock.sendMessage(from, { image: png, caption: `🎵 *${parts[0]}* — ${parts[1] || 'Unknown Artist'}` }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat Music Card: ${err.message}`);
+            await reply(handleUserError('CANVAS:MUSICCARD', err, '❌ Gagal membuat Music Card. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -162,7 +163,7 @@ async function handle(ctx) {
             const png = await canvasService.renderShipCard({ name1, name2, avatar1, avatar2, percent });
             await sock.sendMessage(from, { image: png, caption: `💘 Kecocokan *${name1}* & *${name2}*: *${percent}%*` }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat Ship Card: ${err.message}`);
+            await reply(handleUserError('CANVAS:SHIP', err, '❌ Gagal membuat Ship Card. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -186,7 +187,7 @@ async function handle(ctx) {
             const png = await canvasService.renderOverlayEffect({ imageBuffer: imgBuf, effect });
             await sock.sendMessage(from, { image: png, caption: `✨ Efek *${effect.toUpperCase()}*` }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal menerapkan efek ${effect}: ${err.message}`);
+            await reply(handleUserError(`CANVAS:${effect.toUpperCase()}`, err, `❌ Gagal menerapkan efek ${effect}. Silakan coba lagi nanti.`));
         }
         return true;
     }
@@ -204,7 +205,7 @@ async function handle(ctx) {
             const png = await canvasService.renderFakeNotifWa({ name, message, avatarBuffer: avatar });
             await sock.sendMessage(from, { image: png, caption: '_Parodi notifikasi_' }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat Fake Notif WA: ${err.message}`);
+            await reply(handleUserError('CANVAS:FAKENOTIF', err, '❌ Gagal membuat Fake Notif WA. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -223,7 +224,7 @@ async function handle(ctx) {
             });
             await sock.sendMessage(from, { image: png, caption: `🏆 *${parts[0]}* — ${parts[1]}` }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal membuat sertifikat: ${err.message}`);
+            await reply(handleUserError('CANVAS:SERTIFIKAT', err, '❌ Gagal membuat sertifikat. Silakan coba lagi nanti.'));
         }
         return true;
     }

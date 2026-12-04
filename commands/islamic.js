@@ -2,6 +2,7 @@
 // COMMAND: ISLAMIC SUITE — Al-Quran, Tafsir, Murottal, Asmaul Husna, Doa, Niat Sholat, Kisah Nabi
 // ==========================================
 const { requestWithGuard } = require('../utils/scraper-runner');
+const { handleUserError } = require('../utils/error-handler');
 
 const ASMAUL_HUSNA = [
     ['Ar-Rahman', 'Yang Maha Pengasih'], ['Ar-Rahim', 'Yang Maha Penyayang'], ['Al-Malik', 'Yang Maha Merajai'],
@@ -117,7 +118,7 @@ async function handle(ctx) {
             const preview = (surah.ayat || []).slice(0, 5).map(a => `*${a.nomorAyat}.* ${a.teksArab}\n_${a.teksIndonesia}_`).join('\n\n');
             await reply(`📖 *QS. ${surah.namaLatin} (${surah.arti})* — ${surah.jumlahAyat} Ayat (${surah.tempatTurun})\n\n${preview}${surah.jumlahAyat > 5 ? `\n\n_Menampilkan 5 ayat pertama. Ketik *,alquran ${surah.nomor} <ayat>* untuk ayat tertentu._` : ''}`);
         } catch (err) {
-            await reply(`❌ Gagal mengambil Al-Quran: ${err.message}`);
+            await reply(handleUserError('ISLAMIC:ALQURAN', err, '❌ Gagal mengambil data Al-Quran saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -134,7 +135,7 @@ async function handle(ctx) {
             await reply(`🎧 Mengirim murottal *QS. ${surah.namaLatin}*...`);
             await sock.sendMessage(from, { audio: { url: audioUrl }, mimetype: 'audio/mpeg', ptt: false }, { quoted: msg });
         } catch (err) {
-            await reply(`❌ Gagal memuat murottal: ${err.message}`);
+            await reply(handleUserError('ISLAMIC:MUROTTAL', err, '❌ Gagal memuat audio murottal saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }
@@ -150,7 +151,7 @@ async function handle(ctx) {
             if (!item) { await reply('Tafsir ayat tidak ditemukan.'); return true; }
             await reply(`📚 *TAFSIR QS. ${data.namaLatin}: ${ayatNo}*\n\n${item.teks.slice(0, 3500)}`);
         } catch (err) {
-            await reply(`❌ Gagal mengambil tafsir: ${err.message}`);
+            await reply(handleUserError('ISLAMIC:TAFSIR', err, '❌ Gagal mengambil tafsir saat ini. Silakan coba lagi nanti.', { allowSafeMessage: true }));
         }
         return true;
     }

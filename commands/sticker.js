@@ -11,6 +11,7 @@ const { resolveFfmpegLocation } = require('../services/downloader.service');
 const { prepareWAMessageMedia, generateWAMessageFromContent } = require('@whiskeysockets/baileys');
 require('../utils/proto-patch').patchSoundStickerProto();
 const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
+const { handleUserError } = require('../utils/error-handler');
 const {
     DEFAULT_MAX_ANIM_WEBP_BYTES,
     MAX_SAUDIO_INPUT_BYTES,
@@ -372,9 +373,8 @@ async function handleSoundStickerCommand({ sock, msg, from, senderId, rawArgs, s
             await sock.relayMessage(from, waMsg.message, { messageId: waMsg.key.id });
         }
     } catch (error) {
-        console.error('[SAUDIO] Error:', error.message);
         kembalikanLimit(senderId);
-        await reply(`Nn... Gagal membuat Sound Sticker: ${error.message || 'Terjadi kesalahan sistem.'}`);
+        await reply(handleUserError('SAUDIO', error, 'Nn... Gagal membuat Sound Sticker. Pastikan media valid lalu coba lagi.', { allowSafeMessage: true, prefix: 'Nn... ' }));
     }
 
     return true;
@@ -406,7 +406,7 @@ async function handle(ctx) {
             await sock.sendMessage(from, { sticker: webp }, { quoted: msg });
         } catch (err) {
             kembalikanLimit(senderId);
-            await reply(`❌ Gagal membuat stiker bulat: ${err.message}`);
+            await reply(handleUserError('STICKER:CIRCLE', err, '❌ Gagal membuat stiker bulat. Silakan coba lagi nanti.'));
         }
         return true;
     }
@@ -513,14 +513,15 @@ async function handle(ctx) {
 
             if (isAnimated) {
                 const endpoints = [
-                    `https://api-faa.my.id/faa/bratvid?text=${encodeURIComponent(teks)}`,
+                    `https://api.siputzx.my.id/api/m/brat?text=${encodeURIComponent(teks)}&isAnimated=true`,
                     `https://brat.siputzx.my.id/brat-animated?q=${encodeURIComponent(teks)}`
                 ];
                 let rawAnim = null;
                 for (const ep of endpoints) {
                     try {
-                        const res = await axios.get(ep, { responseType: 'arraybuffer', timeout: 30000 });
-                        if (res.data && res.data.byteLength > 200) {
+                        const res = await axios.get(ep, { responseType: 'arraybuffer', timeout: 25000 });
+                        const ct = String(res.headers?.['content-type'] || '').toLowerCase();
+                        if (ct.startsWith('image/') && res.data && res.data.byteLength > 200) {
                             rawAnim = Buffer.from(res.data);
                             break;
                         }
@@ -539,14 +540,15 @@ async function handle(ctx) {
                 webpBuffer = await renderLocalBratWebp(teks, '#8ACE00');
             } else {
                 const endpoints = [
-                    `https://api-faa.my.id/faa/brat?text=${encodeURIComponent(teks)}`,
+                    `https://api.siputzx.my.id/api/m/brat?text=${encodeURIComponent(teks)}&isAnimated=false`,
                     `https://brat.siputzx.my.id/brat?q=${encodeURIComponent(teks)}`
                 ];
                 let rawStatic = null;
                 for (const ep of endpoints) {
                     try {
                         const res = await axios.get(ep, { responseType: 'arraybuffer', timeout: 20000 });
-                        if (res.data && res.data.byteLength > 200) {
+                        const ct = String(res.headers?.['content-type'] || '').toLowerCase();
+                        if (ct.startsWith('image/') && res.data && res.data.byteLength > 200) {
                             rawStatic = Buffer.from(res.data);
                             break;
                         }

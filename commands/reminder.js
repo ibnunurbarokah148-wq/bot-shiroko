@@ -3,6 +3,7 @@
 // ==========================================
 const reminderService = require('../services/reminder.service');
 const { dbTodos, dbTugas } = require('../config/db');
+const { handleUserError } = require('../utils/error-handler');
 
 const REMINDER_COMMANDS = new Set([',remind', ',reminder', ',ingatkan', ',r']);
 const LEGACY_TUGAS_NOTE = '\n\n_Catatan: Fitur tugas kini terpusat di `,todo`._';
@@ -125,7 +126,7 @@ async function handleReminder(ctx, rest) {
             `Kode: \`${reminder.id.slice(-6)}\``
         ].join('\n'));
     } catch (error) {
-        await reply(`❌ ${error.message}`);
+        await reply(handleUserError('REMINDER', error, '❌ Gagal mengatur pengingat. Pastikan format waktu benar.', { allowSafeMessage: true }));
     }
     return true;
 }

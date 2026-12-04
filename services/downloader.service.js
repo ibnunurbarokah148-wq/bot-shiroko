@@ -9,6 +9,9 @@ const os = require('os');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
 const { promisify } = require('util');
+const { requestWithGuard } = require('../utils/scraper-runner');
+
+const NEXRAY_BASE = 'https://api.nexray.eu.cc';
 
 let ffmpegStaticPath = null;
 try {
@@ -111,10 +114,12 @@ function getMimeTypeFromUrl(url) {
 
 async function getJson(url, opts = {}) {
     const { timeout = DEFAULT_TIMEOUT, headers = {}, params } = opts;
-    const { data } = await axios.get(url, {
+    const { data } = await requestWithGuard(url, {
+        method: 'GET',
         headers: { ...HEADERS, ...headers },
         params,
-        timeout
+        timeout,
+        retries: 0
     });
     return data;
 }
@@ -368,6 +373,11 @@ async function downloadWithYtDlp(url, { mode = 'video', maxMb = MAX_DOWNLOAD_MB,
         args.push('--ffmpeg-location', ffmpegLoc);
     }
 
+    const cookiesFile = String(process.env.YTDLP_COOKIES_FILE || '').trim();
+    if (cookiesFile && fs.existsSync(cookiesFile)) {
+        args.push('--cookies', cookiesFile);
+    }
+
     if (mode === 'audio') {
         args.push('-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '192K');
     } else {
@@ -573,9 +583,9 @@ function parseInstagramList(items, title = 'Instagram Media', author = 'Instagra
 }
 
 async function downloadInstagram(url) {
-    // Provider 1: Nexray
+    // Provider 1: Nexray eu.cc
     try {
-        const data = await getJson(`https://api.nexray.web.id/downloader/instagram?url=${encodeURIComponent(url)}`);
+        const data = await getJson(`${NEXRAY_BASE}/downloader/instagram?url=${encodeURIComponent(url)}`, { timeout: 12000 });
         const res = data?.result;
         if (data?.status && res) {
             const list = Array.isArray(res) ? res : (res.data || res.media || (res.url ? [{ url: res.url, type: res.type }] : null));
@@ -584,7 +594,18 @@ async function downloadInstagram(url) {
         }
     } catch (err) { logProviderError('instagram', 'nexray', err); }
 
-    // Provider 2: yt-dlp lokal (Reels & video publik)
+    // Provider 2: Izuka API (Reels & video publik)
+    try {
+        const data = await getJson(`https://my.izuka-api.xyz/api/downloader/instagram?url=${encodeURIComponent(url)}`, { timeout: 12000 });
+        const res = data?.result;
+        if (data?.status && res) {
+            const list = Array.isArray(res) ? res : (res.data || res.medias || res.media || (res.url ? [{ url: res.url, type: res.type }] : null));
+            const parsed = parseInstagramList(list, res.title || 'Instagram Media', res.author || 'Instagram');
+            if (parsed) return parsed;
+        }
+    } catch (err) { logProviderError('instagram', 'izuka', err); }
+
+    // Provider 3: yt-dlp lokal (Reels & video publik, mendukung YTDLP_COOKIES_FILE)
     try {
         const yt = await downloadWithYtDlp(url, { mode: 'video' });
         if (yt?.buffer) {
@@ -599,9 +620,9 @@ async function downloadInstagram(url) {
         logProviderError('instagram', 'yt-dlp', err);
     }
 
-    // Provider 3: Azbry API (carousel support)
+    // Provider 4: Azbry API (carousel support)
     try {
-        const data = await getJson('https://api.azbry.com/api/download/instagramv2', { params: { url } });
+        const data = await getJson('https://api.azbry.com/api/download/instagramv2', { params: { url }, timeout: 12000 });
         if (data?.status && Array.isArray(data.links) && data.links.length > 0) {
             const parsed = parseInstagramList(
                 data.links,
@@ -611,13 +632,6 @@ async function downloadInstagram(url) {
             if (parsed) return parsed;
         }
     } catch (err) { logProviderError('instagram', 'azbry', err); }
-
-    // Provider 4: Delirius API
-    try {
-        const data = await getJson(`https://api.delirius.online/download/instagram?url=${encodeURIComponent(url)}`);
-        const parsed = parseInstagramList(data?.data);
-        if (parsed) return parsed;
-    } catch (err) { logProviderError('instagram', 'delirius', err); }
 
     throw new Error('Gagal mengambil media Instagram dari semua server penyedia.');
 }
@@ -638,32 +652,42 @@ async function downloadYouTube(url, type = 'mp4') {
     const isAudio = type === 'mp3' || type === 'audio';
     const videoId = extractYouTubeId(url);
     const targetUrl = videoId ? `https://www.youtube.com/watch?v=${videoId}` : url;
+    const cookiesFile = String(process.env.YTDLP_COOKIES_FILE || '').trim();
+    const hasCookies = Boolean(cookiesFile && fs.existsSync(cookiesFile));
 
-    // Provider 1 (Primary): yt-dlp lokal (lintas Windows & Ubuntu)
-    try {
-        const yt = await downloadWithYtDlp(targetUrl, { mode: isAudio ? 'audio' : 'video' });
-        if (yt?.buffer) {
-            return {
-                title: yt.title || 'YouTube Media',
-                author: yt.author && yt.author !== '-' ? yt.author : 'YouTube',
-                duration: yt.duration || '-',
-                thumbnail: yt.thumbnail || null,
-                buffer: yt.buffer,
-                mimetype: yt.mimetype,
-                ext: yt.ext,
-                type: isAudio ? 'audio' : 'video',
-                via: 'yt-dlp'
-            };
+    const tryYtDlp = async () => {
+        try {
+            const yt = await downloadWithYtDlp(targetUrl, { mode: isAudio ? 'audio' : 'video' });
+            if (yt?.buffer) {
+                return {
+                    title: yt.title || 'YouTube Media',
+                    author: yt.author && yt.author !== '-' ? yt.author : 'YouTube',
+                    duration: yt.duration || '-',
+                    thumbnail: yt.thumbnail || null,
+                    buffer: yt.buffer,
+                    mimetype: yt.mimetype,
+                    ext: yt.ext,
+                    type: isAudio ? 'audio' : 'video',
+                    via: 'yt-dlp'
+                };
+            }
+        } catch (err) {
+            if (err?.skipFallback) throw err;
+            logProviderError('youtube', 'yt-dlp', err);
         }
-    } catch (err) {
-        if (err?.skipFallback) throw err;
-        logProviderError('youtube', 'yt-dlp', err);
+        return null;
+    };
+
+    // Jika YTDLP_COOKIES_FILE tersedia, prioritaskan yt-dlp lokal terlebih dahulu
+    if (hasCookies) {
+        const ytRes = await tryYtDlp();
+        if (ytRes) return ytRes;
     }
 
-    // Provider 2 (Audio): Nexray ytmp3
+    // Provider Audio Cepat: Nexray eu.cc ytmp3
     if (isAudio) {
         try {
-            const data = await getJson(`https://api.nexray.web.id/downloader/ytmp3?url=${encodeURIComponent(targetUrl)}`);
+            const data = await getJson(`${NEXRAY_BASE}/downloader/ytmp3?url=${encodeURIComponent(targetUrl)}`, { timeout: 15000 });
             if (data?.status && data?.result?.url) {
                 const buffer = await fetchBuffer(data.result.url, { expectedKind: 'audio' });
                 return {
@@ -682,7 +706,7 @@ async function downloadYouTube(url, type = 'mp4') {
         } catch (err) { logProviderError('youtube', 'nexray-ytmp3', err); }
     }
 
-    // Provider 2/3: Izuka API (referensi Elaina-MD; pilih itag=18 agar ada audio, atau .m4a untuk audio)
+    // Provider Utama (Video & Audio): Izuka API (pilih itag=18 agar ada audio, atau .m4a untuk audio)
     try {
         const data = await getJson(`https://my.izuka-api.xyz/api/downloader/ytmp4?url=${encodeURIComponent(targetUrl)}`);
         const d = data?.result?.data;
@@ -730,9 +754,9 @@ async function downloadYouTube(url, type = 'mp4') {
         }
     } catch (err) { logProviderError('youtube', 'izuka', err); }
 
-    // Provider 3/4: Nexray AIO
+    // Provider Fallback: Nexray eu.cc AIO
     try {
-        const data = await getJson(`https://api.nexray.web.id/downloader/aio?url=${encodeURIComponent(targetUrl)}`, { timeout: 22000 });
+        const data = await getJson(`${NEXRAY_BASE}/downloader/aio?url=${encodeURIComponent(targetUrl)}`, { timeout: 20000 });
         const r = data?.result;
         const medias = Array.isArray(r?.medias) ? r.medias.filter(m => m?.url) : [];
         if (data?.status && medias.length > 0) {
@@ -775,6 +799,12 @@ async function downloadYouTube(url, type = 'mp4') {
             }
         }
     } catch (err) { logProviderError('youtube', 'nexray-aio', err); }
+
+    // Fallback terakhir: yt-dlp lokal (bila belum dicoba di atas)
+    if (!hasCookies) {
+        const ytRes = await tryYtDlp();
+        if (ytRes) return ytRes;
+    }
 
     throw new Error(`Gagal mengunduh media YouTube (${type}).`);
 }
@@ -851,9 +881,9 @@ async function fetchTikTokFromMusicalDown(url) {
 }
 
 async function fetchTikTokDetail(url) {
-    // Provider 1: Nexray TikTok
+    // Provider 1: Nexray eu.cc TikTok
     try {
-        const body = await getJson(`https://api.nexray.web.id/downloader/tiktok?url=${encodeURIComponent(url)}`);
+        const body = await getJson(`${NEXRAY_BASE}/downloader/tiktok?url=${encodeURIComponent(url)}`, { timeout: 12000 });
         const r = body?.result;
         if (body?.status && r) {
             const images = Array.isArray(r.data)
@@ -868,13 +898,31 @@ async function fetchTikTokDetail(url) {
         }
     } catch (err) { logProviderError('tiktok', 'nexray', err); }
 
-    // Provider 2: MusicalDown (referensi Elaina-MD)
+    // Provider 2: MusicalDown (direct scrape)
     try {
         const md = await fetchTikTokFromMusicalDown(url);
         if (md) return md;
     } catch (err) { logProviderError('tiktok', 'musicaldown', err); }
 
-    // Provider 3: TikWM
+    // Provider 3: yt-dlp lokal
+    try {
+        const yt = await downloadWithYtDlp(url, { mode: 'video' });
+        if (yt?.buffer) {
+            return {
+                title: yt.title || 'TikTok Media',
+                author: yt.author && yt.author !== '-' ? yt.author : 'TikTok User',
+                images: [],
+                play: null,
+                buffer: yt.buffer,
+                music: null
+            };
+        }
+    } catch (err) {
+        if (err?.skipFallback) throw err;
+        logProviderError('tiktok', 'yt-dlp', err);
+    }
+
+    // Provider 4: TikWM (cadangan)
     try {
         const { data: body } = await axios.post(
             'https://www.tikwm.com/api/',
@@ -889,7 +937,7 @@ async function fetchTikTokDetail(url) {
                     'X-Requested-With': 'XMLHttpRequest'
                 },
                 params: { url, count: 12, cursor: 0, web: 1, hd: 1 },
-                timeout: 12000
+                timeout: 10000
             }
         );
 
@@ -911,24 +959,6 @@ async function fetchTikTokDetail(url) {
             }
         }
     } catch (err) { logProviderError('tiktok', 'tikwm', err); }
-
-    // Provider 4: yt-dlp lokal
-    try {
-        const yt = await downloadWithYtDlp(url, { mode: 'video' });
-        if (yt?.buffer) {
-            return {
-                title: yt.title || 'TikTok Media',
-                author: yt.author && yt.author !== '-' ? yt.author : 'TikTok User',
-                images: [],
-                play: null,
-                buffer: yt.buffer,
-                music: null
-            };
-        }
-    } catch (err) {
-        if (err?.skipFallback) throw err;
-        logProviderError('tiktok', 'yt-dlp', err);
-    }
 
     throw new Error('Gagal mengunduh media TikTok.');
 }
@@ -970,25 +1000,7 @@ function pickPinterestResult(r) {
 }
 
 async function downloadPinterest(url) {
-    // Provider 1: Azbry (referensi Elaina-MD)
-    try {
-        const data = await getJson(`https://api.azbry.com/api/download/pinterest?url=${encodeURIComponent(url)}`);
-        if (data?.status) {
-            const parsed = pickPinterestResult(data.result);
-            if (parsed) return parsed;
-        }
-    } catch (err) { logProviderError('pinterest', 'azbry', err); }
-
-    // Provider 2: Nexray
-    try {
-        const data = await getJson(`https://api.nexray.web.id/downloader/pinterest?url=${encodeURIComponent(url)}`);
-        if (data?.status) {
-            const parsed = pickPinterestResult(data.result);
-            if (parsed) return parsed;
-        }
-    } catch (err) { logProviderError('pinterest', 'nexray', err); }
-
-    // Provider 3: Direct HTML Scraping (prioritaskan og:video / ld+json / og:image sebelum regex mentah)
+    // Provider 1: Direct HTML Scraping (tercepat & tanpa ketergantungan API eksternal)
     try {
         const { data: html } = await axios.get(url, { headers: HEADERS, timeout: DEFAULT_TIMEOUT, maxRedirects: 5 });
         const $ = cheerio.load(html);
@@ -1035,39 +1047,81 @@ async function downloadPinterest(url) {
         }
     } catch (err) { logProviderError('pinterest', 'direct-scrape', err); }
 
+    // Provider 2: Nexray eu.cc
+    try {
+        const data = await getJson(`${NEXRAY_BASE}/downloader/pinterest?url=${encodeURIComponent(url)}`, { timeout: 12000 });
+        if (data?.status) {
+            const parsed = pickPinterestResult(data.result);
+            if (parsed) return parsed;
+        }
+    } catch (err) { logProviderError('pinterest', 'nexray', err); }
+
+    // Provider 3: Azbry
+    try {
+        const data = await getJson(`https://api.azbry.com/api/download/pinterest?url=${encodeURIComponent(url)}`, { timeout: 12000 });
+        if (data?.status) {
+            const parsed = pickPinterestResult(data.result);
+            if (parsed) return parsed;
+        }
+    } catch (err) { logProviderError('pinterest', 'azbry', err); }
+
     throw new Error('Gagal mengambil media Pinterest.');
 }
 
 async function searchPinterest(query, limit = 5) {
-    // Provider 1: Nexray Pinterest Search
+    // Provider 1: Nexray eu.cc Pinterest Search
     try {
-        const data = await getJson(`https://api.nexray.web.id/search/pinterest?q=${encodeURIComponent(query)}`);
+        const data = await getJson(`${NEXRAY_BASE}/search/pinterest?q=${encodeURIComponent(query)}`, { timeout: 12000 });
         const items = Array.isArray(data?.result) ? data.result : [];
         const hits = items
             .map(item => ({
-                title: item.grid_title || item.description?.trim() || query,
-                url: item.images_url || item.image || item.url,
+                title: item.grid_title || item.description?.trim() || item.seo_alt_text || query,
+                url: item.images_url || item.image_url || item.image || item.url,
                 pinUrl: item.pin || '',
-                type: item.type === 'video' || String(item.images_url || '').includes('.mp4') ? 'video' : 'image'
+                type: item.type === 'video' || String(item.images_url || item.image_url || '').includes('.mp4') ? 'video' : 'image'
             }))
             .filter(item => Boolean(item.url))
             .slice(0, limit);
         if (hits.length > 0) return hits;
     } catch (err) { logProviderError('pinterest-search', 'nexray', err); }
 
-    // Provider 2: Delirius Pinterest Search
+    // Provider 2: Siputzx Pinterest Search
     try {
-        const data = await getJson(`https://api.delirius.online/search/pinterest?text=${encodeURIComponent(query)}`);
-        const items = Array.isArray(data?.results) ? data.results : (Array.isArray(data?.data) ? data.data : []);
+        const data = await getJson(`https://api.siputzx.my.id/api/s/pinterest?query=${encodeURIComponent(query)}`, { timeout: 12000 });
+        const items = Array.isArray(data?.data) ? data.data : [];
         const hits = items
             .map(item => {
-                const u = typeof item === 'string' ? item : (item?.image || item?.url);
-                return u ? { title: item?.title || query, url: u, pinUrl: item?.pin || '', type: String(u).includes('.mp4') ? 'video' : 'image' } : null;
+                const u = item?.video_url || item?.image_url || item?.images_url || item?.url;
+                return u ? {
+                    title: item.grid_title || item.description?.trim() || item.seo_alt_text || query,
+                    url: u,
+                    pinUrl: item.pin || '',
+                    type: item.video_url || item.type === 'video' || String(u).includes('.mp4') ? 'video' : 'image'
+                } : null;
             })
             .filter(Boolean)
             .slice(0, limit);
         if (hits.length > 0) return hits;
-    } catch (err) { logProviderError('pinterest-search', 'delirius', err); }
+    } catch (err) { logProviderError('pinterest-search', 'siputzx', err); }
+
+    // Provider 3: Izuka Pinterest Search
+    try {
+        const data = await getJson(`https://my.izuka-api.xyz/api/search/pinterest?query=${encodeURIComponent(query)}`, { timeout: 12000 });
+        const items = Array.isArray(data?.result) ? data.result : [];
+        const hits = items
+            .map(item => {
+                const u = item?.sizes?.orig?.url || item?.mediaUrl || item?.thumbnail;
+                return u ? {
+                    title: (item.title && item.title.trim()) || (item.description && item.description.trim()) || query,
+                    url: u,
+                    pinUrl: item.pinUrl || '',
+                    type: item.type === 'video' || String(u).includes('.mp4') ? 'video' : 'image'
+                } : null;
+            })
+            .filter(Boolean)
+            .slice(0, limit);
+        if (hits.length > 0) return hits;
+    } catch (err) { logProviderError('pinterest-search', 'izuka', err); }
 
     throw new Error(`Tidak ditemukan hasil Pinterest untuk "${query}".`);
 }
@@ -1095,9 +1149,9 @@ function parseSiputzxFacebook(data) {
 }
 
 async function downloadFacebook(url) {
-    // Provider 1: Azbry (referensi Elaina-MD)
+    // Provider 1: Azbry
     try {
-        const data = await getJson(`https://api.azbry.com/api/download/facebook?url=${encodeURIComponent(url)}`);
+        const data = await getJson(`https://api.azbry.com/api/download/facebook?url=${encodeURIComponent(url)}`, { timeout: 12000 });
         const res = data?.result;
         if (data?.status && res) {
             const medias = Array.isArray(res.medias) ? res.medias : [];
@@ -1110,9 +1164,16 @@ async function downloadFacebook(url) {
         }
     } catch (err) { logProviderError('facebook', 'azbry', err); }
 
-    // Provider 2: Nexray
+    // Provider 2: Siputzx (mendukung res.downloads[])
     try {
-        const data = await getJson(`https://api.nexray.web.id/downloader/facebook?url=${encodeURIComponent(url)}`);
+        const data = await getJson(`https://api.siputzx.my.id/api/d/facebook?url=${encodeURIComponent(url)}`, { timeout: 12000 });
+        const parsed = parseSiputzxFacebook(data);
+        if (parsed) return parsed;
+    } catch (err) { logProviderError('facebook', 'siputzx', err); }
+
+    // Provider 3: Nexray eu.cc
+    try {
+        const data = await getJson(`${NEXRAY_BASE}/downloader/facebook?url=${encodeURIComponent(url)}`, { timeout: 12000 });
         const res = data?.result;
         if (data?.status && res) {
             const items = Array.isArray(res.data) ? res.data : [];
@@ -1122,13 +1183,6 @@ async function downloadFacebook(url) {
             }
         }
     } catch (err) { logProviderError('facebook', 'nexray', err); }
-
-    // Provider 3: Siputzx (mendukung res.downloads[])
-    try {
-        const data = await getJson(`https://api.siputzx.my.id/api/d/facebook?url=${encodeURIComponent(url)}`);
-        const parsed = parseSiputzxFacebook(data);
-        if (parsed) return parsed;
-    } catch (err) { logProviderError('facebook', 'siputzx', err); }
 
     // Provider 4: yt-dlp lokal
     try {
@@ -1204,9 +1258,9 @@ async function downloadTwitter(url) {
         }
     } catch (err) { logProviderError('twitter', 'fxtwitter', err); }
 
-    // Provider 2: Nexray
+    // Provider 2: Nexray eu.cc
     try {
-        const data = await getJson(`https://api.nexray.web.id/downloader/twitter?url=${encodeURIComponent(url)}`);
+        const data = await getJson(`${NEXRAY_BASE}/downloader/twitter?url=${encodeURIComponent(url)}`, { timeout: 12000 });
         const res = data?.result;
         if (data?.status && Array.isArray(res?.data) && res.data.length > 0) {
             const media = res.data.map(item => {
@@ -1228,14 +1282,7 @@ async function downloadTwitter(url) {
         }
     } catch (err) { logProviderError('twitter', 'nexray', err); }
 
-    // Provider 3: Delirius API
-    try {
-        const data = await getJson(`https://api.delirius.online/download/twitter?url=${encodeURIComponent(url)}`);
-        const parsed = parseTwitterDelirius(data);
-        if (parsed) return parsed;
-    } catch (err) { logProviderError('twitter', 'delirius', err); }
-
-    // Provider 4: yt-dlp lokal
+    // Provider 3: yt-dlp lokal
     try {
         const yt = await downloadWithYtDlp(url, { mode: 'video' });
         if (yt?.buffer) {
@@ -1289,9 +1336,9 @@ async function downloadCapCut(url) {
         }
     } catch (err) { logProviderError('capcut', 'direct-scrape', err); }
 
-    // Provider 3: Nexray
+    // Provider 3: Nexray eu.cc
     try {
-        const data = await getJson(`https://api.nexray.web.id/downloader/capcut?url=${encodeURIComponent(url)}`);
+        const data = await getJson(`${NEXRAY_BASE}/downloader/capcut?url=${encodeURIComponent(url)}`, { timeout: 12000 });
         const res = data?.result;
         const dlUrl = res?.video || res?.url || res?.data;
         if (data?.status && dlUrl) {
@@ -1353,51 +1400,7 @@ async function downloadSpotify(urlOrQuery, depth = 0) {
     const isUrl = /(?:open\.)?spotify\.com\/|spotify\.link\/|spoti\.fi\//i.test(raw);
 
     if (isUrl) {
-        // Provider 1: Nexray web.id
-        try {
-            const data = await getJson(`https://api.nexray.web.id/downloader/spotify?url=${encodeURIComponent(raw)}`, { timeout: 22000 });
-            if (data?.status && data?.result?.url) {
-                return {
-                    title: data.result.title || 'Spotify Track',
-                    artist: data.result.artist || 'Artist',
-                    thumbnail: data.result.thumbnail || null,
-                    url: data.result.url,
-                    type: 'audio'
-                };
-            }
-        } catch (err) { logProviderError('spotify', 'nexray-web', err); }
-
-        // Provider 2: Nexray eu.cc
-        try {
-            const data = await getJson(`https://api.nexray.eu.cc/downloader/spotify?url=${encodeURIComponent(raw)}`, { timeout: 18000 });
-            if (data?.status && data?.result?.url) {
-                return {
-                    title: data.result.title || 'Spotify Track',
-                    artist: data.result.artist || 'Artist',
-                    thumbnail: null,
-                    url: data.result.url,
-                    type: 'audio'
-                };
-            }
-        } catch (err) { logProviderError('spotify', 'nexray-eu', err); }
-
-        // Provider 3: Delirius (timeout singkat 12s agar tidak blocking 35s)
-        try {
-            const data = await getJson(`https://api.delirius.online/download/spotifydl?url=${encodeURIComponent(raw)}`, { timeout: 12000 });
-            const d = data?.data;
-            const dlUrl = d?.url || d?.download;
-            if (dlUrl) {
-                return {
-                    title: d.title || 'Spotify Track',
-                    artist: d.author || d.artist || 'Artist',
-                    thumbnail: d.image || null,
-                    url: typeof dlUrl === 'string' ? dlUrl : dlUrl.url,
-                    type: 'audio'
-                };
-            }
-        } catch (err) { logProviderError('spotify', 'delirius', err); }
-
-        // Provider 4: Spotify oEmbed/meta + yt-dlp fallback
+        // Provider 1: Spotify oEmbed/meta + yt-dlp lokal (paling cepat & stabil)
         try {
             const meta = await fetchSpotifyTrackMeta(raw);
             if (meta?.title) {
@@ -1420,24 +1423,22 @@ async function downloadSpotify(urlOrQuery, depth = 0) {
             if (err?.skipFallback) throw err;
             logProviderError('spotify', 'yt-dlp', err);
         }
+
+        // Provider 2: Nexray eu.cc
+        try {
+            const data = await getJson(`${NEXRAY_BASE}/downloader/spotify?url=${encodeURIComponent(raw)}`, { timeout: 15000 });
+            if (data?.status && data?.result?.url) {
+                return {
+                    title: data.result.title || 'Spotify Track',
+                    artist: data.result.artist || 'Artist',
+                    thumbnail: data.result.thumbnail || null,
+                    url: data.result.url,
+                    type: 'audio'
+                };
+            }
+        } catch (err) { logProviderError('spotify', 'nexray-eu', err); }
     } else if (depth < 1) {
-        // Search by title: Nexray -> Delirius -> yt-dlp
-        try {
-            const data = await getJson(`https://api.nexray.web.id/search/spotify?q=${encodeURIComponent(raw)}`);
-            const firstHit = Array.isArray(data?.result) ? data.result.find(x => x?.url) : null;
-            if (firstHit?.url) {
-                return downloadSpotify(firstHit.url, depth + 1);
-            }
-        } catch (err) { logProviderError('spotify-search', 'nexray', err); }
-
-        try {
-            const data = await getJson(`https://api.delirius.online/search/spotify?q=${encodeURIComponent(raw)}&limit=1`);
-            const firstHit = data?.data?.[0];
-            if (firstHit?.url) {
-                return downloadSpotify(firstHit.url, depth + 1);
-            }
-        } catch (err) { logProviderError('spotify-search', 'delirius', err); }
-
+        // Search by title: yt-dlp lokal utama (cepat & akurat), Nexray eu.cc sebagai fallback
         try {
             const yt = await downloadWithYtDlp(`ytsearch1:${raw} audio`, { mode: 'audio' });
             if (yt?.buffer) {
@@ -1456,6 +1457,14 @@ async function downloadSpotify(urlOrQuery, depth = 0) {
             if (err?.skipFallback) throw err;
             logProviderError('spotify-search', 'yt-dlp', err);
         }
+
+        try {
+            const data = await getJson(`${NEXRAY_BASE}/search/spotify?q=${encodeURIComponent(raw)}`, { timeout: 12000 });
+            const firstHit = Array.isArray(data?.result) ? data.result.find(x => x?.url) : null;
+            if (firstHit?.url) {
+                return downloadSpotify(firstHit.url, depth + 1);
+            }
+        } catch (err) { logProviderError('spotify-search', 'nexray', err); }
     }
 
     throw new Error('Gagal mengunduh audio Spotify.');
@@ -1500,9 +1509,9 @@ async function downloadMediaFire(url) {
         }
     } catch (err) { logProviderError('mediafire', 'direct-scrape', err); }
 
-    // Provider 2: Nexray
+    // Provider 2: Nexray eu.cc
     try {
-        const data = await getJson(`https://api.nexray.web.id/downloader/mediafire?url=${encodeURIComponent(url)}`);
+        const data = await getJson(`${NEXRAY_BASE}/downloader/mediafire?url=${encodeURIComponent(url)}`, { timeout: 12000 });
         const res = data?.result;
         const dlUrl = res?.link || res?.url || res?.download;
         if (data?.status && dlUrl) {
@@ -1514,21 +1523,6 @@ async function downloadMediaFire(url) {
             };
         }
     } catch (err) { logProviderError('mediafire', 'nexray', err); }
-
-    // Provider 3: Delirius
-    try {
-        const data = await getJson(`https://api.delirius.online/download/mediafire?url=${encodeURIComponent(url)}`);
-        const res = data?.data;
-        const dlUrl = res?.link || res?.url;
-        if (dlUrl) {
-            return {
-                title: res.filename || res.title || 'mediafire_file',
-                size: res.size || '-',
-                mimetype: getMimeTypeFromUrl(dlUrl),
-                url: dlUrl
-            };
-        }
-    } catch (err) { logProviderError('mediafire', 'delirius', err); }
 
     throw new Error('Gagal mengambil direct link MediaFire.');
 }
