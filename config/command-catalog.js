@@ -172,7 +172,7 @@ const CATEGORIES = [
             { cmd: ',cekresi', aliases: [], desc: 'Lacak nomor resi paket pengiriman', tier: 'free' },
             { cmd: ',removebg', aliases: [',nobg'], desc: 'Hapus latar belakang foto menjadi PNG transparan', tier: 'free' },
             { cmd: ',compresspdf', aliases: [], desc: 'Kompres ukuran file dokumen PDF', tier: 'free' },
-            { cmd: ',bypass', aliases: [], desc: 'Buka tujuan akhir tautan shortlink', tier: 'free' },
+            { cmd: ',bypass', aliases: [',skiplink'], desc: 'Bypass shortlink & safelink (SFL, SafelinkU, Ouo, Linkvertise, Bit.ly, dll)', tier: 'free' },
             { cmd: ',github', aliases: [], desc: 'Cari repository GitHub populer', tier: 'free' },
             { cmd: ',githubstalk', aliases: [',ghstalk'], desc: 'Lihat profil akun GitHub', tier: 'free' },
             { cmd: ',robloxstalk', aliases: [], desc: 'Cek profil akun Roblox', tier: 'free' },

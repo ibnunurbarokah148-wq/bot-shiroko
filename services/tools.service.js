@@ -786,33 +786,8 @@ async function compressPdf(pdfBuffer) {
 }
 
 async function bypassShortlink(rawUrl) {
-    const clean = String(rawUrl || '').trim();
-    if (!/^https?:\/\//i.test(clean)) throw new Error('URL harus diawali http:// atau https://');
-    let current = clean;
-    const chain = [clean];
-
-    for (let i = 0; i < 8; i++) {
-        const parsed = new URL(current);
-        const directParam = parsed.searchParams.get('url') || parsed.searchParams.get('u') || parsed.searchParams.get('dest') || parsed.searchParams.get('target');
-        if (directParam && /^https?:\/\//i.test(directParam)) {
-            current = directParam;
-            chain.push(current);
-            continue;
-        }
-        const res = await requestWithGuard(current, {
-            method: 'GET',
-            checkSsrf: true,
-            maxRedirects: 0,
-            validateStatus: s => s >= 200 && s < 400,
-            responseType: 'text',
-            timeout: 10000
-        });
-        const loc = res.headers?.location;
-        if (!loc) break;
-        current = new URL(loc, current).toString();
-        chain.push(current);
-    }
-    return { original: clean, destination: current, hops: chain.length - 1, chain };
+    const bypassService = require('./bypass.service');
+    return bypassService.bypassSkipLink(rawUrl);
 }
 
 async function searchGithubRepos(query) {

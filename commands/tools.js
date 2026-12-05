@@ -728,14 +728,33 @@ async function handle(ctx) {
         return true;
     }
 
-    if (command === ',bypass') {
-        const url = args[0] || ctx.quotedText;
-        if (!url) { await reply('🔓 Format: *,bypass <shortlink_url>*'); return true; }
+    if (command === ',bypass' || command === ',skiplink') {
+        const rawUrl = args[0] || ctx.quotedText;
+        const urlMatch = String(rawUrl || '').match(/(https?:\/\/[^\s]+|(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s]+)/i);
+        const url = urlMatch ? urlMatch[1].trim() : '';
+        if (!url) {
+            await reply(
+                `*SKIP LINK BYPASS*\n` +
+                `Format: *,bypass <url_shortlink>*\n\n` +
+                `Mendukung SafelinkU, SFL, MoveLink, Sub4Unlock, Linkvertise, Ouo, ShrinkMe, MBoost, Bit.ly, TinyURL, dan lainnya.`
+            );
+            return true;
+        }
+        await reply('Memproses bypass link... Mohon tunggu.');
         try {
             const res = await toolsService.bypassShortlink(url);
-            await reply(`🔓 *HASIL BYPASS SHORTLINK*\n\n• *Awal:* ${res.original}\n• *Tujuan Akhir:* ${res.destination}\n• *Redirect:* ${res.hops} lompatan`);
+            const providerLabel = res.provider_info?.provider
+                ? `${res.provider_info.provider} (${res.provider_info.hostname})`
+                : '-';
+            await reply(
+                `*HASIL BYPASS LINK*\n` +
+                `--------------------------------\n` +
+                `Provider : ${providerLabel}\n` +
+                `Awal     : ${res.original}\n` +
+                `Tujuan   : ${res.destination}`
+            );
         } catch (err) {
-            await reply(handleUserError('TOOLS:BYPASS', err, '❌ Gagal membuka tujuan akhir shortlink. Pastikan URL valid.', { allowSafeMessage: true }));
+            await reply(handleUserError('TOOLS:BYPASS', err, 'Gagal membuka link tujuan. Pastikan URL shortlink/safelink valid dan didukung.', { allowSafeMessage: true }));
         }
         return true;
     }

@@ -581,7 +581,7 @@ app.get('/api/dashboard', (req, res) => {
         },
         { name: 'UnoRouter AI', status: process.env.UNOROUTER_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-route' },
         { name: 'TokenMurah AI', status: (process.env.TOKENMURAH_CHEAP_API_KEY || process.env.TOKENMURAH_API_KEY) ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-gem' },
-        { name: 'PixAI Engine', status: process.env.PIXAI_TOKEN ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-palette' },
+        { name: 'PixAI Engine', status: (process.env.CIVITAI_API_KEY || process.env.PIXAI_TOKEN || String(process.env.AIHORDE_DISABLED || '').toLowerCase() !== 'true') ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-palette' },
         { name: 'ComfyUI GPU', status: state.comfyUIEnabled ? 'ONLINE' : 'STANDBY', icon: 'fas fa-microchip' },
         { name: 'Google Gemini', status: process.env.GEMINI_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-brain' },
         { name: 'OpenRouter AI', status: process.env.OPENROUTER_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-network-wired' },
@@ -698,25 +698,26 @@ app.post('/api/save-pixai-token', async (req, res) => {
 
     try {
         const pixaiAuth = require('./pixai-auth');
-        const cleanToken = token.trim();
+        const cleanToken = token.trim().replace(/^["']+|["']+$/g, '').replace(/^Bearer\s+/i, '').trim();
 
         const payload = pixaiAuth.decodeJwt(cleanToken);
-        if (!payload || !(payload.sub || payload.user_id)) {
-            return res.status(400).json({ status: 'error', message: 'Token bukan JWT PixAI yang valid.' });
-        }
-        if (payload.exp && payload.exp * 1000 <= Date.now()) {
+        if (payload && payload.exp && payload.exp * 1000 <= Date.now()) {
             return res.status(400).json({ status: 'error', message: 'Token sudah kedaluwarsa.' });
         }
 
-        const verified = await pixaiAuth.verifyTokenWithPixai(cleanToken);
-        if (!verified) {
-            return res.status(400).json({ status: 'error', message: 'Token ditolak oleh API PixAI atau tidak aktif.' });
+        const verification = await pixaiAuth.verifyTokenDetailed(cleanToken);
+        if (!verification.ok) {
+            if (verification.status === 0) {
+                return res.status(502).json({ status: 'error', message: 'Gagal menghubungi API PixAI (timeout/jaringan). Silakan coba lagi.' });
+            }
+            return res.status(400).json({ status: 'error', message: `Token ditolak oleh API PixAI (${verification.status}: ${verification.reason}).` });
         }
         pixaiAuth.addTokenToEnv(cleanToken);
 
-        const diffDays = payload.exp
+        const pixaiUserId = verification.userId || payload?.sub || payload?.user_id || 'N/A';
+        const diffDays = payload?.exp
             ? ((new Date(payload.exp * 1000) - new Date()) / (1000 * 60 * 60 * 24)).toFixed(1)
-            : 'N/A';
+            : 'Permanent / API Key';
 
         // Kirim notifikasi ke pemilik OTP (bukan broadcast ke owner saja)
         try {
@@ -725,7 +726,7 @@ app.post('/api/save-pixai-token', async (req, res) => {
             const targetJid = verdict.session.ownerJid || (targetOwner ? `${targetOwner}@s.whatsapp.net` : null);
             if (sock && targetJid) {
                 await sock.sendMessage(targetJid, {
-                    text: `🎉 *[ TOKEN PIXAI BARU TERHUBUNG ]*\n\nNn... Token PixAI dari Web Auth Helper berhasil terhubung!\n\n📌 *User ID:* \`${payload.sub || payload.user_id}\`\n⏳ *Masa Aktif:* *${diffDays} Hari Tersisa* 🟢\n✅ *Status:* PIXAI_TOKEN pool di server bot berhasil diperbarui!`
+                    text: `🎉 *[ TOKEN PIXAI BARU TERHUBUNG ]*\n\nNn... Token PixAI dari Web Auth Helper berhasil terhubung!\n\n📌 *User ID:* \`${pixaiUserId}\`\n⏳ *Masa Aktif:* *${diffDays}*\n✅ *Status:* PIXAI_TOKEN pool di server bot berhasil diperbarui!`
                 });
             }
         } catch (eWa) { }
@@ -766,12 +767,32 @@ app.post('/api/generate-bookmarklet', (req, res) => {
     const nonce = pixaiWebAuth.createNonce(verdict.session);
 
     const botUrl = process.env.WEB_SHIROKO_URL || 'https://shiroko-project.com';
-    
-    function toHex(str) { return str.split('').map(c => '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''); }
-    const errPrompt = toHex('Koneksi otomatis gagal. Salin Kode ini lalu paste di Opsi B Web Auth:');
-    const errAlert = toHex('Token tidak ditemukan. Pastikan Anda sudah login di pixai.art');
 
-    const bookmarkletPayload = `javascript:(function(){let _t=null;const _r=new RegExp(atob('ZXlKW2EtekEtWjAtOV8tXStcLlthLXpBLVowLTlfLV0rXC5bYS16QS1aMC05Xy1dKw=='),'g');try{for(let _v of Object['${toHex('values')}'](window['${toHex('localStorage')}'])){if(typeof _v==='string'){let _m=_v['${toHex('match')}'](_r);if(_m){for(let _k of _m){try{let b=_k['${toHex('split')}']('.')[1]['${toHex('replace')}'](/-/g,'+')['${toHex('replace')}'](/_/g,'/');while(b.length%4)b+='=';let p=JSON['${toHex('parse')}'](atob(b));if(p.sub||p.user_id){_t=_k;break;}}catch(e){}}if(_t)break;}}}}catch(err){}if(!_t){let _m=document['${toHex('cookie')}']['${toHex('match')}'](/token=([^;]+)/);if(_m){let _cm=_m[1]['${toHex('match')}'](_r);if(_cm)_t=_cm[0];}}if(!_t){let _l=window['${toHex('localStorage')}']['${toHex('getItem')}']('token');if(_l){let _lm=_l['${toHex('match')}'](_r);if(_lm)_t=_lm[0];}}if(_t){window['${toHex('fetch')}']('${botUrl}/api/save-pixai-token',{method:'${toHex('POST')}',headers:{'${toHex('Content-Type')}':'${toHex('application/json')}'},body:JSON['${toHex('stringify')}']({token:_t,nonce:'${nonce}'})})['${toHex('then')}'](r=>r['${toHex('json')}']())['${toHex('then')}'](d=>{window['${toHex('alert')}'](d.message);})['${toHex('catch')}'](e=>{window['${toHex('prompt')}']('${errPrompt}',_t+'|${nonce}');});}else{window['${toHex('alert')}']('${errAlert}');}})()`;
+    const bookmarkletBody = [
+        '(async function(){',
+        'const _r=/eyJ[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+/g;',
+        'const _seen=new Set(),_cands=[],_now=Math.floor(Date.now()/1000);',
+        'function _pushRaw(val,src,prio){if(!val||typeof val!=="string")return;const clean=val.trim().replace(/^["\']+|["\']+$/g,"").replace(/^Bearer\\s+/i,"").trim();if(clean.length<20||clean.length>4000||/\\s/.test(clean)||_seen.has(clean))return;_seen.add(clean);_cands.push({t:clean,s:prio,src:src,iss:"raw"});}',
+        'function _add(raw,src,prio){if(!raw||typeof raw!=="string")return;const m=raw.match(_r);if(m){for(const k of m){if(_seen.has(k))continue;try{let b=k.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");while(b.length%4)b+="=";const p=JSON.parse(atob(b));if(p.exp&&p.exp<=_now+60)continue;_seen.add(k);const hasSub=(p.sub||p.user_id)?20:0;const iss=String(p.iss||p.aud||"");const isPix=/pixai/i.test(iss)?50:0;_cands.push({t:k,s:prio+hasSub+isPix,src:src,iss:iss||Object.keys(p).slice(0,4).join(",")});}catch(e){}}}}',
+        'try{const pref=["api.pixai.art:token","token","user_token","pixai_token","auth_token","access_token"];',
+        'for(const k of pref){const lv=localStorage.getItem(k);_add(lv,"ls:"+k,100);if(lv&&!lv.match(_r))_pushRaw(lv,"ls:"+k,92);try{const sv=sessionStorage.getItem(k);_add(sv,"ss:"+k,90);if(sv&&!sv.match(_r))_pushRaw(sv,"ss:"+k,82);}catch(e){}}',
+        'const ck=document.cookie||"";const cm=ck.match(/(?:^|;\\s*)(?:user_token|token|pixai_token)=([^;]+)/i);if(cm){let v=cm[1];try{v=decodeURIComponent(v);}catch(e){}_add(v,"ck:token",95);if(!v.match(_r))_pushRaw(v,"ck:token",88);}',
+        'try{_add(decodeURIComponent(ck),"ck",70);}catch(e){_add(ck,"ck",70);}',
+        'for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i)||"";_add(localStorage.getItem(k),"ls:"+k,/pixai/i.test(k)?85:/token|auth/i.test(k)?60:10);}',
+        'try{for(let i=0;i<sessionStorage.length;i++){const k=sessionStorage.key(i)||"";_add(sessionStorage.getItem(k),"ss:"+k,/pixai/i.test(k)?80:/token|auth/i.test(k)?55:5);}}catch(e){}',
+        '}catch(err){}',
+        '_cands.sort((a,b)=>b.s-a.s);',
+        'let _t=null,_checked=false,_diag=[];',
+        'for(const c of _cands.slice(0,12)){try{const r=await fetch("https://api.pixai.art/graphql",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.t},body:JSON.stringify({query:"query { me { id } }"})});_checked=true;const j=await r.json().catch(()=>null);if(r.ok&&j&&j.data&&j.data.me&&j.data.me.id){_t=c.t;break;}_diag.push(c.src+"("+c.iss+")=>"+r.status);}catch(e){_diag.push(c.src+"=>ERR");}}',
+        'if(!_t&&_cands.length&&!_checked)_t=_cands[0].t;',
+        'if(!_t){let ckOk=false;try{const cr=await fetch("https://api.pixai.art/graphql",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:"query { me { id } }"})});const cj=await cr.json().catch(()=>null);ckOk=Boolean(cr.ok&&cj&&cj.data&&cj.data.me&&cj.data.me.id);}catch(e){}',
+        'if(ckOk){alert("PixAI memakai cookie HttpOnly sehingga bookmarklet tidak bisa membaca token sesi otomatis.\\n\\nGunakan API Key dari pengaturan profil pixai.art atau salin Header Authorization/Cookie dari DevTools lalu tempel di Opsi B.\\nInfo: "+(_diag.join(", ")||"no-ls-token"));return;}',
+        'alert("Token PixAI aktif tidak ditemukan. Pastikan sudah login di pixai.art.\\nInfo: "+(_diag.join(", ")||"kosong"));return;}',
+        `const _u=${JSON.stringify(`${botUrl}/api/save-pixai-token`)},_n=${JSON.stringify(nonce)};`,
+        'fetch(_u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:_t,nonce:_n})}).then(r=>r.json()).then(d=>{alert(d.message||"Selesai.");}).catch(()=>{prompt("Koneksi otomatis gagal. Salin Kode ini lalu paste di Opsi B Web Auth:",_t+"|"+_n);});',
+        '})()'
+    ].join('');
+    const bookmarkletPayload = `javascript:${bookmarkletBody}`;
 
     res.json({ status: 'ok', payload: bookmarkletPayload });
 });

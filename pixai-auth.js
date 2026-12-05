@@ -163,26 +163,53 @@ async function getUserCredits(token) {
 }
 
 /**
- * Memeriksa status & masa aktif token PixAI
+ * Memeriksa status & masa aktif token PixAI dengan detail alasan error
  */
-async function verifyTokenWithPixai(token) {
-    if (!token) return false;
-    const authHeader = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+async function verifyTokenDetailed(token) {
+    if (!token || typeof token !== 'string') {
+        return { ok: false, reason: 'Token kosong.', status: 0, userId: null };
+    }
+    const clean = token.trim().replace(/^["']+|["']+$/g, '').replace(/^Bearer\s+/i, '').trim();
+    if (!clean) {
+        return { ok: false, reason: 'Token kosong.', status: 0, userId: null };
+    }
+    const authHeader = `Bearer ${clean}`;
     try {
         const response = await axios.post('https://api.pixai.art/graphql', {
             query: 'query { me { id } }'
         }, {
             headers: {
                 Authorization: authHeader,
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Origin': 'https://pixai.art',
+                'Referer': 'https://pixai.art/'
             },
-            timeout: 8000,
+            timeout: 10000,
             validateStatus: () => true
         });
-        return response.status >= 200 && response.status < 300 && Boolean(response.data?.data?.me?.id) && !response.data?.errors;
+
+        const userId = response.data?.data?.me?.id || null;
+        if (response.status >= 200 && response.status < 300 && userId && !response.data?.errors) {
+            return { ok: true, reason: 'OK', status: response.status, userId };
+        }
+
+        const apiErr = response.data?.errors?.[0]?.message || response.data?.message || `HTTP ${response.status}`;
+        console.warn(`⚠️ [PIXAI VERIFY FAIL] status=${response.status} msg=${apiErr}`);
+        return { ok: false, reason: String(apiErr), status: response.status, userId: null };
     } catch (error) {
-        return false;
+        const errMsg = error?.code === 'ECONNABORTED' ? 'Timeout menghubungi API PixAI' : (error?.message || 'Network error');
+        console.warn(`⚠️ [PIXAI VERIFY ERROR] ${errMsg}`);
+        return { ok: false, reason: errMsg, status: 0, userId: null };
     }
+}
+
+/**
+ * Memeriksa status & masa aktif token PixAI
+ */
+async function verifyTokenWithPixai(token) {
+    const result = await verifyTokenDetailed(token);
+    return result.ok;
 }
 
 async function checkTokenStatus(token) {
@@ -399,6 +426,7 @@ module.exports = {
     addTokenToEnv,
     checkTokenStatus,
     verifyTokenWithPixai,
+    verifyTokenDetailed,
     loginWithCredentials,
     refreshAllCredentials
 };

@@ -221,23 +221,62 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER ,PIXAI (PIXAI.ART ANIME GENERATOR)
+    // HANDLER ,PIXAI / ,CIVITAI / ,HORDE (ANIME HD GENERATOR)
     // ==========================================
-    if (textLower.startsWith(',pixai')) {
+    if (
+        textLower.startsWith(',pixai ') || textLower === ',pixai' ||
+        textLower.startsWith(',civitai ') || textLower === ',civitai' ||
+        textLower.startsWith(',horde ') || textLower === ',horde'
+    ) {
+        const cmdUsed = textLower.split(' ')[0];
+        const isHordeCmd = cmdUsed === ',horde';
+        const isCivitaiCmd = cmdUsed === ',civitai';
         const prompt = textClean.split(' ').slice(1).join(' ').trim();
         if (!prompt) {
-            await reply('Nn... Tolong masukkan prompt setelah perintah *,pixai*.\n\nContoh:\n*,pixai 1girl, sunaookami shiroko, halo, blue archive, detailed eyes*');
+            await reply(
+                `Nn... Tolong masukkan prompt setelah perintah *${cmdUsed}*.\n\n` +
+                `Contoh:\n*${cmdUsed} 1girl, sunaookami shiroko, halo, blue archive, detailed eyes*\n\n` +
+                `Flag model opsional:\n• \`--animagine\` (Animagine XL 4.0 — default, cepat)\n• \`--nova\` (Nova Anime XL)\n• \`--noob\` (NoobAI-XL)\n• \`--fab\` (Fabricated XL v7.0)\n• \`--real\` (Juggernaut XL)\n• \`--turbo\` (Anima-Turbo via AI Horde)`
+            );
             return true;
         }
 
         const cost = 2;
-        if (!cekDanPotongLimit(senderId, cost)) {
-            await reply(`Nn... Token harian Sensei tidak cukup. Perintah *,pixai* membutuhkan *${cost} limit token*.`);
+        if (!isOwner && !cekDanPotongLimit(senderId, cost)) {
+            await reply(`Nn... Token harian Sensei tidak cukup. Perintah ini membutuhkan *${cost} limit token*.`);
             return true;
         }
 
-        const pos = dispatchPixaiRender({ targetFrom: from, targetMsg: msg, prompt, cost });
-        await reply(`🎨 *[ PIXAI.ART ANIME GENERATOR ]*\n\nNn... Pesanan diterima! Posisi antreanmu saat ini: *${pos}*.\nMohon tunggu sebentar ya, Sensei... 🐺✨`);
+        const parsed = imageHub.parsePromptFlags(prompt);
+        const cleanPrompt = parsed.prompt || prompt;
+        const routeFlags = {
+            ...parsed.flags,
+            ...(isHordeCmd ? { horde: true } : { civitai: isCivitaiCmd || !parsed.flags.horde })
+        };
+
+        const pixaiAuth = require('../pixai-auth');
+        const hasPixaiToken = !isHordeCmd && !isCivitaiCmd && !parsed.flags.civitai && !parsed.flags.horde && !process.env.CIVITAI_API_KEY && pixaiAuth.getAllTokens().length > 0;
+        if (hasPixaiToken) {
+            const pos = dispatchPixaiRender({ targetFrom: from, targetMsg: msg, prompt: cleanPrompt, cost });
+            await reply(`🎨 *[ PIXAI.ART ANIME GENERATOR ]*\n\nNn... Pesanan diterima! Posisi antreanmu saat ini: *${pos}*.\nMohon tunggu sebentar ya, Sensei... 🐺✨`);
+            return true;
+        }
+
+        const route = imageHub.resolveTargetRoute(senderId, routeFlags);
+        await reply(`🎨 *[ ANIME HD GENERATOR ]*\n\nNn... Merender ilustrasi HD via *${route.label}*... Mohon tunggu sebentar ya, Sensei 🐺✨`);
+        try {
+            const res = await imageHub.generateImageBuffer({ prompt: cleanPrompt, senderId, flags: routeFlags, isOwner });
+            await sock.sendMessage(from, {
+                image: res.buffer,
+                mimetype: res.mime || 'image/png',
+                caption: `🎨 *[ ANIME HD GENERATOR ]*\n\n*Prompt:* ${cleanPrompt}\n🤖 *Model:* ${res.label || res.model || route.label}`
+            }, { quoted: msg });
+            const { incrementStat } = require('../config/database');
+            incrementStat('imageGenerated');
+        } catch (err) {
+            if (!isOwner) kembalikanLimit(senderId, cost);
+            await reply(handleUserError('MEDIA:ANIMEHD', err, '❌ Nn... Gagal merender gambar anime saat ini. Silakan coba lagi nanti.\n_Token limit dikembalikan._'));
+        }
         return true;
     }
 
@@ -394,12 +433,76 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER ,SETTINGMODEL (PILIH & SIMPAN MODEL AI IMAGE AKTIF — 6 MODEL TERKURASI)
+    // HELPER RENDER GAMBAR (DIPAKAI ,GAMBAR / ,IMG & SESI PILIH RASIO)
+    // ==========================================
+    async function executeImageRender({ prompt, cleanArg, flags, route, targetFrom, targetMsg }) {
+        if (!isOwner && !cekDanPotongLimit(senderId, route.cost)) {
+            await reply(`Token limit tidak cukup (butuh ${route.cost} token untuk ${route.label}).`);
+            return true;
+        }
+
+        if (route.provider === 'comfyui') {
+            antrianGambar.push({ from: targetFrom, msg: targetMsg, promptMentah: prompt, senderId, reply });
+            await reply('Mengirimkan pesanan ke antrean ComfyUI Cloud GPU. Mohon tunggu...');
+            prosesAntrianGambar();
+            return true;
+        }
+
+        if (route.provider === 'pixai') {
+            try {
+                const pos = dispatchPixaiRender({ targetFrom, targetMsg, prompt, cost: route.cost });
+                await reply(`[ ANIME GENERATOR ]\nPesanan diterima. Posisi antrean: ${pos}. Mohon tunggu...`);
+                return true;
+            } catch (err) {
+                if (!isOwner) kembalikanLimit(senderId, route.cost);
+                await reply(handleUserError('MEDIA:PIXAI', err, 'Gagal memproses gambar saat ini. Silakan coba lagi nanti.\nToken limit dikembalikan.'));
+                return true;
+            }
+        }
+
+        const aspectLabel = flags.aspect === 'landscape'
+            ? 'Landscape'
+            : (flags.aspect === 'square' ? 'Square' : 'Portrait');
+
+        await reply(`Merender gambar (${aspectLabel}) via ${route.label} (${route.cost} token)... Mohon tunggu.`);
+        try {
+            const res = await imageHub.generateImageBuffer({ prompt, senderId, flags, isOwner });
+            await sock.sendMessage(targetFrom, {
+                image: res.buffer,
+                mimetype: res.mime || 'image/png',
+                caption:
+                    `*HASIL GENERATE GAMBAR*\n` +
+                    `Prompt : ${prompt}\n` +
+                    `Model  : ${res.label || route.label}\n` +
+                    `Rasio  : ${aspectLabel}\n\n` +
+                    `Ketik ,settingmodel untuk ganti model.`
+            }, { quoted: targetMsg });
+            await sendButtonsSafe(sock, targetFrom, {
+                text: 'Ingin membuat ulang atau ganti model?',
+                buttons: [
+                    { id: `,img --${flags.aspect || 'portrait'} ${cleanArg}`, text: 'Render Ulang' },
+                    { id: `,settingmodel`, text: 'Setting Model' }
+                ],
+                quoted: targetMsg,
+                fallbackText: ''
+            }).catch(() => {});
+            const { incrementStat } = require('../config/database');
+            incrementStat('imageGenerated');
+        } catch (err) {
+            if (!isOwner) kembalikanLimit(senderId, route.cost);
+            await reply(handleUserError('IMAGE HUB', err, 'Gagal membuat gambar saat ini. Silakan coba lagi nanti.\nToken limit dikembalikan.'));
+        }
+        return true;
+    }
+
+    // ==========================================
+    // HANDLER ,SETTINGMODEL / ,SETIMGMODEL (RAPI & TANPA EMOJI)
     // ==========================================
     const firstCmd = textLower.split(/\s+/)[0];
     if ([',settingmodel', ',setimgmodel', ',setmodelgambar'].includes(firstCmd)) {
         const rawArg = textClean.slice(firstCmd.length).trim();
         const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
+        delete state.sesiImageAspect[senderId];
 
         if (!rawArg) {
             try {
@@ -409,32 +512,35 @@ async function handle(ctx) {
 
                 const aksesLabel = isOwner ? 'Owner' : (isPremium ? 'VIP Premium' : 'Gratis');
                 const formatLine = (m) => {
-                    const activeMark = current.key === m.key ? ' ✅' : '';
-                    const stateIcon = m.online ? '🟢' : '🔴';
-                    return `║ ➸ ${m.index}. ${m.label} (${m.cost}t) ${stateIcon}${activeMark}`;
+                    const num = String(m.index).padStart(2, ' ');
+                    const stateTag = m.online ? '[ON]' : '[OFF]';
+                    const activeTag = current.key === m.key ? ' *' : '';
+                    return `${num}. ${m.label} (${m.cost}t) ${stateTag}${activeTag}`;
                 };
 
-                const freeList = liveModels.filter(m => !m.vipRequired).map(formatLine).join('\n');
+                const animeList = liveModels.filter(m => !m.vipRequired && m.category === 'anime').map(formatLine).join('\n');
+                const cloudList = liveModels.filter(m => !m.vipRequired && m.category !== 'anime').map(formatLine).join('\n');
                 const vipList = liveModels.filter(m => m.vipRequired).map(formatLine).join('\n');
 
                 await reply(
-                    `╔═══「 🎛️ SETTING MODEL 」\n` +
-                    `║ Aktif  : ${current.label}\n` +
-                    `║ Biaya  : ${current.cost} Token\n` +
-                    `║ Akses  : ${aksesLabel}\n` +
-                    `╚════════════════════\n\n` +
-                    `╠═══「 🆓 MODEL GRATIS 」\n` +
-                    `${freeList}\n` +
-                    `║\n` +
-                    `╠═══「 👑 MODEL VIP PREMIUM 」\n` +
-                    `${vipList}\n` +
-                    `╚════════════════════\n\n` +
-                    `💬 Balas angka *1–${liveModels.length}* untuk pilih, atau *batal*.\n` +
-                    `_(t) = token • 🟢 online • 🔴 offline • ✅ aktif_`
+                    `*SETTING MODEL GAMBAR*\n` +
+                    `Aktif : ${current.label}\n` +
+                    `Biaya : ${current.cost} Token\n` +
+                    `Akses : ${aksesLabel}\n` +
+                    `--------------------------------\n\n` +
+                    `*[ GRATIS - ANIME & REALISTIS ]*\n` +
+                    `${animeList}\n\n` +
+                    `*[ GRATIS - CLOUD MULTIMODAL ]*\n` +
+                    `${cloudList}\n\n` +
+                    `*[ VIP PREMIUM ]*\n` +
+                    `${vipList}\n\n` +
+                    `--------------------------------\n` +
+                    `Balas angka *1-${liveModels.length}* untuk memilih, atau ketik *batal*.\n` +
+                    `Keterangan: (t) = token | [ON]/[OFF] = status | * = aktif`
                 );
             } catch (err) {
                 delete state.sesiImageModel[senderId];
-                await reply(handleUserError('MEDIA:MODELS', err, '❌ Gagal memuat daftar model AI Image saat ini. Silakan coba lagi nanti.'));
+                await reply(handleUserError('MEDIA:MODELS', err, 'Gagal memuat daftar model gambar saat ini. Silakan coba lagi nanti.'));
             }
             return true;
         }
@@ -446,25 +552,25 @@ async function handle(ctx) {
             if (chosen.key === 'comfyui') {
                 const comfySummary = await imageHub.comfyService.getComfyStatusSummary();
                 if (!comfySummary.online) {
-                    extraNotice = `\n⚠️ _Catatan: Status Vast.ai ComfyUI saat ini ${comfySummary.status} (${comfySummary.reason})._`;
+                    extraNotice = `\nCatatan: Status ComfyUI Cloud GPU saat ini ${comfySummary.status} (${comfySummary.reason}).`;
                 }
             }
             await reply(
-                `╔═══「 ✅ MODEL DIPERBARUI 」\n` +
-                `║ Model : ${chosen.label}\n` +
-                `║ Akses : ${chosen.vipRequired ? 'VIP Premium' : 'Gratis'}\n` +
-                `║ Biaya : ${chosen.cost} Token\n` +
-                `╚════════════════════` +
+                `*MODEL GAMBAR DIPERBARUI*\n` +
+                `--------------------------------\n` +
+                `Model : ${chosen.label}\n` +
+                `Akses : ${chosen.vipRequired ? 'VIP Premium' : 'Gratis'}\n` +
+                `Biaya : ${chosen.cost} Token` +
                 `${extraNotice}`
             );
         } catch (err) {
-            await reply(handleUserError('MEDIA:SETMODEL', err, '❌ Gagal mengatur model AI Image. Silakan coba lagi.', { allowSafeMessage: true }));
+            await reply(handleUserError('MEDIA:SETMODEL', err, 'Gagal mengatur model gambar. Silakan coba lagi.', { allowSafeMessage: true }));
         }
         return true;
     }
 
     // ==========================================
-    // HANDLER ,GAMBAR / ,IMG (AI IMAGE HUB 1-LANGKAH SESUAI SETTING MODEL)
+    // HANDLER ,GAMBAR / ,IMG (PILIH PORTRAIT / LANDSCAPE)
     // ==========================================
     if (textLower === ',gambar' || textLower.startsWith(',gambar ') || textLower === ',img' || textLower.startsWith(',img ')) {
         const rawArg = textClean.slice(textClean.indexOf(' ') !== -1 ? textClean.indexOf(' ') + 1 : textClean.length).trim();
@@ -472,93 +578,110 @@ async function handle(ctx) {
 
         if (!rawArg || /^pilih$/i.test(rawArg)) {
             await reply(
-                '🎨 *AI IMAGE GENERATOR SHIROKO*\n' +
-                `Model aktifmu sekarang: *${activeModel.label}* (${activeModel.cost} token)\n\n` +
-                'Cara pakai:\n' +
-                '• *,img kucing putih di kota cyberpunk*\n' +
-                '• *,gambar pemandangan danau malam berbintang*\n\n' +
-                'Untuk ganti model gambar (Free & VIP), ketik *,settingmodel*'
+                `*AI IMAGE GENERATOR*\n` +
+                `Model aktif: ${activeModel.label} (${activeModel.cost} token)\n\n` +
+                `Cara pakai:\n` +
+                `- ,gambar kucing putih di kota cyberpunk\n` +
+                `- ,img pemandangan danau malam berbintang\n\n` +
+                `Untuk ganti model gambar, ketik ,settingmodel`
             );
             return true;
         }
 
         const cleanArg = rawArg.replace(/^pilih\s+/i, '').trim();
         const { prompt, flags } = imageHub.parsePromptFlags(cleanArg);
-        if (!prompt) { await reply('Nn... Prompt gambar tidak boleh kosong.'); return true; }
+        if (!prompt) { await reply('Prompt gambar tidak boleh kosong.'); return true; }
 
         const route = imageHub.resolveTargetRoute(senderId, flags);
         const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
         if (route.vipRequired && !isPremium && !isOwner) {
-            await reply(`❌ Model *${route.label}* khusus pengguna *VIP Premium* (${route.cost} token).\nKetik *,premium* untuk upgrade atau ganti ke model gratis via *,settingmodel* (nomor 1–3).`);
+            const maxFree = imageHub.getCuratedModels().filter(m => !m.vipRequired).length;
+            await reply(`Model ${route.label} khusus pengguna VIP Premium (${route.cost} token).\nKetik ,premium untuk upgrade atau ganti ke model gratis via ,settingmodel (nomor 1-${maxFree}).`);
             return true;
         }
 
         if (route.modelKey === 'comfyui') {
             const comfySummary = await imageHub.comfyService.getComfyStatusSummary();
             if (!comfySummary.online) {
-                await reply(`❌ Mesin ComfyUI Vast.ai sedang *OFFLINE* (${comfySummary.reason}).\nSilakan pilih model lain lewat *,settingmodel*.`);
+                await reply(`Mesin ComfyUI Cloud GPU sedang OFFLINE (${comfySummary.reason}).\nSilakan pilih model lain lewat ,settingmodel.`);
                 return true;
             }
         }
 
-        if (!isOwner && !cekDanPotongLimit(senderId, route.cost)) {
-            await reply(`Nn... Token limit tidak cukup (butuh *${route.cost} token* untuk *${route.label}*).`);
-            return true;
+        // Jika user sudah menyertakan flag rasio (--portrait/--landscape/--square) atau memakai antrean khusus, langsung render
+        if (flags.hasExplicitAspect || route.provider === 'comfyui' || route.provider === 'pixai') {
+            delete state.sesiImageAspect[senderId];
+            return executeImageRender({ prompt, cleanArg, flags, route, targetFrom: from, targetMsg: msg });
         }
 
-        if (route.provider === 'comfyui') {
-            antrianGambar.push({ from, msg, promptMentah: prompt, senderId, reply });
-            await reply('Nn... Mengirimkan pesanan ke antrean ComfyUI (Vast.ai). Mohon tunggu...');
-            prosesAntrianGambar();
-            return true;
-        }
+        // Simpan sesi untuk memilih orientasi Portrait atau Landscape terlebih dahulu
+        delete state.sesiImageModel[senderId];
+        state.sesiImageAspect[senderId] = {
+            prompt,
+            cleanArg,
+            flags,
+            route,
+            createdAt: Date.now()
+        };
 
-        if (route.provider === 'pixai') {
-            try {
-                const pos = dispatchPixaiRender({ targetFrom: from, targetMsg: msg, prompt, cost: route.cost });
-                await reply(`🎨 *[ PIXAI.ART ANIME GENERATOR ]*\n\nPesanan diterima! Posisi antrean: *${pos}*. Mohon tunggu... 🐺✨`);
-                return true;
-            } catch (err) {
-                if (!isOwner) kembalikanLimit(senderId, route.cost);
-                await reply(handleUserError('MEDIA:PIXAI', err, '❌ Gagal memproses gambar PixAI saat ini. Silakan coba lagi nanti.\n_Token limit dikembalikan._'));
-                return true;
-            }
-        }
-
-        await reply(`🎨 Nn... Merender gambar via *${route.label}* (${route.cost} token)... Mohon tunggu ⚡`);
-        try {
-            const res = await imageHub.generateImageBuffer({ prompt, senderId, flags, isOwner });
-            await sock.sendMessage(from, {
-                image: res.buffer,
-                mimetype: res.mime || 'image/png',
-                caption: `🎨 *Ide Sensei:* ${prompt}\n🤖 *Model:* ${res.label || route.label}\n\nKetik *,settingmodel* untuk ganti model!`
-            }, { quoted: msg });
-            await sendButtonsSafe(sock, from, {
-                text: 'Ingin membuat ulang atau ganti model?',
-                buttons: [
-                    { id: `,img ${cleanArg}`, text: '🔄 Render Ulang' },
-                    { id: `,settingmodel`, text: '🎛️ Setting Model' }
-                ],
-                quoted: msg,
-                fallbackText: ''
-            }).catch(() => {});
-            const { incrementStat } = require('../config/database');
-            incrementStat('imageGenerated');
-        } catch (err) {
-            if (!isOwner) kembalikanLimit(senderId, route.cost);
-            await reply(handleUserError('IMAGE HUB', err, '❌ Nn... Gagal membuat gambar saat ini. Silakan coba lagi nanti.\n_Token limit dikembalikan._'));
-        }
+        const previewPrompt = prompt.length > 90 ? `${prompt.slice(0, 87)}...` : prompt;
+        await reply(
+            `*PILIH ORIENTASI GAMBAR*\n` +
+            `--------------------------------\n` +
+            `Model  : ${route.label}\n` +
+            `Biaya  : ${route.cost} Token\n` +
+            `Prompt : ${previewPrompt}\n\n` +
+            `1. Portrait  (Vertikal)\n` +
+            `2. Landscape (Horizontal)\n` +
+            `3. Square    (Kotak)\n\n` +
+            `Balas angka *1* (Portrait), *2* (Landscape), *3* (Square), atau ketik *batal*.`
+        );
         return true;
     }
 
     // ==========================================
-    // HANDLER SESI INTERAKTIF ,SETTINGMODEL (BALAS ANGKA 1-7)
+    // HANDLER SESI INTERAKTIF PILIH ORIENTASI (,GAMBAR / ,IMG)
+    // ==========================================
+    if (state.sesiImageAspect[senderId]) {
+        const sesi = state.sesiImageAspect[senderId];
+        if (Date.now() - (sesi.createdAt || 0) > 3 * 60 * 1000) {
+            delete state.sesiImageAspect[senderId];
+        } else if (!textClean.startsWith(',')) {
+            const pilihan = textLower.trim();
+            if (pilihan === 'batal' || pilihan === 'cancel') {
+                delete state.sesiImageAspect[senderId];
+                await reply('Pembuatan gambar dibatalkan.');
+                return true;
+            }
+
+            let chosenAspect = null;
+            if (['1', 'portrait', 'potrait', 'vertikal', 'p'].includes(pilihan)) chosenAspect = 'portrait';
+            else if (['2', 'landscape', 'lanskap', 'horizontal', 'wide', 'l'].includes(pilihan)) chosenAspect = 'landscape';
+            else if (['3', 'square', 'kotak', 's'].includes(pilihan)) chosenAspect = 'square';
+
+            if (chosenAspect) {
+                delete state.sesiImageAspect[senderId];
+                const finalFlags = { ...sesi.flags, aspect: chosenAspect, hasExplicitAspect: true };
+                return executeImageRender({
+                    prompt: sesi.prompt,
+                    cleanArg: sesi.cleanArg,
+                    flags: finalFlags,
+                    route: sesi.route,
+                    targetFrom: from,
+                    targetMsg: msg
+                });
+            }
+        }
+    }
+
+    // ==========================================
+    // HANDLER SESI INTERAKTIF ,SETTINGMODEL (RAPI & TANPA EMOJI)
     // ==========================================
     if (state.sesiImageModel[senderId]) {
         const pilihan = textLower.trim();
         if (pilihan === 'batal' || pilihan === 'cancel') {
             delete state.sesiImageModel[senderId];
-            await reply('Nn... Pengaturan model gambar dibatalkan.');
+            await reply('Pengaturan model gambar dibatalkan.');
             return true;
         }
         if (/^\d+$/.test(pilihan) || imageHub.findModelByInput(pilihan)) {
@@ -570,20 +693,20 @@ async function handle(ctx) {
                 if (chosen.key === 'comfyui') {
                     const comfySummary = await imageHub.comfyService.getComfyStatusSummary();
                     if (!comfySummary.online) {
-                        extraNotice = `\n⚠️ _Catatan: Status Vast.ai ComfyUI saat ini ${comfySummary.status} (${comfySummary.reason})._`;
+                        extraNotice = `\nCatatan: Status ComfyUI Cloud GPU saat ini ${comfySummary.status} (${comfySummary.reason}).`;
                     }
                 }
                 await reply(
-                    `╔═══「 ✅ MODEL DIPERBARUI 」\n` +
-                    `║ Model : ${chosen.label}\n` +
-                    `║ Akses : ${chosen.vipRequired ? 'VIP Premium' : 'Gratis'}\n` +
-                    `║ Biaya : ${chosen.cost} Token\n` +
-                    `╚════════════════════` +
+                    `*MODEL GAMBAR DIPERBARUI*\n` +
+                    `--------------------------------\n` +
+                    `Model : ${chosen.label}\n` +
+                    `Akses : ${chosen.vipRequired ? 'VIP Premium' : 'Gratis'}\n` +
+                    `Biaya : ${chosen.cost} Token` +
                     `${extraNotice}`
                 );
             } catch (err) {
                 delete state.sesiImageModel[senderId];
-                await reply(handleUserError('MEDIA:MODEL_SESSION', err, '❌ Gagal memproses pilihan model AI Image. Silakan coba lagi.', { allowSafeMessage: true }));
+                await reply(handleUserError('MEDIA:MODEL_SESSION', err, 'Gagal memproses pilihan model gambar. Silakan coba lagi.', { allowSafeMessage: true }));
             }
             return true;
         }
