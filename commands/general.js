@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
 const { ID_OWNER, JATAH_HARIAN } = require('../config/constants');
-const { dbLimit, dbRole, dbCoba, simpanCoba } = require('../config/db');
+const { dbLimit, dbRole, dbCoba, simpanCoba, getJadibotLicense, isJadibotLicenseOwner } = require('../config/db');
 const prayerService = require('../services/prayer.service');
 const afkService = require('../services/afk.service');
 const xpService = require('../services/xp.service');
@@ -80,7 +80,34 @@ async function handle(ctx) {
             return true;
         }
         const sisa = dbLimit[senderId] !== undefined ? dbLimit[senderId] : JATAH_HARIAN;
-        await reply(`Nn... Sisa token taktis Sensei hari ini adalah: *${sisa} token*.`);
+
+        if (ctx.isJadibot && ctx.jadibotKey) {
+            const jbLicense = getJadibotLicense(ctx.jadibotKey);
+            if (jbLicense && jbLicense.isActive) {
+                const senderIsJbOwner = isJadibotLicenseOwner(jbLicense.key, senderId, callTarget);
+                const canUseJbPool = jbLicense.limitMode !== 'owner' || senderIsJbOwner;
+                const lines = [
+                    `Nn... Berikut status token taktis saat ini:`,
+                    `• *Token Pribadi:* *${sisa} token*`
+                ];
+                if (canUseJbPool) {
+                    lines.push(`• *Kuota Khusus Jadibot ini:* *${jbLicense.limitBalance}/${jbLicense.dailyLimit} token/hari* _(mode: ${jbLicense.limitMode})_`);
+                    lines.push(`\n_Kuota khusus Jadibot diprioritaskan saat memakai nomor bot ini dan reset setiap 00:00 WIB._`);
+                } else {
+                    lines.push(`• *Kuota Khusus Jadibot:* Terkunci ke pemilik bot _(mode: owner)_`);
+                }
+                await reply(lines.join('\n'));
+                return true;
+            }
+        }
+
+        const ownJbLicense = getJadibotLicense(senderId, callTarget);
+        let teks = `Nn... Sisa token taktis Sensei hari ini adalah: *${sisa} token*.`;
+        if (ownJbLicense && ownJbLicense.isActive) {
+            const botLabel = ownJbLicense.botNumber ? ` (${ownJbLicense.botNumber})` : '';
+            teks += `\n\n🤖 *Kuota Khusus Jadibot${botLabel}:* *${ownJbLicense.limitBalance}/${ownJbLicense.dailyLimit} token/hari*\n_Hanya berlaku saat digunakan di nomor Jadibot-mu (mode: ${ownJbLicense.limitMode})._`;
+        }
+        await reply(teks);
         return true;
     }
 

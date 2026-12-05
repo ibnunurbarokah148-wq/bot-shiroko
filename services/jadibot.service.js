@@ -3,7 +3,12 @@ const pino = require('pino');
 const fs = require('fs');
 const path = require('path');
 const { getSocket } = require('../utils/socket');
-const { dbJadibot, getCoreNumber } = require('../config/db');
+const {
+    dbJadibot,
+    getCoreNumber,
+    hasActiveJadibotLicense,
+    updateJadibotMetadata
+} = require('../config/db');
 const { resolveWaDeviceConfig } = require('../utils/wa-device');
 
 const jadibotSockets = new Map();
@@ -13,14 +18,30 @@ function toWhatsAppJid(identifier) {
     return value.includes('@') ? value : `${value}@s.whatsapp.net`;
 }
 
+function extractPhoneDigits(value) {
+    return String(value || '').split(':')[0].split('@')[0].replace(/[^0-9]/g, '');
+}
+
+function isJadibotRunning(sessionName) {
+    const key = getCoreNumber(sessionName) || String(sessionName || '').trim();
+    return jadibotSockets.has(key);
+}
+
 async function startJadibot(sessionName, phoneNumber, replyFn) {
     const { registerMessageHandler } = require('../handlers/message');
-    if (jadibotSockets.has(sessionName)) {
+    const normalizedSession = getCoreNumber(sessionName) || String(sessionName || '').trim();
+    const formattedPhone = extractPhoneDigits(phoneNumber);
+
+    if (jadibotSockets.has(normalizedSession)) {
         if (replyFn) await replyFn('Nn... Bot-mu sudah aktif, Sensei.');
         return;
     }
 
-    const sessionDir = path.join(__dirname, `../session_${sessionName}`);
+    if (formattedPhone) {
+        updateJadibotMetadata(normalizedSession, { botNumber: formattedPhone });
+    }
+
+    const sessionDir = path.join(__dirname, `../session_${normalizedSession}`);
     if (!fs.existsSync(sessionDir)) {
         fs.mkdirSync(sessionDir, { recursive: true });
     }
@@ -41,17 +62,28 @@ async function startJadibot(sessionName, phoneNumber, replyFn) {
         markOnlineOnConnect: true
     });
 
-    jadibotSockets.set(sessionName, sock);
-    registerMessageHandler(sock, true);
+    jadibotSockets.set(normalizedSession, sock);
+    registerMessageHandler(sock, {
+        isJadibot: true,
+        jadibotKey: normalizedSession,
+        botNumber: formattedPhone
+    });
 
     sock.ev.on('creds.update', saveCreds);
 
-    if (!sock.authState.creds.registered) {
-        if (phoneNumber) {
-            setTimeout(async () => {
+    const isSessionLinked = () => Boolean(
+        sock.authState.creds.registered ||
+        (sock.authState.creds.me?.id && sock.authState.creds.account)
+    );
+    let pairingTimer = null;
+
+    if (!isSessionLinked()) {
+        if (formattedPhone) {
+            pairingTimer = setTimeout(async () => {
+                pairingTimer = null;
+                if (jadibotSockets.get(normalizedSession) !== sock || isSessionLinked()) return;
                 try {
-                    const formattedNumber = phoneNumber.replace(/[^0-9]/g, '');
-                    const code = await sock.requestPairingCode(formattedNumber);
+                    const code = await sock.requestPairingCode(formattedPhone);
                     if (replyFn) {
                         await replyFn(`🔗 *KODE PAIRING JADIBOT*\n\nNn... Ini kodemu: *${code}*\n\nBuka WhatsApp > Perangkat Tertaut > Tautkan Perangkat > Masukkan kode di atas.`);
                     }
@@ -59,12 +91,12 @@ async function startJadibot(sessionName, phoneNumber, replyFn) {
                     console.error('Jadibot Pairing Error:', err);
                     if (replyFn) await replyFn('Nn... Gagal meminta kode pairing. Pastikan nomor benar.');
                     await sock.end(undefined);
-                    jadibotSockets.delete(sessionName);
+                    jadibotSockets.delete(normalizedSession);
                 }
             }, 3000);
         } else {
             sock.end(undefined);
-            jadibotSockets.delete(sessionName);
+            jadibotSockets.delete(normalizedSession);
         }
     } else {
         if (replyFn) await replyFn('Nn... Sesi ditemukan. Mencoba terhubung...');
@@ -73,52 +105,67 @@ async function startJadibot(sessionName, phoneNumber, replyFn) {
     sock.ev.on('connection.update', (update) => {
         const { connection, lastDisconnect } = update;
         if (connection === 'close') {
-            const shouldReconnect = lastDisconnect.error?.output?.statusCode !== DisconnectReason.loggedOut;
-            jadibotSockets.delete(sessionName);
+            if (pairingTimer) {
+                clearTimeout(pairingTimer);
+                pairingTimer = null;
+            }
+            const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
+            jadibotSockets.delete(normalizedSession);
             
             if (shouldReconnect) {
-                setTimeout(() => startJadibot(sessionName), 5000);
+                setTimeout(() => startJadibot(normalizedSession), 5000);
             } else {
                 if (fs.existsSync(sessionDir)) {
                     fs.rmSync(sessionDir, { recursive: true, force: true });
                 }
                 const mainSock = getSocket();
                 if (mainSock) {
-                    mainSock.sendMessage(toWhatsAppJid(sessionName), { text: 'Nn... Sesi Jadibot-mu telah berakhir atau dilogout.' }).catch(()=>{});
+                    mainSock.sendMessage(toWhatsAppJid(normalizedSession), { text: 'Nn... Sesi Jadibot-mu telah berakhir atau dilogout.' }).catch(()=>{});
                 }
             }
         } else if (connection === 'open') {
-            console.log(`Jadibot ${sessionName} connected!`);
+            if (pairingTimer) {
+                clearTimeout(pairingTimer);
+                pairingTimer = null;
+            }
+            const connectedBotNumber = extractPhoneDigits(sock?.user?.id) || formattedPhone;
+            updateJadibotMetadata(normalizedSession, {
+                botNumber: connectedBotNumber,
+                botJid: sock?.user?.id || '',
+                botLid: sock?.user?.lid || ''
+            });
+            console.log(`Jadibot ${normalizedSession} connected (${connectedBotNumber || 'unknown'})!`);
             const mainSock = getSocket();
             if (mainSock) {
-                mainSock.sendMessage(toWhatsAppJid(sessionName), { text: 'Nn... Jadibot berhasil terhubung dan siap digunakan! ✨' }).catch(()=>{});
+                mainSock.sendMessage(toWhatsAppJid(normalizedSession), { text: 'Nn... Jadibot berhasil terhubung dan siap digunakan! ✨' }).catch(()=>{});
             }
         }
     });
 }
 
 function stopJadibot(sessionName) {
-    if (jadibotSockets.has(sessionName)) {
-        const sock = jadibotSockets.get(sessionName);
+    const normalizedSession = getCoreNumber(sessionName) || String(sessionName || '').trim();
+    if (jadibotSockets.has(normalizedSession)) {
+        const sock = jadibotSockets.get(normalizedSession);
         sock.logout();
-        jadibotSockets.delete(sessionName);
+        jadibotSockets.delete(normalizedSession);
         return true;
     }
     return false;
 }
 
 function resumeAllJadibots() {
-    for (const targetNomor in dbJadibot) {
-        const dbEntry = dbJadibot[targetNomor];
-        const isPremium = dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
+    for (const targetNomor of Object.keys(dbJadibot)) {
+        const isActive = hasActiveJadibotLicense(targetNomor);
         
-        if (isPremium) {
-            const sessionDir = path.join(__dirname, `../session_${getCoreNumber(targetNomor)}`);
+        if (isActive) {
+            const coreKey = getCoreNumber(targetNomor) || targetNomor;
+            const sessionDir = path.join(__dirname, `../session_${coreKey}`);
             if (fs.existsSync(sessionDir)) {
                 console.log(`Resuming Jadibot for ${targetNomor}...`);
-                startJadibot(getCoreNumber(targetNomor));
+                startJadibot(coreKey);
             }
-        } else if (dbEntry) {
+        } else if (dbJadibot[targetNomor]) {
             console.log(`Jadibot expired for ${targetNomor}. Not resuming.`);
         }
     }
@@ -127,5 +174,6 @@ function resumeAllJadibots() {
 module.exports = {
     startJadibot,
     stopJadibot,
-    resumeAllJadibots
+    resumeAllJadibots,
+    isJadibotRunning
 };

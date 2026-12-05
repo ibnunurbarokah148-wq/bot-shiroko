@@ -4,7 +4,7 @@
 const { downloadMediaMessage, downloadContentFromMessage } = require('@whiskeysockets/baileys');
 require('../utils/proto-patch').patchSoundStickerProto();
 const { ID_OWNER, COMMAND_PREFIX } = require('../config/constants');
-const { getCoreNumber, dbStickerCommands } = require('../config/db');
+const { getCoreNumber, dbStickerCommands, runWithLimitContext, getJadibotLicense } = require('../config/db');
 const {
     cacheMessage,
     getAlbumParentId,
@@ -531,7 +531,17 @@ function createAckWrappedSocket(sock, from, ack) {
     });
 }
 
-function registerMessageHandler(sock, isJadibot = false) {
+function registerMessageHandler(sock, jadibotOption = false) {
+    const isJadibot = typeof jadibotOption === 'object' && jadibotOption !== null
+        ? Boolean(jadibotOption.isJadibot ?? true)
+        : Boolean(jadibotOption);
+    const configuredJadibotKey = typeof jadibotOption === 'object' && jadibotOption !== null
+        ? String(jadibotOption.jadibotKey || jadibotOption.sessionName || '')
+        : '';
+    const configuredBotNumber = typeof jadibotOption === 'object' && jadibotOption !== null
+        ? String(jadibotOption.botNumber || '').replace(/[^0-9]/g, '')
+        : '';
+
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
         // Cache semua pesan dalam batch terlebih dahulu (termasuk event append/history).
         // Penting agar pesan View Once atau album tetap memiliki mediaKey utuh saat di-reply.
@@ -574,6 +584,19 @@ function registerMessageHandler(sock, isJadibot = false) {
 
         // Sub-bot (Jadibot) khusus untuk penggunaan Personal (PM/Japri), abaikan chat grup
         if (isJadibot && isGroup) return;
+
+        const runtimeBotNumber = String(sock?.user?.id || '').split(':')[0].split('@')[0].replace(/[^0-9]/g, '') || configuredBotNumber;
+        const jadibotKey = isJadibot ? (configuredJadibotKey || getCoreNumber(runtimeBotNumber)) : '';
+        if (isJadibot && jadibotKey) {
+            const jadibotLicense = getJadibotLicense(jadibotKey);
+            const jadibotKeyCore = getCoreNumber(jadibotKey);
+            const jadibotOwnedByGlobalOwner = ID_OWNER.some(owner => getCoreNumber(owner) === jadibotKeyCore);
+            if (jadibotLicense && !jadibotLicense.isActive && !jadibotOwnedByGlobalOwner) {
+                console.log(`[JADIBOT] Lisensi untuk sesi ${jadibotKey} sudah kedaluwarsa. Pesan diabaikan.`);
+                return;
+            }
+        }
+
         const senderId = isGroup ? msg.key.participant : from;
         recordActivity({ platform: 'whatsapp', type: 'message', message: `Pesan WhatsApp dari ${msg.pushName || senderId || 'pengguna'}.` });
 
@@ -753,6 +776,7 @@ function registerMessageHandler(sock, isJadibot = false) {
         // Objek konteks yang dikirim ke semua handler
         const ctx = {
             sock: ctxSock, msg, normalizedMessage, from, senderId, callTarget, isOwner, isGroup,
+            isJadibot, jadibotKey, jadibotBotNumber: runtimeBotNumber,
             text: textClean, textClean, textLower, msgType,
             isQuoted, quotedMsg, quotedType, quotedText, quotedTextLower, quotedViewOnceUnavailable,
             quotedStanzaId: contextInfo?.stanzaId || null,
@@ -995,6 +1019,16 @@ function registerMessageHandler(sock, isJadibot = false) {
             global.io.emit('bot_status', { isTyping: true, user: msg.pushName || 'Seseorang' });
         }
 
+        const limitContext = isJadibot ? {
+            isJadibot: true,
+            jadibotKey,
+            botNumber: runtimeBotNumber,
+            senderId,
+            callTarget,
+            deductions: []
+        } : null;
+
+        await runWithLimitContext(limitContext, async () => {
         try {
             // Pastikan pesan user di-read terlebih dahulu sebelum mulai mengetik / memproses
             const isDirectInteraction = !isGroup || textClean.startsWith(',');
@@ -1089,6 +1123,7 @@ function registerMessageHandler(sock, isJadibot = false) {
                 }, 1000);
             }
         }
+        });
         }
 
         for (const batchMessage of (messages || [])) {

@@ -1,41 +1,123 @@
-const { dbJadibot, getCoreNumber } = require('../config/db');
-const { startJadibot, stopJadibot } = require('../services/jadibot.service');
-const { ID_OWNER } = require('../config/constants');
+const {
+    getCoreNumber,
+    getJadibotLicense,
+    hasActiveJadibotLicense,
+    updateJadibotMetadata,
+    setJadibotLimitMode
+} = require('../config/db');
+const { startJadibot, stopJadibot, isJadibotRunning } = require('../services/jadibot.service');
+const { ID_OWNER, JATAH_HARIAN_JADIBOT } = require('../config/constants');
 const state = require('../config/state');
 
-function isOwnerId(senderId) {
+function isOwnerId(senderId, callTarget = null) {
     const coreSender = getCoreNumber(senderId);
-    return ID_OWNER.some(owner => getCoreNumber(owner) === coreSender);
+    const coreAlt = getCoreNumber(callTarget);
+    return ID_OWNER.some(owner => {
+        const coreOwner = getCoreNumber(owner);
+        return coreOwner === coreSender || (coreAlt && coreOwner === coreAlt);
+    });
 }
 
-function hasActiveLicense(senderId) {
-    const senderCore = getCoreNumber(senderId);
-    const licenseKey = Object.keys(dbJadibot).find(key => getCoreNumber(key) === senderCore);
-    const dbEntry = licenseKey ? dbJadibot[licenseKey] : undefined;
-    return !!dbEntry && (typeof dbEntry === 'boolean' || dbEntry > Date.now());
+function formatExpiry(expiresAt) {
+    if (expiresAt === true) return 'Permanen';
+    if (typeof expiresAt === 'number' && expiresAt > 0) {
+        return new Date(expiresAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB';
+    }
+    return '-';
+}
+
+function formatLicenseSummary(license) {
+    if (!license) return '';
+    const running = isJadibotRunning(license.key);
+    const modeLabel = license.limitMode === 'owner'
+        ? 'OWNER (khusus pemilik saat chat ke nomor bot)'
+        : 'PUBLIC (berlaku untuk semua chat ke nomor bot)';
+    return [
+        `📊 *STATUS LISENSI JADIBOT-MU*`,
+        `• *Status Lisensi:* ${license.isActive ? '🟢 AKTIF' : '🔴 KEDALUWARSA'}`,
+        `• *Status Bot:* ${running ? '🟢 ONLINE' : '⚪ OFFLINE'}`,
+        `• *Nomor Bot:* ${license.botNumber || 'Belum di-pairing'}`,
+        `• *Kuota Khusus Bot:* *${license.limitBalance}/${license.dailyLimit} token/hari* _(reset 00:00 WIB)_`,
+        `• *Mode Kuota:* ${modeLabel}`,
+        `• *Berakhir Pada:* ${formatExpiry(license.expiresAt)}`
+    ].join('\n');
 }
 
 async function handle(ctx) {
-    const { textLower, textClean, reply, senderId, sock, from, isOwner } = ctx;
-    const ownerAccess = isOwner || isOwnerId(senderId);
+    const { textLower, textClean, reply, senderId, callTarget, sock, from, isOwner } = ctx;
+    const ownerAccess = isOwner || isOwnerId(senderId, callTarget);
+    const altIdentity = callTarget || null;
+    const license = getJadibotLicense(senderId, altIdentity);
+    const hasLicense = hasActiveJadibotLicense(senderId, altIdentity);
 
-    if ([',jadibot'].includes(textLower)) {
-        const teks = `🤖 *LAYANAN JADIBOT SHIROKO* 🤖\n\nNn... Sensei ingin punya bot WhatsApp sendiri dengan kemampuan Shiroko? Bisa!\n\n💳 *Biaya:* Rp 20.000 (Sewa 30 Hari)\n\nKetik:\n*,jadibot beli* -> Untuk membayar via QRIS\n*,jadibot [nomor_wa]* -> Untuk menyambungkan nomor jika sudah membayar (contoh: *,jadibot 6281234567890*)\n*,stopbot* -> Untuk mematikan bot-mu`;
+    if (textLower === ',jadibot') {
+        const statusBlock = license ? `\n\n${formatLicenseSummary(license)}` : '';
+        const teks =
+            `🤖 *LAYANAN JADIBOT SHIROKO* 🤖\n\n` +
+            `Nn... Sensei ingin punya bot WhatsApp sendiri dengan kemampuan Shiroko? Bisa!\n\n` +
+            `💳 *Biaya:* Rp 20.000 (Sewa 30 Hari)\n\n` +
+            `✨ *Benefit Jadibot:*\n` +
+            `1. Jalankan sub-bot Shiroko di nomor WA sendiri (PM/Japri)\n` +
+            `2. *Bonus Limit Khusus Jadibot:* *${JATAH_HARIAN_JADIBOT} token/hari* (reset 00:00 WIB, khusus berlaku di nomor yang dijadikan bot)\n` +
+            `3. Pengaturan mode kuota bot (*public* / *owner*)${statusBlock}\n\n` +
+            `📌 *Perintah:*\n` +
+            `*,jadibot beli* -> Bayar sewa 30 hari via QRIS\n` +
+            `*,jadibot [nomor_wa]* -> Pairing nomor bot (contoh: *,jadibot 6281234567890*)\n` +
+            `*,jadibot status* -> Cek status lisensi & sisa kuota khusus bot\n` +
+            `*,jadibot limit public* -> Kuota bot bisa dipakai pemilik & tamu di nomor bot\n` +
+            `*,jadibot limit owner* -> Kuota bot khusus pemilik saat chat ke nomor bot\n` +
+            `*,stopbot* -> Matikan & logout bot-mu`;
         await reply(teks);
         return true;
     }
 
-    if ([',jadibot beli'].includes(textLower)) {
-        const isPremium = hasActiveLicense(senderId);
-        if (isPremium || ownerAccess) {
-            await reply('Nn... Sensei masih memiliki masa aktif Jadibot. Silakan langsung ketik *,jadibot [nomormu]*');
+    if (textLower === ',jadibot status') {
+        if (!license) {
+            await reply('Nn... Sensei belum memiliki lisensi Jadibot. Ketik *,jadibot* untuk melihat detail layanan.');
+            return true;
+        }
+        await reply(formatLicenseSummary(license));
+        return true;
+    }
+
+    if (textLower === ',jadibot limit' || textLower.startsWith(',jadibot limit ')) {
+        if (!hasLicense) {
+            await reply('Nn... Pengaturan mode kuota hanya tersedia untuk pemilik lisensi Jadibot aktif. Ketik *,jadibot beli* dulu.');
+            return true;
+        }
+        const modeArg = textLower.split(/\s+/)[2] || '';
+        if (!['public', 'owner'].includes(modeArg)) {
+            await reply(
+                `⚙️ *PENGATURAN KUOTA KHUSUS JADIBOT*\n\n` +
+                `Mode saat ini: *${license.limitMode.toUpperCase()}*\n` +
+                `Sisa kuota bot hari ini: *${license.limitBalance}/${license.dailyLimit} token*\n\n` +
+                `Pilih mode:\n` +
+                `• *,jadibot limit public* — Kuota khusus bot dipakai untuk pemilik & tamu yang chat ke nomor Jadibot.\n` +
+                `• *,jadibot limit owner* — Kuota khusus bot hanya dipakai oleh pemilik lisensi saat chat ke nomor Jadibot (tamu memakai limit pribadi masing-masing).`
+            );
+            return true;
+        }
+        const updated = setJadibotLimitMode(senderId, modeArg, altIdentity);
+        if (updated && altIdentity) {
+            updateJadibotMetadata(updated.key, { ownerIds: [senderId, altIdentity] });
+        }
+        const desc = modeArg === 'owner'
+            ? 'hanya bisa dipakai oleh *pemilik lisensi* saat chat ke nomor Jadibot'
+            : 'bisa dipakai oleh *pemilik & semua user* yang chat ke nomor Jadibot';
+        await reply(`✅ Mode kuota khusus Jadibot diubah ke *${modeArg.toUpperCase()}*.\nNn... Sekarang kuota *${updated.limitBalance}/${updated.dailyLimit} token/hari* ${desc}.`);
+        return true;
+    }
+
+    if (textLower === ',jadibot beli') {
+        if (hasLicense || ownerAccess) {
+            await reply('Nn... Sensei masih memiliki masa aktif Jadibot. Silakan langsung ketik *,jadibot [nomormu]* atau *,jadibot status*.');
             return true;
         }
 
         state.sesiJadibot[senderId] = true;
         try {
             const { sendDynamicQris } = require('../utils/qris');
-            let teks = `Nn... Silakan scan QRIS di atas sebesar *Rp 20.000* untuk sewa Jadibot 30 Hari (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
+            let teks = `Nn... Silakan scan QRIS di atas sebesar *Rp 20.000* untuk sewa Jadibot 30 Hari (+ bonus limit khusus bot *${JATAH_HARIAN_JADIBOT} token/hari*).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
             await sendDynamicQris({ sock, from, amount: 20000, caption: teks });
         } catch (err) {
             console.error('Error generating dynamic QRIS for Jadibot:', err.message);
@@ -45,8 +127,7 @@ async function handle(ctx) {
     }
 
     if (textLower.startsWith(',jadibot ')) {
-        const isPremium = hasActiveLicense(senderId);
-        if (!isPremium && !ownerAccess) {
+        if (!hasLicense && !ownerAccess) {
             await reply('Nn... Sensei belum membeli atau masa aktif lisensi Jadibot sudah habis. Ketik *,jadibot beli* dulu.');
             return true;
         }
@@ -57,19 +138,27 @@ async function handle(ctx) {
             return true;
         }
 
+        const sessionKey = license?.key || getCoreNumber(senderId);
+        if (license) {
+            updateJadibotMetadata(license.key, {
+                botNumber: nomorTelepon,
+                ownerIds: [senderId, altIdentity].filter(Boolean)
+            });
+        }
+
         await reply(`Nn... Menyiapkan sistem untuk nomor ${nomorTelepon}. Mohon tunggu sebentar...`);
-        await startJadibot(getCoreNumber(senderId), nomorTelepon, reply);
+        await startJadibot(sessionKey, nomorTelepon, reply);
         return true;
     }
 
-    if ([',stopbot'].includes(textLower)) {
-        const isPremium = hasActiveLicense(senderId);
-        if (!isPremium && !ownerAccess) {
+    if (textLower === ',stopbot') {
+        if (!hasLicense && !ownerAccess) {
             await reply('Nn... Sensei belum punya jadibot.');
             return true;
         }
 
-        const stopped = stopJadibot(getCoreNumber(senderId));
+        const sessionKey = license?.key || getCoreNumber(senderId);
+        const stopped = stopJadibot(sessionKey);
         if (stopped) {
             await reply('Nn... Bot-mu sudah dimatikan dan logout.');
         } else {

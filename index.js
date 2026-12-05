@@ -13,7 +13,7 @@ const express = require('express');
 
 // Modular imports
 const { JATAH_HARIAN, ID_OWNER } = require('./config/constants');
-const { dbLimit, simpanDB } = require('./config/db');
+const { dbLimit, simpanDB, resetDailyJadibotLimits } = require('./config/db');
 const { getAll: getDatabaseRows } = require('./config/database');
 const state = require('./config/state');
 const { registerMessageHandler } = require('./handlers/message');
@@ -140,25 +140,38 @@ async function startBot() {
         // ==========================================
         // PAIRING (QR atau Pairing Code) — hanya saat belum terdaftar
         // ==========================================
+        // Di Baileys 7, creds.registered bisa masih false meski sesi sudah tertaut
+        // (creds.me.id & creds.account sudah ada). Jangan pernah panggil requestPairingCode
+        // jika sesi sudah ada atau socket sudah terhubung, karena akan menimpa creds.me
+        // dan memicu disconnect 503 -> 401.
         const pairingMethod = String(process.env.WA_PAIRING_METHOD || 'code').trim().toLowerCase();
-        if (!sock.authState.creds.registered && pairingMethod !== 'qr') {
-            setTimeout(async () => {
-            let nomorTelepon = process.env.WA_PHONE_NUMBER;
-            if (!nomorTelepon) {
-                console.error('\n🚨 WA_PHONE_NUMBER tidak ditemukan di .env! Bot tidak bisa login tanpa QR. Tambahkan WA_PHONE_NUMBER di .env lalu jalankan ulang.');
-                return;
-            }
+        const isSessionLinked = () => Boolean(
+            sock.authState.creds.registered ||
+            (sock.authState.creds.me?.id && sock.authState.creds.account)
+        );
+        let pairingTimer = null;
+        if (!isSessionLinked() && pairingMethod !== 'qr') {
+            pairingTimer = setTimeout(async () => {
+                pairingTimer = null;
+                if (activeSocket !== sock || whatsappConnectionStatus === 'ONLINE' || isSessionLinked()) {
+                    return;
+                }
+                let nomorTelepon = process.env.WA_PHONE_NUMBER;
+                if (!nomorTelepon) {
+                    console.error('\n🚨 WA_PHONE_NUMBER tidak ditemukan di .env! Bot tidak bisa login tanpa QR. Tambahkan WA_PHONE_NUMBER di .env lalu jalankan ulang.');
+                    return;
+                }
 
-            try {
-                const formattedNumber = nomorTelepon.toString().replace(/[^0-9]/g, '');
-                const code = await sock.requestPairingCode(formattedNumber);
-                console.log(`\n🔗 KODE PAIRING: ${code}\n`);
-                console.log('Buka WhatsApp > Perangkat Tertaut > Tautkan Perangkat > Masukkan kode di atas.');
-            } catch (err) {
-                console.error('\n🚨 Gagal meminta kode pairing. Pastikan nomor benar dan coba lagi:', err.message);
-            }
-        }, 3000);
-    }
+                try {
+                    const formattedNumber = nomorTelepon.toString().replace(/[^0-9]/g, '');
+                    const code = await sock.requestPairingCode(formattedNumber);
+                    console.log(`\n🔗 KODE PAIRING: ${code}\n`);
+                    console.log('Buka WhatsApp > Perangkat Tertaut > Tautkan Perangkat > Masukkan kode di atas.');
+                } catch (err) {
+                    console.error('\n🚨 Gagal meminta kode pairing. Pastikan nomor benar dan coba lagi:', err.message);
+                }
+            }, 3000);
+        }
 
     // ==========================================
     // CONNECTION UPDATE & RECONNECT (FIX BUG #9 + #14)
@@ -184,6 +197,10 @@ async function startBot() {
         }
 
         if (connection === 'close') {
+            if (pairingTimer) {
+                clearTimeout(pairingTimer);
+                pairingTimer = null;
+            }
             if (activeSocket !== sock) return;
             activeSocket = null;
             whatsappConnectionStatus = 'OFFLINE';
@@ -207,6 +224,10 @@ async function startBot() {
                 console.log('Sesi telah logout. Hapus folder auth_session dan jalankan ulang.');
             }
         } else if (connection === 'open') {
+            if (pairingTimer) {
+                clearTimeout(pairingTimer);
+                pairingTimer = null;
+            }
             if (!sessionCheck.mismatch) {
                 recordSessionDeviceMode(sessionDir, deviceConfig.mode);
             }
@@ -250,8 +271,9 @@ cron.schedule('0 0 * * *', () => {
             dbLimit[id] = JATAH_HARIAN;
         }
     }
+    const resetJadibotCount = resetDailyJadibotLimits();
     simpanDB();
-    console.log('🔄 [CRON] Semua limit user telah di-reset (Premium & Topup saldo terlindungi).');
+    console.log(`🔄 [CRON] Semua limit user & ${resetJadibotCount} kuota Jadibot aktif telah di-reset (Premium & Topup saldo terlindungi).`);
 }, { timezone: "Asia/Jakarta" });
 
 // ==========================================
@@ -558,7 +580,7 @@ app.get('/api/dashboard', (req, res) => {
             version: minecraftServer.version
         },
         { name: 'UnoRouter AI', status: process.env.UNOROUTER_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-route' },
-        { name: 'TokenMurah AI', status: process.env.TOKENMURAH_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-gem' },
+        { name: 'TokenMurah AI', status: (process.env.TOKENMURAH_CHEAP_API_KEY || process.env.TOKENMURAH_API_KEY) ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-gem' },
         { name: 'PixAI Engine', status: process.env.PIXAI_TOKEN ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-palette' },
         { name: 'ComfyUI GPU', status: state.comfyUIEnabled ? 'ONLINE' : 'STANDBY', icon: 'fas fa-microchip' },
         { name: 'Google Gemini', status: process.env.GEMINI_API_KEY ? 'ONLINE' : 'OFFLINE', icon: 'fas fa-brain' },

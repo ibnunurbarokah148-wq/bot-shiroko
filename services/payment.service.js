@@ -14,7 +14,8 @@ const {
     dbSaldo,
     dbStoreProducts,
     dbPaymentInvoices,
-    getCoreNumber
+    getCoreNumber,
+    activateJadibotLicense
 } = require('../config/db');
 const { getAll } = require('../config/database');
 const { makeDynamicQris } = require('../utils/qris');
@@ -369,9 +370,8 @@ async function confirmInvoice(invoiceId, { sock = null, verifiedBy = 'gobiz' } =
         fulfillmentText = `🎉 *VIP PREMIUM AKTIF (${invoiceId})*\n\nNn... Status VIP Premium aktif 30 hari & limit dinaikkan ke minimal 300!`;
     } else if (invoice.type === 'jadibot') {
         const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
-        const cur = Number(dbJadibot[coreUser] || 0);
-        dbJadibot[coreUser] = (cur > Date.now() ? cur : Date.now()) + THIRTY_DAYS;
-        fulfillmentText = `🤖 *LISENSI JADIBOT AKTIF (${invoiceId})*\n\nNn... Lisensi Jadibot aktif selama 30 hari! Ketik *,jadibot* untuk pairing.`;
+        const activated = activateJadibotLicense(coreUser, THIRTY_DAYS, { ownerIds: [invoice.userId, coreUser] });
+        fulfillmentText = `🤖 *LISENSI JADIBOT AKTIF (${invoiceId})*\n\nNn... Lisensi Jadibot aktif selama 30 hari!\n✨ *Bonus Limit Khusus Jadibot:* *${activated.dailyLimit} token/hari* (berlaku khusus di nomor Jadibot-mu, reset 00:00 WIB).\n\nKetik *,jadibot* untuk pairing.`;
     } else if (invoice.type === 'saldo') {
         const addAmt = Number(payload.amount || invoice.baseAmount || 0);
         const prev = Number(dbSaldo[coreUser] || 0);

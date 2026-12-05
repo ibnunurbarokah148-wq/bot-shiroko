@@ -15,11 +15,36 @@ function toWhatsAppJid(identifier) {
     return value.includes('@') ? value : `${value}@s.whatsapp.net`;
 }
 
-function normalizeWhatsAppNumber(value) {
-    let number = String(value || '').replace(/\D/g, '');
+function normalizeWhatsAppTargetJid(value) {
+    const raw = String(value || '').trim();
+    if (!raw || /\s/.test(raw)) return '';
+
+    if (raw.includes('@')) {
+        const parts = raw.split('@');
+        if (parts.length !== 2) return '';
+        const [userPart, serverPart] = parts;
+        const server = serverPart.toLowerCase();
+        const localBase = userPart.split(':')[0];
+
+        if (server === 'lid') {
+            return /^\d{5,20}$/.test(localBase) ? `${localBase}@lid` : '';
+        }
+        if (server === 's.whatsapp.net' || server === 'c.us') {
+            if (!/^\d+$/.test(localBase)) return '';
+            let number = localBase;
+            if (number.startsWith('0')) number = `62${number.slice(1)}`;
+            else if (number.startsWith('8')) number = `62${number}`;
+            return /^\d{8,15}$/.test(number) ? `${number}@s.whatsapp.net` : '';
+        }
+        return '';
+    }
+
+    // Fallback laporan format lama tanpa domain (nomor WA polos)
+    let number = raw.replace(/^\+/, '');
+    if (!/^\d+$/.test(number)) return '';
     if (number.startsWith('0')) number = `62${number.slice(1)}`;
     else if (number.startsWith('8')) number = `62${number}`;
-    return /^62\d{8,13}$/.test(number) ? number : '';
+    return /^\d{8,15}$/.test(number) ? `${number}@s.whatsapp.net` : '';
 }
 
 async function handle(ctx) {
@@ -364,23 +389,24 @@ async function handle(ctx) {
         const teksLaporan = quotedMsg?.conversation || quotedMsg?.extendedTextMessage?.text || quotedMsg?.imageMessage?.caption || '';
 
         // Anti-replay: cegah approval/penolakan ganda pada laporan yang sama.
+        // Tandai setelah validasi lolos agar laporan yang gagal validasi tidak terkunci permanen.
         const approvalKey = quotedStanzaId || teksLaporan;
-        if (approvalKey) {
-            if (state.processedApprovals.has(approvalKey)) {
-                await reply('Nn... Laporan ini sudah diproses sebelumnya. Tidak bisa diulang.');
-                return true;
-            }
-            state.processedApprovals.add(approvalKey);
+        if (approvalKey && state.processedApprovals.has(approvalKey)) {
+            await reply('Nn... Laporan ini sudah diproses sebelumnya. Tidak bisa diulang.');
+            return true;
         }
+        const markProcessed = () => {
+            if (approvalKey) state.processedApprovals.add(approvalKey);
+        };
 
         if (teksLaporan.includes('LAPORAN TRANSAKSI LOGISTIK')) {
             const matchId = teksLaporan.match(/\*ID Pembeli:\*\s*([^\n]+)/);
             if (!matchId) { await reply('Nn... Format laporan tidak dikenali.'); return true; }
-            const targetNomor = normalizeWhatsAppNumber(matchId[1].trim());
+            const targetJid = normalizeWhatsAppTargetJid(matchId[1].trim());
 
             // Jangan pernah memakai identifier bebas dari pesan sebagai tujuan
-            // pengiriman atau saldo. Laporan harus berisi nomor WA yang valid.
-            if (!/^\d{8,15}$/.test(targetNomor)) {
+            // pengiriman atau saldo. Laporan harus berisi JID WA (@lid / @s.whatsapp.net) atau nomor WA yang valid.
+            if (!targetJid) {
                 await reply('Nn... ID pembeli tidak valid. Transaksi dibatalkan.');
                 return true;
             }
@@ -394,15 +420,17 @@ async function handle(ctx) {
                     return true;
                 }
 
-                if (dbLimit[targetNomor] === undefined) dbLimit[targetNomor] = JATAH_HARIAN;
-                dbLimit[targetNomor] += jumlahToken;
+                markProcessed();
+                if (dbLimit[targetJid] === undefined) dbLimit[targetJid] = JATAH_HARIAN;
+                dbLimit[targetJid] += jumlahToken;
                 simpanDB();
 
-                await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Top-up disetujui.\n*Target:* ${targetNomor}\n*Jumlah:* +${jumlahToken} Token`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🏦 *PEMBAYARAN DITERIMA*\n\nNn... Logistik amunisi sebesar *+${jumlahToken} Token* sudah ditambahkan. Saldo: *${dbLimit[targetNomor]}*` }); } catch (err) { }
+                await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Top-up disetujui.\n*Target:* ${targetJid}\n*Jumlah:* +${jumlahToken} Token`);
+                try { await sock.sendMessage(targetJid, { text: `🏦 *PEMBAYARAN DITERIMA*\n\nNn... Logistik amunisi sebesar *+${jumlahToken} Token* sudah ditambahkan. Saldo: *${dbLimit[targetJid]}*` }); } catch (err) { }
             } else {
+                markProcessed();
                 await reply(`❌ *TRANSAKSI DITOLAK*\nNn... Laporan dikirim ke target.`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
+                try { await sock.sendMessage(targetJid, { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
             }
         } else if (teksLaporan.includes('PENDAFTARAN USER BARU')) {
             const matchId = teksLaporan.match(/\*ID Pendaftar:\*\s*([^\n]+)/);
@@ -411,71 +439,70 @@ async function handle(ctx) {
 
             if (!matchId || !matchRole) { await reply('Nn... Format laporan registrasi tidak dikenali.'); return true; }
 
-            const targetNomor = normalizeWhatsAppNumber(matchId[1].trim());
-            if (!targetNomor) { await reply('Nn... ID pendaftar tidak valid.'); return true; }
+            const targetJid = normalizeWhatsAppTargetJid(matchId[1].trim());
+            if (!targetJid) { await reply('Nn... ID pendaftar tidak valid.'); return true; }
             const targetRole = matchRole[1].trim().toLowerCase();
-            const targetNama = matchNama[1] ? matchNama[1].trim() : 'User';
+            const targetNama = matchNama?.[1] ? matchNama[1].trim() : 'User';
 
+            markProcessed();
             if (isAcc) {
-                dbRole[targetNomor] = { role: targetRole, nama: targetNama, bank_soal: [] };
+                dbRole[targetJid] = { role: targetRole, nama: targetNama, bank_soal: [] };
                 simpanRole();
-                await reply(`✅ *REGISTRASI BERHASIL*\nNn... Otoritas diberikan.\n*Target:* ${targetNomor}`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🎓 *AKSES DIBERIKAN* 🎓\n\nNn... Halo ${targetNama}, Komando Pusat menyetujui aksesmu sebagai *${targetRole.toUpperCase()}*.` }); } catch (err) { }
+                await reply(`✅ *REGISTRASI BERHASIL*\nNn... Otoritas diberikan.\n*Target:* ${targetJid}`);
+                try { await sock.sendMessage(targetJid, { text: `🎓 *AKSES DIBERIKAN* 🎓\n\nNn... Halo ${targetNama}, Komando Pusat menyetujui aksesmu sebagai *${targetRole.toUpperCase()}*.` }); } catch (err) { }
             } else {
                 await reply(`❌ *REGISTRASI DITOLAK*`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `⚠️ *REGISTRASI DITOLAK*\n\nNn... Maaf, permohonan akses LMS ditolak.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
+                try { await sock.sendMessage(targetJid, { text: `⚠️ *REGISTRASI DITOLAK*\n\nNn... Maaf, permohonan akses LMS ditolak.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
             }
         } else if (teksLaporan.includes('LAPORAN TRANSAKSI JADIBOT')) {
             const matchId = teksLaporan.match(/\*ID Pembeli:\*\s*([^\n]+)/);
             if (!matchId) { await reply('Nn... Format laporan jadibot tidak dikenali.'); return true; }
-            const targetNomor = normalizeWhatsAppNumber(matchId[1].trim());
-            if (!targetNomor) { await reply('Nn... ID pembeli tidak valid.'); return true; }
-            const targetKey = getCoreNumber(targetNomor);
+            const targetJid = normalizeWhatsAppTargetJid(matchId[1].trim());
+            if (!targetJid) { await reply('Nn... ID pembeli tidak valid.'); return true; }
+            const targetKey = getCoreNumber(targetJid);
 
+            markProcessed();
             if (isAcc) {
-                const { dbJadibot, simpanJadibot } = require('../config/db');
+                const { activateJadibotLicense, simpanJadibot } = require('../config/db');
                 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
-                if (!dbJadibot[targetKey] || dbJadibot[targetKey] < Date.now()) {
-                    dbJadibot[targetKey] = Date.now() + THIRTY_DAYS;
-                } else {
-                    dbJadibot[targetKey] += THIRTY_DAYS;
-                }
+                const activated = activateJadibotLicense(targetKey, THIRTY_DAYS, { ownerIds: [targetJid, targetKey] });
                 simpanJadibot();
                 
-                await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Pembayaran Jadibot disetujui (Aktif 30 Hari).\n*Target:* ${targetNomor}`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Fitur Jadibot milikmu sudah aktif selama 30 hari ke depan! Silakan ketik *,jadibot* lalu ikuti instruksi untuk meminta kode pairing dari pusat.` }); } catch (err) { }
+                await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Pembayaran Jadibot disetujui (Aktif 30 Hari + Kuota Khusus Bot ${activated.dailyLimit} token/hari).\n*Target:* ${targetJid}`);
+                try { await sock.sendMessage(targetJid, { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Fitur Jadibot milikmu sudah aktif selama 30 hari ke depan!\n🤖 *Bonus Limit Khusus Jadibot:* *${activated.dailyLimit} token/hari* (reset 00:00 WIB, berlaku khusus di nomor yang dijadikan bot).\n\nSilakan ketik *,jadibot* lalu ikuti instruksi untuk pairing.` }); } catch (err) { }
             } else {
                 await reply(`❌ *TRANSAKSI DITOLAK*\nNn... Laporan dikirim ke target.`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana Jadibot tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
+                try { await sock.sendMessage(targetJid, { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana Jadibot tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
             }
         } else if (teksLaporan.includes('LAPORAN TRANSAKSI PREMIUM')) {
             const matchId = teksLaporan.match(/\*ID Pembeli:\*\s*([^\n]+)/);
             if (!matchId) { await reply('Nn... Format laporan premium tidak dikenali.'); return true; }
-            const targetNomor = normalizeWhatsAppNumber(matchId[1].trim());
-            if (!targetNomor) { await reply('Nn... ID pembeli tidak valid.'); return true; }
+            const targetJid = normalizeWhatsAppTargetJid(matchId[1].trim());
+            if (!targetJid) { await reply('Nn... ID pembeli tidak valid.'); return true; }
 
+            markProcessed();
             if (isAcc) {
                 const { dbPremium, simpanPremium, dbLimit, simpanDB } = require('../config/db');
                 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
-                if (!dbPremium[targetNomor] || dbPremium[targetNomor] < Date.now()) {
-                    dbPremium[targetNomor] = Date.now() + THIRTY_DAYS;
+                if (!dbPremium[targetJid] || dbPremium[targetJid] < Date.now()) {
+                    dbPremium[targetJid] = Date.now() + THIRTY_DAYS;
                 } else {
-                    dbPremium[targetNomor] += THIRTY_DAYS;
+                    dbPremium[targetJid] += THIRTY_DAYS;
                 }
                 simpanPremium();
 
                 // Naikkan limit ke 300 hanya jika saldo saat ini lebih rendah (jangan hapus saldo top-up).
-                if (dbLimit[targetNomor] === undefined || dbLimit[targetNomor] < 300) {
-                    dbLimit[targetNomor] = 300;
+                if (dbLimit[targetJid] === undefined || dbLimit[targetJid] < 300) {
+                    dbLimit[targetJid] = 300;
                     simpanDB();
                 }
 
                 
-                await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Pembayaran Premium disetujui (Aktif 30 Hari).\n*Target:* ${targetNomor}`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Statusmu sekarang menjadi **VIP Premium** selama 30 hari ke depan! Token harianmu telah ditingkatkan ke 300/hari, dengan akses NSFW serta ComfyUI saat server GPU online.\nKetik *,premium* untuk info lebih lanjut.` }); } catch (err) { }
+                await reply(`✅ *TRANSAKSI BERHASIL*\nNn... Pembayaran Premium disetujui (Aktif 30 Hari).\n*Target:* ${targetJid}`);
+                try { await sock.sendMessage(targetJid, { text: `🎉 *PEMBAYARAN DITERIMA*\n\nNn... Statusmu sekarang menjadi **VIP Premium** selama 30 hari ke depan! Token harianmu telah ditingkatkan ke 300/hari, dengan akses NSFW serta ComfyUI saat server GPU online.\nKetik *,premium* untuk info lebih lanjut.` }); } catch (err) { }
             } else {
                 await reply(`❌ *TRANSAKSI DITOLAK*\nNn... Laporan dikirim ke target.`);
-                try { await sock.sendMessage(toWhatsAppJid(targetNomor), { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana Premium tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
+                try { await sock.sendMessage(targetJid, { text: `⚠️ *PEMBAYARAN DITOLAK*\n\nNn... Dana Premium tidak masuk.\n*Alasan:* ${alasanTolak}` }); } catch (err) { }
             }
         } else {
             await reply('Nn... Laporan apa ini Komandan? Format tidak sesuai protokol.');
@@ -486,4 +513,4 @@ async function handle(ctx) {
     return false;
 }
 
-module.exports = { handle };
+module.exports = { handle, normalizeWhatsAppTargetJid };

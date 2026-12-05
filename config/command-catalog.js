@@ -340,7 +340,7 @@ const CATEGORIES = [
             { cmd: ',saldo', aliases: [',topupsaldo', ',cekinvoice'], desc: 'Cek & isi saldo toko serta riwayat invoice QRIS', tier: 'free' },
             { cmd: ',topup', aliases: [',beli', ',bukti'], desc: 'Top-up token harian via QRIS dinamis', tier: 'free' },
             { cmd: ',premium', aliases: [], desc: 'Info & aktivasi status VIP Premium', tier: 'free' },
-            { cmd: ',jadibot', aliases: [',stopbot'], desc: 'Sewa/jalankan sub-bot di nomormu sendiri', tier: 'free' },
+            { cmd: ',jadibot', aliases: [',stopbot'], desc: 'Sewa/jalankan sub-bot di nomormu (+150 limit/hari khusus bot)', tier: 'free' },
             { cmd: ',kepo', aliases: [',snipe'], desc: 'Lihat pesan yang baru dihapus (VIP)', tier: 'vip' },
             { cmd: ',carifitur', aliases: [], desc: 'Cari perintah berdasarkan kata kunci', tier: 'free' },
             { cmd: ',totalfitur', aliases: [], desc: 'Hitung total fitur terdaftar', tier: 'free' },
