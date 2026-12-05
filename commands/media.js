@@ -429,7 +429,7 @@ async function handle(ctx) {
                     `╠═══「 👑 MODEL VIP PREMIUM 」\n` +
                     `${vipList}\n` +
                     `╚════════════════════\n\n` +
-                    `💬 Balas angka *1–6* untuk pilih, atau *batal*.\n` +
+                    `💬 Balas angka *1–${liveModels.length}* untuk pilih, atau *batal*.\n` +
                     `_(t) = token • 🟢 online • 🔴 offline • ✅ aktif_`
                 );
             } catch (err) {
@@ -552,7 +552,7 @@ async function handle(ctx) {
     }
 
     // ==========================================
-    // HANDLER SESI INTERAKTIF ,SETTINGMODEL (BALAS ANGKA 1-6)
+    // HANDLER SESI INTERAKTIF ,SETTINGMODEL (BALAS ANGKA 1-7)
     // ==========================================
     if (state.sesiImageModel[senderId]) {
         const pilihan = textLower.trim();
@@ -561,7 +561,7 @@ async function handle(ctx) {
             await reply('Nn... Pengaturan model gambar dibatalkan.');
             return true;
         }
-        if (/^[1-6]$/.test(pilihan) || imageHub.findModelByInput(pilihan)) {
+        if (/^\d+$/.test(pilihan) || imageHub.findModelByInput(pilihan)) {
             const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
             try {
                 const chosen = imageHub.setUserModel(senderId, pilihan, { isPremium, isOwner });
