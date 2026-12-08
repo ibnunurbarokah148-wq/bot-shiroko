@@ -301,12 +301,24 @@ cron.schedule('0 7 * * *', () => {
 // ==========================================
 const app = express();
 // Jangan biarkan satu request besar menghabiskan memory process gabungan.
-app.use(express.json({ limit: process.env.API_JSON_LIMIT || '256kb' }));
+// Khusus /api/shiroko-topup-notify diizinkan lebih besar untuk gambar bukti transfer base64.
+const defaultJsonParser = express.json({ limit: process.env.API_JSON_LIMIT || '256kb' });
+const topupProofJsonParser = express.json({ limit: process.env.TOPUP_JSON_LIMIT || '15mb' });
+app.use((req, res, next) => {
+    if (req.path === '/api/shiroko-topup-notify') {
+        return topupProofJsonParser(req, res, next);
+    }
+    return defaultJsonParser(req, res, next);
+});
 
 const crypto = require('crypto');
 
 function getAllowedApiSecrets() {
-    return [process.env.WEB_SECRET_KEY, process.env.SUPERVISI_SECRET_KEY]
+    return [
+        process.env.WEB_SECRET_KEY,
+        process.env.SUPERVISI_SECRET_KEY,
+        process.env.SHIROKO_API_WEBHOOK_SECRET
+    ]
         .map(secret => (typeof secret === 'string' ? secret.trim() : ''))
         .filter(Boolean);
 }
@@ -350,6 +362,108 @@ app.post('/api/payment/webhook', async (req, res) => {
         return res.json({ status: 'ok', invoiceId: result.invoice?.id });
     } catch (err) {
         return res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+// ==========================================
+// WEBHOOK BRIDGE TOP-UP PAYG SHIROKO API
+// ==========================================
+app.post('/api/shiroko-topup-notify', async (req, res) => {
+    if (!requireApiKey(req, res)) return;
+
+    const {
+        invoiceId,
+        userName,
+        userEmail,
+        baseAmountIdr,
+        uniqueCode,
+        totalAmountIdr,
+        note,
+        proofBase64
+    } = req.body || {};
+
+    const cleanInvoiceId = String(invoiceId || '').trim();
+    if (!cleanInvoiceId || !/^[A-Za-z0-9_-]{4,64}$/.test(cleanInvoiceId)) {
+        return res.status(400).json({ status: 'error', message: 'invoiceId tidak valid.' });
+    }
+
+    const sock = getSocket();
+    if (!sock) {
+        return res.status(503).json({
+            status: 'error',
+            waConnected: false,
+            message: 'Bot WhatsApp belum terhubung.'
+        });
+    }
+
+    const targetOwner = Array.isArray(ID_OWNER) ? ID_OWNER[0] : ID_OWNER;
+    const ownerClean = String(targetOwner || '').trim();
+    if (!ownerClean) {
+        return res.status(500).json({
+            status: 'error',
+            waConnected: true,
+            message: 'ID_OWNER belum dikonfigurasi.'
+        });
+    }
+    const idOwnerJid = ownerClean.includes('@') ? ownerClean : `${ownerClean}@s.whatsapp.net`;
+
+    const fmtIdr = (val) => `Rp ${Math.round(Number(val || 0)).toLocaleString('id-ID')}`;
+    const uniq = Number(uniqueCode || 0);
+    const lines = [
+        '🚨 *LAPORAN TOP-UP SHIROKO API* 🚨',
+        '',
+        `*Invoice ID:* ${cleanInvoiceId}`,
+        `*Nama:* ${String(userName || '-').trim() || '-'}`,
+        `*Email:* ${String(userEmail || '-').trim() || '-'}`,
+        `*Nominal:* ${fmtIdr(baseAmountIdr)}`
+    ];
+    if (uniq > 0) {
+        lines.push(`*Kode Unik:* +Rp ${uniq.toLocaleString('id-ID')}`);
+    }
+    lines.push(`*Total Transfer:* *${fmtIdr(totalAmountIdr || baseAmountIdr)}*`);
+    if (note && String(note).trim()) {
+        lines.push(`*Catatan:* ${String(note).trim().slice(0, 300)}`);
+    }
+    lines.push(
+        '',
+        'Nn... Komandan, periksa mutasi QRIS. Reply pesan ini dengan:',
+        '✅ *,acc*',
+        '❌ *,tolak [alasan]*',
+        '',
+        `Atau langsung ketik:\n*,accapi ${cleanInvoiceId}*\n*,tolakapi ${cleanInvoiceId} [alasan]*`
+    );
+    const caption = lines.join('\n');
+
+    try {
+        const rawB64 = String(proofBase64 || '').trim();
+        let sentAsImage = false;
+        if (rawB64) {
+            const proofBuf = Buffer.from(rawB64, 'base64');
+            if (proofBuf.length > 0) {
+                try {
+                    await sock.sendMessage(idOwnerJid, { image: proofBuf, caption });
+                    sentAsImage = true;
+                } catch (imgErr) {
+                    console.warn('[SHIROKO-API TOPUP] Gagal kirim sebagai gambar, fallback ke teks:', imgErr.message);
+                }
+            }
+        }
+        if (!sentAsImage) {
+            await sock.sendMessage(idOwnerJid, { text: caption });
+        }
+        return res.json({
+            status: 'ok',
+            waConnected: true,
+            sent: true,
+            invoiceId: cleanInvoiceId
+        });
+    } catch (err) {
+        console.error('[SHIROKO-API TOPUP] Gagal kirim notifikasi ke WA Owner:', err.message);
+        return res.status(500).json({
+            status: 'error',
+            waConnected: true,
+            message: err.message
+        });
     }
 });
 

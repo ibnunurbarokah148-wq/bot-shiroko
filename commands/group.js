@@ -6,6 +6,7 @@ const cheerio = require('cheerio');
 const groupService = require('../services/group.service');
 const { dbStickerCommands } = require('../config/db');
 const { handleUserError } = require('../utils/error-handler');
+const AIProvider = require('../services/ai/AIProvider');
 
 const BMKG_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -339,6 +340,36 @@ async function handle(ctx) {
         return true;
     }
 
+    if (textLower === ',spyrvo' || textLower.startsWith(',spyrvo ')) {
+        if (!isOwner) { await reply('Nn... Perintah *,spyrvo* khusus untuk Owner bot.'); return true; }
+        const arg = textLower.split(/\s+/)[1];
+        const current = Boolean(groupService.getSettings(from).spyrvo);
+        if (!arg || arg === 'status') {
+            await reply(
+                `🕵️ Status *Spy RVO* grup ini: *${current ? 'ON' : 'OFF'}*\n` +
+                `Gunakan *,spyrvo on* atau *,spyrvo off*.\n` +
+                `_Saat aktif, media View Once yang masuk di grup otomatis diteruskan diam-diam ke DM Owner._`
+            );
+            return true;
+        }
+        if (!['on', 'off'].includes(arg)) {
+            await reply('Format: *,spyrvo on/off*');
+            return true;
+        }
+        const next = arg === 'on';
+        if (current === next) {
+            await reply(`🕵️ *Spy RVO* grup ini sudah *${next ? 'ON' : 'OFF'}*.`);
+            return true;
+        }
+        await groupService.saveSettings(from, { spyrvo: next });
+        await reply(
+            next
+                ? '✅ *Spy RVO* grup sekarang *ON*.\nMedia View Once di grup ini akan otomatis diteruskan diam-diam ke DM Owner.'
+                : '✅ *Spy RVO* grup sekarang *OFF*.'
+        );
+        return true;
+    }
+
     const toggleMap = {
         ',antitoxic': { key: 'antitoxic', label: 'Anti-Toxic' },
         ',antisticker': { key: 'antisticker', label: 'Anti-Sticker' },
@@ -361,6 +392,14 @@ async function handle(ctx) {
         if (!['on', 'off'].includes(arg)) {
             await reply(`Format: *${matchedToggleCmd} on/off*`);
             return true;
+        }
+        if (matchedToggleCmd === ',antiviewonce' && arg === 'on') {
+            const premiumIdentity = ctx.callTarget ? `${ctx.callTarget}@s.whatsapp.net` : null;
+            const hasVip = Boolean(isOwner) || AIProvider.hasActivePremium(senderId, premiumIdentity);
+            if (!hasVip) {
+                await reply('❌ Nn... Fitur *,antiviewonce* dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *,premium* untuk berlangganan.');
+                return true;
+            }
         }
         try {
             await groupService.saveSettings(from, { [key]: arg === 'on' }, sock);

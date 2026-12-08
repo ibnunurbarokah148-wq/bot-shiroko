@@ -7,10 +7,10 @@ const path = require('path');
 
 const MARKER_FILENAME = '.wa-device-mode';
 
-function resolveWaDeviceConfig(env = process.env) {
-    const rawMode = String(env.WA_DEVICE_MODE || 'web').trim().toLowerCase();
+function buildWaDeviceConfig(rawModeValue, rawBrowserValue) {
+    const rawMode = String(rawModeValue || 'web').trim().toLowerCase();
     const mode = rawMode === 'android' ? 'android' : 'web';
-    const browserName = String(env.WA_DEVICE_BROWSER || 'Chrome').trim() || 'Chrome';
+    const browserName = String(rawBrowserValue || 'Chrome').trim() || 'Chrome';
     const browser = mode === 'android'
         ? [browserName, 'Android', '']
         : ['Ubuntu', browserName, '20.0.04'];
@@ -21,6 +21,16 @@ function resolveWaDeviceConfig(env = process.env) {
         browserName,
         browser
     };
+}
+
+function resolveWaDeviceConfig(env = process.env) {
+    return buildWaDeviceConfig(env.WA_DEVICE_MODE, env.WA_DEVICE_BROWSER);
+}
+
+// Kunci mode Jadibot terpisah dari WA_DEVICE_MODE agar perubahan identitas bot utama
+// tidak memaksa sesi Jadibot lama (web) login ulang sebagai Android dan terkena 401.
+function resolveJadibotDeviceConfig(env = process.env) {
+    return buildWaDeviceConfig(env.WA_JADIBOT_DEVICE_MODE, env.WA_DEVICE_BROWSER);
 }
 
 function inspectSessionDeviceMode(sessionDir, currentMode) {
@@ -59,6 +69,7 @@ function recordSessionDeviceMode(sessionDir, mode) {
 
 module.exports = {
     resolveWaDeviceConfig,
+    resolveJadibotDeviceConfig,
     inspectSessionDeviceMode,
     recordSessionDeviceMode
 };

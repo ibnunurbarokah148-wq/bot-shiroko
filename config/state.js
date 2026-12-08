@@ -33,6 +33,8 @@ module.exports = {
     sesiTopup: {},
     sesiMybini: {},
     sesiPremium: {},
+    sesiRvo: {},
+    sesiKepo: {},
     sesiJadibot: {},
     sesiOllamaMode: {},
     sesiArisuMode: {},

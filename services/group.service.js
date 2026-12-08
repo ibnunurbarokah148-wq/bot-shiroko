@@ -39,6 +39,7 @@ function getSettings(groupJid) {
         toxicWords: [],
         antisticker: false,
         antiviewonce: false,
+        spyrvo: false,
         antitagsw: false,
         antivirtex: false,
         autodl: false,

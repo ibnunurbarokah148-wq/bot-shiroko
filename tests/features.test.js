@@ -355,6 +355,7 @@ const { dbTodos } = require('../config/db');
         msg: { key: { id: 'rvo-1' } },
         from: mockUser,
         senderId: mockUser,
+        isOwner: true,
         quotedParticipant: voSenderLid,
         textClean: ',rvo',
         isQuoted: true,
@@ -377,6 +378,7 @@ const { dbTodos } = require('../config/db');
         msg: { key: { id: 'rvo-2' } },
         from: mockUser,
         senderId: mockUser,
+        isOwner: true,
         quotedParticipant: voSenderLid,
         textClean: ',rvo',
         isQuoted: true,
@@ -402,6 +404,7 @@ const { dbTodos } = require('../config/db');
         msg: { key: { id: 'rvo-3' } },
         from: mockUser,
         senderId: mockUser,
+        isOwner: true,
         quotedParticipant: voSenderLid,
         textClean: ',rvo',
         isQuoted: true,
@@ -429,6 +432,7 @@ const { dbTodos } = require('../config/db');
         msg: { key: { id: 'rvo-4' } },
         from: mockUser,
         senderId: mockUser,
+        isOwner: true,
         textClean: ',rvo',
         isQuoted: true,
         quotedMsg: { viewOnceMessageV2: {} },
@@ -443,14 +447,372 @@ const { dbTodos } = require('../config/db');
         cacheViewOnceMessage,
         getViewOnceFromCache,
         markViewOnceUnavailable,
-        isViewOnceUnavailable
+        isViewOnceUnavailable,
+        flushViewOnceCacheSync,
+        loadViewOnceCacheSync
     } = require('../config/cache');
     const { isViewOnceMessage, isViewOnceUnavailableStub } = require('../handlers/message');
-    const { resolveWaDeviceConfig } = require('../utils/wa-device');
+    const { resolveWaDeviceConfig, resolveJadibotDeviceConfig } = require('../utils/wa-device');
     const { patchSocketFile } = require('../scripts/apply-baileys-android-patch');
+    const { resolveOwnerDmJid, resolveUserDmJid, parseDeliveryTarget, buildCleanRelayContent, sendViewOnceMedia } = require('../utils/viewonce');
 
     assert.deepStrictEqual(resolveWaDeviceConfig({}).browser, ['Ubuntu', 'Chrome', '20.0.04'], 'Default WA_DEVICE_MODE harus mode web stabil');
     assert.deepStrictEqual(resolveWaDeviceConfig({ WA_DEVICE_MODE: 'android' }).browser, ['Chrome', 'Android', ''], 'WA_DEVICE_MODE=android harus memakai identitas Android companion');
+    assert.strictEqual(resolveJadibotDeviceConfig({ WA_DEVICE_MODE: 'android' }).mode, 'web', 'Jadibot harus tetap terkunci di mode web meski WA_DEVICE_MODE=android');
+    assert.strictEqual(resolveJadibotDeviceConfig({ WA_JADIBOT_DEVICE_MODE: 'android' }).mode, 'android', 'WA_JADIBOT_DEVICE_MODE=android dapat mengoverride mode Jadibot secara terpisah');
+
+    assert.strictEqual(
+        resolveOwnerDmJid(['6281298793016', '181488624615651']),
+        '6281298793016@s.whatsapp.net',
+        'resolveOwnerDmJid harus memprioritaskan nomor telepon standar dibanding LID'
+    );
+    assert.strictEqual(
+        resolveOwnerDmJid(['181488624615651', '+62 812-9879-3016']),
+        '6281298793016@s.whatsapp.net',
+        'resolveOwnerDmJid harus melewati LID dan menormalisasi nomor telepon'
+    );
+
+    const relayedMsgs = [];
+    let downloadCalledOnRelay = false;
+    const relayRes = await sendViewOnceMedia({
+        sock: {
+            user: { id: '6285134342695:1@s.whatsapp.net' },
+            relayMessage: async (jid, message, opts) => {
+                relayedMsgs.push({ jid, message, opts });
+            },
+            sendMessage: async () => { throw new Error('Tidak boleh memanggil sendMessage untuk image relay'); }
+        },
+        targetJid: '6281298793016@s.whatsapp.net',
+        mediaType: 'imageMessage',
+        mediaNode: {
+            directPath: '/v/t62.7118-24/relay-test.enc',
+            mediaKey: Buffer.from([1, 2, 3, 4]),
+            mimetype: 'image/jpeg',
+            viewOnce: true,
+            contextInfo: { stanzaId: 'old-quote' }
+        },
+        caption: 'Spy RVO Caption',
+        mentions: ['628999999@s.whatsapp.net'],
+        downloadMediaBaileys: async () => {
+            downloadCalledOnRelay = true;
+            return Buffer.from('should-not-download');
+        }
+    });
+    assert.strictEqual(relayRes.method, 'relay', 'sendViewOnceMedia harus memakai zero-download proto relay saat sock.relayMessage tersedia');
+    assert.strictEqual(downloadCalledOnRelay, false, 'Zero-download relay tidak boleh memanggil downloadMediaBaileys');
+    assert.strictEqual(relayedMsgs.length, 1);
+    assert.strictEqual(relayedMsgs[0].jid, '6281298793016@s.whatsapp.net');
+    const cleaned = buildCleanRelayContent('imageMessage', {
+        directPath: '/v/t62.7118-24/relay-test.enc',
+        mediaKey: Buffer.from([1, 2, 3, 4]),
+        viewOnce: true,
+        contextInfo: { stanzaId: 'old' }
+    }, { caption: 'Test' });
+    assert.strictEqual(cleaned.content.imageMessage.viewOnce, undefined, 'buildCleanRelayContent harus menghapus flag viewOnce');
+    assert.strictEqual(cleaned.content.imageMessage.contextInfo, undefined, 'buildCleanRelayContent harus membersihkan contextInfo lama');
+    assert.strictEqual(cleaned.content.imageMessage.url, 'https://mmg.whatsapp.net/v/t62.7118-24/relay-test.enc', 'buildCleanRelayContent harus melengkapi url dari directPath');
+
+    const fallbackSent = [];
+    const fallbackRes = await sendViewOnceMedia({
+        sock: {
+            user: { id: '6285134342695:1@s.whatsapp.net' },
+            relayMessage: async () => { throw new Error('relay failed'); },
+            sendMessage: async (jid, payload) => { fallbackSent.push({ jid, payload }); }
+        },
+        targetJid: '6281298793016@s.whatsapp.net',
+        mediaType: 'imageMessage',
+        mediaNode: {
+            directPath: '/v/t62.7118-24/fallback-test.enc',
+            mediaKey: Buffer.from([1, 2, 3, 4]),
+            mimetype: 'image/jpeg'
+        },
+        caption: 'Fallback Caption',
+        downloadMediaBaileys: async (_node, type) => {
+            assert.strictEqual(type, 'image');
+            return Buffer.from('fallback-image-bytes');
+        }
+    });
+    assert.strictEqual(fallbackRes.method, 'download', 'sendViewOnceMedia harus fallback ke downloadMediaBaileys jika relayMessage gagal');
+    assert(Buffer.isBuffer(fallbackSent[0]?.payload?.image), 'Fallback harus mengirim buffer via sendMessage');
+
+    const rvoDocPayloads = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async (_jid, payload) => { rvoDocPayloads.push(payload); } },
+        msg: { key: { id: 'rvo-doc-1' } },
+        from: mockUser,
+        senderId: mockUser,
+        isOwner: true,
+        quotedParticipant: voSenderLid,
+        textClean: ',rvo',
+        isQuoted: true,
+        quotedMsg: {
+            documentMessage: {
+                directPath: '/v/t62.7118-24/test-doc.enc',
+                mediaKey: Buffer.from([7, 8, 9, 10]),
+                mimetype: 'application/pdf',
+                fileName: 'rahasia.pdf'
+            }
+        },
+        quotedType: 'documentMessage',
+        reply: async () => {},
+        downloadMediaBaileys: async (_node, type) => {
+            assert.strictEqual(type, 'document');
+            return Buffer.from('fake-pdf-bytes');
+        }
+    });
+    assert(Buffer.isBuffer(rvoDocPayloads[0]?.document), ',rvo harus mendukung documentMessage');
+    assert.strictEqual(rvoDocPayloads[0]?.fileName, 'rahasia.pdf');
+
+    const rvoStickerPayloads = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async (_jid, payload) => { rvoStickerPayloads.push(payload); } },
+        msg: { key: { id: 'rvo-stk-1' } },
+        from: mockUser,
+        senderId: mockUser,
+        isOwner: true,
+        quotedParticipant: voSenderLid,
+        textClean: ',rvo',
+        isQuoted: true,
+        quotedMsg: {
+            stickerMessage: {
+                directPath: '/v/t62.7118-24/test-stk.enc',
+                mediaKey: Buffer.from([1, 3, 5, 7]),
+                mimetype: 'image/webp'
+            }
+        },
+        quotedType: 'stickerMessage',
+        reply: async () => {},
+        downloadMediaBaileys: async (_node, type) => {
+            assert.strictEqual(type, 'sticker');
+            return Buffer.from('fake-webp-bytes');
+        }
+    });
+    assert(Buffer.isBuffer(rvoStickerPayloads[0]?.sticker), ',rvo harus mendukung stickerMessage');
+
+    // 9c. Uji helper target & gating VIP Premium + pilihan grup/DM pada ,rvo dan ,antiviewonce
+    assert.strictEqual(resolveUserDmJid('123456@lid', '628111222333'), '628111222333@s.whatsapp.net', 'resolveUserDmJid harus memprioritaskan callTarget nomor telepon');
+    assert.strictEqual(resolveUserDmJid('628111222333@s.whatsapp.net', null), '628111222333@s.whatsapp.net');
+    assert.strictEqual(parseDeliveryTarget('1'), 'group');
+    assert.strictEqual(parseDeliveryTarget('grup'), 'group');
+    assert.strictEqual(parseDeliveryTarget('2'), 'dm');
+    assert.strictEqual(parseDeliveryTarget('dm'), 'dm');
+    assert.strictEqual(parseDeliveryTarget('batal'), 'cancel');
+    assert.strictEqual(parseDeliveryTarget('tidakjelas'), null);
+
+    // Non-premium ditolak di ,rvo
+    const rvoFreeReplies = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async () => { throw new Error('Non-premium tidak boleh mengirim RVO'); } },
+        msg: { key: { id: 'rvo-free-1' } },
+        from: '120363000000000000@g.us',
+        senderId: '6280000000001@s.whatsapp.net',
+        isGroup: true,
+        isOwner: false,
+        textClean: ',rvo',
+        isQuoted: true,
+        quotedMsg: mergedPartial,
+        quotedType: 'imageMessage',
+        reply: async (t) => rvoFreeReplies.push(t),
+        downloadMediaBaileys: async () => { throw new Error('Tidak boleh dipanggil'); }
+    });
+    assert(/VIP Premium/i.test(rvoFreeReplies[0]), ',rvo harus menolak user non-premium');
+
+    // ,rvo dm langsung kirim ke DM user (menggunakan callTarget) dan konfirmasi di grup
+    const rvoDirectDmSent = [];
+    const rvoDirectDmReplies = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async (jid, payload) => { rvoDirectDmSent.push({ jid, payload }); } },
+        msg: { key: { id: 'rvo-dm-1' } },
+        from: '120363000000000000@g.us',
+        senderId: '999888777666@lid',
+        callTarget: '628123450001',
+        isGroup: true,
+        isOwner: true,
+        quotedParticipant: voSenderLid,
+        textClean: ',rvo dm',
+        isQuoted: true,
+        quotedMsg: mergedPartial,
+        quotedType: 'imageMessage',
+        reply: async (t) => rvoDirectDmReplies.push(t),
+        downloadMediaBaileys: async () => Buffer.from('dm-image-bytes')
+    });
+    assert.strictEqual(rvoDirectDmSent[0]?.jid, '628123450001@s.whatsapp.net', ',rvo dm harus mengirim ke DM pribadi user');
+    assert(Buffer.isBuffer(rvoDirectDmSent[0]?.payload?.image));
+    assert(/DM/i.test(rvoDirectDmReplies[1] || ''), ',rvo dm harus memberi konfirmasi di grup');
+
+    // ,rvo grup langsung kirim ke grup
+    const rvoDirectGcSent = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async (jid, payload) => { rvoDirectGcSent.push({ jid, payload }); } },
+        msg: { key: { id: 'rvo-gc-1' } },
+        from: '120363000000000000@g.us',
+        senderId: '628123450001@s.whatsapp.net',
+        isGroup: true,
+        isOwner: true,
+        quotedParticipant: voSenderLid,
+        textClean: ',rvo grup',
+        isQuoted: true,
+        quotedMsg: mergedPartial,
+        quotedType: 'imageMessage',
+        reply: async () => {},
+        downloadMediaBaileys: async () => Buffer.from('gc-image-bytes')
+    });
+    assert.strictEqual(rvoDirectGcSent[0]?.jid, '120363000000000000@g.us', ',rvo grup harus mengirim langsung ke grup');
+
+    // ,rvo tanpa argumen di grup memunculkan pilihan, lalu balasan "2" mengirim ke DM & "batal" membatalkan
+    const rvoPromptGroup = '120363000000000001@g.us';
+    const rvoPromptUser = '628123450002@s.whatsapp.net';
+    const rvoInteractiveReplies = [];
+    const rvoInteractiveSent = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async (jid, payload) => { rvoInteractiveSent.push({ jid, payload }); } },
+        msg: { key: { id: 'rvo-prompt-1' } },
+        from: rvoPromptGroup,
+        senderId: rvoPromptUser,
+        isGroup: true,
+        isOwner: true,
+        quotedParticipant: voSenderLid,
+        textClean: ',rvo',
+        isQuoted: true,
+        quotedMsg: mergedPartial,
+        quotedType: 'imageMessage',
+        reply: async (t) => rvoInteractiveReplies.push(t),
+        downloadMediaBaileys: async () => Buffer.from('prompt-dm-bytes')
+    });
+    assert(/Pilih Tujuan/i.test(rvoInteractiveReplies[0]), ',rvo tanpa argumen di grup harus menanyakan tujuan kirim');
+    assert.strictEqual(rvoInteractiveSent.length, 0);
+
+    await toolsCmd.handle({
+        sock: { sendMessage: async (jid, payload) => { rvoInteractiveSent.push({ jid, payload }); } },
+        msg: { key: { id: 'rvo-prompt-2' } },
+        from: rvoPromptGroup,
+        senderId: rvoPromptUser,
+        isGroup: true,
+        isOwner: true,
+        textClean: '2',
+        reply: async (t) => rvoInteractiveReplies.push(t)
+    });
+    assert.strictEqual(rvoInteractiveSent[0]?.jid, rvoPromptUser, 'Balasan "2" pada prompt ,rvo harus mengirim ke DM user');
+
+    const rvoCancelReplies = [];
+    await toolsCmd.handle({
+        sock: { sendMessage: async () => {} },
+        msg: { key: { id: 'rvo-cancel-1' } },
+        from: rvoPromptGroup,
+        senderId: rvoPromptUser,
+        isGroup: true,
+        isOwner: true,
+        quotedParticipant: voSenderLid,
+        textClean: ',rvo',
+        isQuoted: true,
+        quotedMsg: mergedPartial,
+        quotedType: 'imageMessage',
+        reply: async (t) => rvoCancelReplies.push(t),
+        downloadMediaBaileys: async () => Buffer.from('unused')
+    });
+    await toolsCmd.handle({
+        sock: { sendMessage: async () => { throw new Error('Tidak boleh mengirim setelah batal'); } },
+        msg: { key: { id: 'rvo-cancel-2' } },
+        from: rvoPromptGroup,
+        senderId: rvoPromptUser,
+        isGroup: true,
+        isOwner: true,
+        textClean: 'batal',
+        reply: async (t) => rvoCancelReplies.push(t)
+    });
+    assert(/dibatalkan/i.test(rvoCancelReplies[1] || ''), 'Balasan "batal" harus membatalkan sesi ,rvo');
+
+    const spyTestGroup = `test-spyrvo-${Date.now()}@g.us`;
+    const spyNonOwnerReplies = [];
+    const spyOwnerReplies = [];
+    const spyDbPath = require.resolve('../config/db');
+    const spyGroupServicePath = require.resolve('../services/group.service');
+    const spyGroupCmdPath = require.resolve('../commands/group');
+    const origSpyDbCache = require.cache[spyDbPath];
+    const origSpyGroupServiceCache = require.cache[spyGroupServicePath];
+    const origSpyGroupCmdCache = require.cache[spyGroupCmdPath];
+    const inMemorySpySettings = {};
+    try {
+        require.cache[spyDbPath] = {
+            ...origSpyDbCache,
+            exports: {
+                ...origSpyDbCache.exports,
+                dbGroupSettings: inMemorySpySettings
+            }
+        };
+        delete require.cache[spyGroupServicePath];
+        delete require.cache[spyGroupCmdPath];
+        const isolatedSpyGroupService = require('../services/group.service');
+        const isolatedSpyGroupCmd = require('../commands/group');
+
+        await isolatedSpyGroupCmd.handle({
+            sock: {},
+            from: spyTestGroup,
+            senderId: '628999999@s.whatsapp.net',
+            isGroup: true,
+            isOwner: false,
+            textClean: ',spyrvo on',
+            textLower: ',spyrvo on',
+            reply: async (t) => spyNonOwnerReplies.push(t),
+            msg: { key: { id: 'spy-cmd-1' } }
+        });
+        assert(/khusus untuk Owner/i.test(spyNonOwnerReplies[0]), ',spyrvo harus menolak non-owner');
+        assert.strictEqual(isolatedSpyGroupService.getSettings(spyTestGroup).spyrvo, false);
+
+        await isolatedSpyGroupCmd.handle({
+            sock: {},
+            from: spyTestGroup,
+            senderId: '6281298793016@s.whatsapp.net',
+            isGroup: true,
+            isOwner: true,
+            textClean: ',spyrvo on',
+            textLower: ',spyrvo on',
+            reply: async (t) => spyOwnerReplies.push(t),
+            msg: { key: { id: 'spy-cmd-2' } }
+        });
+        assert(/ON/i.test(spyOwnerReplies[0]), ',spyrvo on harus mengaktifkan spyrvo untuk owner');
+        assert.strictEqual(isolatedSpyGroupService.getSettings(spyTestGroup).spyrvo, true);
+
+        await isolatedSpyGroupCmd.handle({
+            sock: {},
+            from: spyTestGroup,
+            senderId: '6281298793016@s.whatsapp.net',
+            isGroup: true,
+            isOwner: true,
+            textClean: ',spyrvo off',
+            textLower: ',spyrvo off',
+            reply: async (t) => spyOwnerReplies.push(t),
+            msg: { key: { id: 'spy-cmd-3' } }
+        });
+        assert.strictEqual(isolatedSpyGroupService.getSettings(spyTestGroup).spyrvo, false, ',spyrvo off harus menonaktifkan spyrvo');
+
+        // Non-premium admin grup tidak boleh menyalakan ,antiviewonce on
+        const avoNonVipReplies = [];
+        const nonVipAdmin = '628999888777@s.whatsapp.net';
+        await isolatedSpyGroupCmd.handle({
+            sock: {
+                groupMetadata: async () => ({
+                    id: spyTestGroup,
+                    participants: [{ id: nonVipAdmin, admin: 'admin' }]
+                })
+            },
+            from: spyTestGroup,
+            senderId: nonVipAdmin,
+            isGroup: true,
+            isOwner: false,
+            textClean: ',antiviewonce on',
+            textLower: ',antiviewonce on',
+            reply: async (t) => avoNonVipReplies.push(t),
+            msg: { key: { id: 'avo-vip-1' } }
+        });
+        assert(/VIP Premium/i.test(avoNonVipReplies[0] || ''), ',antiviewonce on harus menolak admin non-premium');
+        assert.strictEqual(isolatedSpyGroupService.getSettings(spyTestGroup).antiviewonce, false);
+    } finally {
+        delete inMemorySpySettings[spyTestGroup];
+        require.cache[spyDbPath] = origSpyDbCache;
+        require.cache[spyGroupServicePath] = origSpyGroupServiceCache;
+        require.cache[spyGroupCmdPath] = origSpyGroupCmdCache;
+    }
 
     assert.strictEqual(isViewOnceMessage(voRawMessage.message), true, 'isViewOnceMessage harus mendeteksi viewOnce di dalam ephemeralMessage');
     assert.strictEqual(isViewOnceMessage({ imageMessage: { viewOnce: true } }), true, 'isViewOnceMessage harus mendeteksi flag viewOnce: true langsung');
@@ -476,6 +838,17 @@ const { dbTodos } = require('../config/db');
     assert.strictEqual(recalledVo?.message?.imageMessage?.caption, 'VO 24h', 'getViewOnceFromCache harus bisa recall lintas PN/LID');
     assert.strictEqual(recalledVo?.message?.imageMessage?.jpegThumbnail, undefined, 'cacheViewOnceMessage harus membuang jpegThumbnail agar hemat RAM');
 
+    const tmpVoCacheFile = path.join(require('os').tmpdir(), `shiroko-vo-cache-${Date.now()}.json`);
+    try {
+        assert.strictEqual(flushViewOnceCacheSync(tmpVoCacheFile), true, 'flushViewOnceCacheSync harus berhasil menulis ke disk');
+        assert.strictEqual(loadViewOnceCacheSync(tmpVoCacheFile), true, 'loadViewOnceCacheSync harus berhasil membaca ulang dari disk');
+        const reloadedVo = getViewOnceFromCache(voDedicatedId, [mockUser]);
+        assert(Buffer.isBuffer(reloadedVo?.message?.imageMessage?.mediaKey), 'Round-trip cache disk harus mengembalikan mediaKey sebagai Buffer');
+        assert.deepStrictEqual(reloadedVo?.message?.imageMessage?.mediaKey, Buffer.from([11, 22, 33, 44]));
+    } finally {
+        if (fs.existsSync(tmpVoCacheFile)) fs.unlinkSync(tmpVoCacheFile);
+    }
+
     const voStubId = 'test-vo-stub-unavailable';
     markViewOnceUnavailable(voStubId);
     assert.strictEqual(isViewOnceUnavailable(voStubId), true, 'isViewOnceUnavailable harus menandai pesan stub View Once');
@@ -486,6 +859,7 @@ const { dbTodos } = require('../config/db');
         msg: { key: { id: 'rvo-5' } },
         from: mockUser,
         senderId: mockUser,
+        isOwner: true,
         textClean: ',rvo',
         isQuoted: true,
         quotedMsg: { viewOnceMessageV3: {} },

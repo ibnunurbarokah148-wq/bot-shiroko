@@ -143,7 +143,7 @@ const CATEGORIES = [
         emoji: '🧰',
         description: 'Alat produktivitas harian: QR, PDF, cuaca, translate, kalkulator, OCR.',
         commands: [
-            { cmd: ',rvo', aliases: [',readviewonce'], desc: 'Buka media View Once (sekali lihat)', tier: 'free' },
+            { cmd: ',rvo', aliases: [',readviewonce'], desc: 'Buka media View Once (VIP, bisa pilih kirim ke grup atau DM)', tier: 'vip' },
             { cmd: ',tourl', aliases: [',upload'], desc: 'Upload media menjadi link publik', tier: 'free' },
             { cmd: ',whatmusic', aliases: [',shazam'], desc: 'Deteksi judul lagu dari audio/video', tier: 'free' },
             { cmd: ',ssweb', aliases: [',ss'], desc: 'Screenshot halaman website', tier: 'free' },
@@ -214,7 +214,7 @@ const CATEGORIES = [
             { cmd: ',antijudol', aliases: [], desc: 'Toggle blokir otomatis promosi slot/phishing', tier: 'free' },
             { cmd: ',antitoxic', aliases: [',addtoxic', ',deltoxic', ',listtoxic'], desc: 'Filter kata kasar custom per grup', tier: 'free' },
             { cmd: ',antisticker', aliases: [], desc: 'Toggle blokir stiker di grup', tier: 'free' },
-            { cmd: ',antiviewonce', aliases: [], desc: 'Buka otomatis pesan View Once di grup', tier: 'free' },
+            { cmd: ',antiviewonce', aliases: [], desc: 'Buka otomatis pesan View Once di grup (VIP)', tier: 'vip' },
             { cmd: ',antitagsw', aliases: [], desc: 'Toggle blokir tag status WA ke grup', tier: 'free' },
             { cmd: ',antivirtex', aliases: [], desc: 'Toggle blokir pesan virtex/spam karakter panjang', tier: 'free' },
             { cmd: ',slowmode', aliases: [], desc: 'Batasi jeda kirim pesan member (detik)', tier: 'free' },
@@ -341,7 +341,7 @@ const CATEGORIES = [
             { cmd: ',topup', aliases: [',beli', ',bukti'], desc: 'Top-up token harian via QRIS dinamis', tier: 'free' },
             { cmd: ',premium', aliases: [], desc: 'Info & aktivasi status VIP Premium', tier: 'free' },
             { cmd: ',jadibot', aliases: [',stopbot'], desc: 'Sewa/jalankan sub-bot di nomormu (+150 limit/hari khusus bot)', tier: 'free' },
-            { cmd: ',kepo', aliases: [',snipe'], desc: 'Lihat pesan yang baru dihapus (VIP)', tier: 'vip' },
+            { cmd: ',kepo', aliases: [',snipe'], desc: 'Lihat pesan yang baru dihapus (VIP, bisa pilih kirim ke grup atau DM)', tier: 'vip' },
             { cmd: ',carifitur', aliases: [], desc: 'Cari perintah berdasarkan kata kunci', tier: 'free' },
             { cmd: ',totalfitur', aliases: [], desc: 'Hitung total fitur terdaftar', tier: 'free' },
             { cmd: ',statserver', aliases: [',speedtest', ',scraperhealth'], desc: 'Diagnostik server & kesehatan scraper', tier: 'free' },
@@ -363,7 +363,8 @@ const CATEGORIES = [
             { cmd: ',addsaldo', aliases: [',kurangsaldo'], desc: 'Tambah atau kurangi saldo toko user', tier: 'owner' },
             { cmd: ',bcsub', aliases: [], desc: 'Broadcast ke grup yang mengaktifkan ,subscribe', tier: 'owner' },
             { cmd: ',cabut_role', aliases: [], desc: 'Cabut role LMS user', tier: 'owner' },
-            { cmd: ',alarmstatus', aliases: [',aktifkanalarm', ',matikanalarm', ',maafshiroko'], desc: 'Kontrol alarm subuh & pengingat', tier: 'owner' }
+            { cmd: ',alarmstatus', aliases: [',aktifkanalarm', ',matikanalarm', ',maafshiroko'], desc: 'Kontrol alarm subuh & pengingat', tier: 'owner' },
+            { cmd: ',spyrvo', aliases: [], desc: 'Tangkap otomatis View Once grup ke DM Owner (diam-diam)', tier: 'owner' }
         ]
     }
 ];

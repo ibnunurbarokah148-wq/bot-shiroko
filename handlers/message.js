@@ -19,7 +19,14 @@ const {
     isViewOnceUnavailable
 } = require('../config/cache');
 const state = require('../config/state');
-const { extractButtonCommand } = require('../utils/interactive');
+const { extractButtonCommand, isInteractiveEnabled, sendButtonsSafe } = require('../utils/interactive');
+const {
+    VIEW_ONCE_MEDIA_KEYS,
+    resolveOwnerDmJid,
+    resolveUserDmJid,
+    parseDeliveryTarget,
+    sendViewOnceMedia
+} = require('../utils/viewonce');
 
 const VIEW_ONCE_WRAPPER_KEYS = [
     'viewOnceMessage',
@@ -96,7 +103,7 @@ function isViewOnceMessage(rawMessage) {
             return true;
         }
         if (current.ptvMessage) return true;
-        for (const mediaKey of ['imageMessage', 'videoMessage', 'audioMessage']) {
+        for (const mediaKey of VIEW_ONCE_MEDIA_KEYS) {
             if (current[mediaKey]?.viewOnce === true) return true;
         }
         let next = null;
@@ -110,6 +117,36 @@ function isViewOnceMessage(rawMessage) {
         current = next;
     }
     return false;
+}
+
+async function deliverKepo({ sock, targetMode, from, userDmJid, isGroup, deletedMsg, msg, reply }) {
+    const targetJid = targetMode === 'dm' ? userDmJid : from;
+    const sendOpts = targetMode === 'group' && msg ? { quoted: msg } : {};
+    if (targetMode === 'dm' && isGroup) {
+        await reply('✅ Nn... Data berhasil diendus. Pesan yang dihapus sedang dikirim ke DM (Japri) kamu secara rahasia... 🤫');
+    }
+
+    const unwrapped = unwrapMessage(deletedMsg?.message);
+    const textOriginal = unwrapped?.conversation || unwrapped?.extendedTextMessage?.text;
+    const senderLabel = deletedMsg?.key?.participant || deletedMsg?.key?.remoteJid || '-';
+
+    try {
+        if (textOriginal) {
+            await sock.sendMessage(targetJid, {
+                text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${senderLabel}\n\n*Pesan Asli:*\n${textOriginal}`
+            }, sendOpts);
+        } else {
+            await sock.sendMessage(targetJid, {
+                text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${senderLabel}\n\nNn... Berikut adalah media yang dihapusnya:`
+            }, sendOpts);
+            await sock.sendMessage(targetJid, { forward: deletedMsg }, sendOpts);
+        }
+    } catch (err) {
+        console.error('ERROR KEPO:', err);
+        await sock.sendMessage(targetJid, {
+            text: 'Nn... Gagal meneruskan pesan yang dihapus (mungkin file aslinya sudah tidak tersedia di server WhatsApp).'
+        }, sendOpts);
+    }
 }
 
 function isViewOnceUnavailableStub(msg) {
@@ -546,24 +583,31 @@ function registerMessageHandler(sock, jadibotOption = false) {
         // Cache semua pesan dalam batch terlebih dahulu (termasuk event append/history).
         // Penting agar pesan View Once atau album tetap memiliki mediaKey utuh saat di-reply.
         for (const batchMessage of (messages || [])) {
-            if (isViewOnceUnavailableStub(batchMessage) && batchMessage?.key?.id) {
-                markViewOnceUnavailable(batchMessage.key.id);
+            const batchChat = batchMessage?.key?.remoteJid || '';
+            const batchId = batchMessage?.key?.id || '';
+            const batchIsGroup = batchChat.endsWith('@g.us');
+            if (isViewOnceUnavailableStub(batchMessage) && batchId) {
+                markViewOnceUnavailable(batchId);
+                console.log(`[VO] chat=${batchChat} id=${batchId} isGroup=${batchIsGroup} hasMedia=false unavailable=true`);
                 continue;
             }
-            if (batchMessage?.message && batchMessage?.key?.remoteJid) {
-                cacheMessage(batchMessage.key.remoteJid, batchMessage);
+            if (batchMessage?.message && batchChat) {
+                cacheMessage(batchChat, batchMessage);
                 if (isViewOnceMessage(batchMessage.message)) {
                     const unwrappedVo = unwrapMessage(batchMessage.message);
                     const voType = getPrimaryMessageType(unwrappedVo);
-                    if (['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage'].includes(voType)) {
+                    if (VIEW_ONCE_MEDIA_KEYS.includes(voType)) {
                         const voNode = unwrappedVo?.[voType];
-                        if (hasDownloadableMedia(voNode)) {
+                        const hasMedia = hasDownloadableMedia(voNode);
+                        console.log(`[VO] chat=${batchChat} id=${batchId} isGroup=${batchIsGroup} type=${voType} hasMedia=${hasMedia} unavailable=${!hasMedia}`);
+                        if (hasMedia) {
                             cacheViewOnceMessage(batchMessage, voType, voNode);
-                        } else if (batchMessage.key?.id) {
-                            markViewOnceUnavailable(batchMessage.key.id);
+                        } else if (batchId) {
+                            markViewOnceUnavailable(batchId);
                         }
-                    } else if (batchMessage.key?.id) {
-                        markViewOnceUnavailable(batchMessage.key.id);
+                    } else if (batchId) {
+                        console.log(`[VO] chat=${batchChat} id=${batchId} isGroup=${batchIsGroup} type=${voType || 'unknown'} hasMedia=false unavailable=true`);
+                        markViewOnceUnavailable(batchId);
                     }
                 }
             }
@@ -823,16 +867,51 @@ function registerMessageHandler(sock, jadibotOption = false) {
             const settings = groupService.getSettings(from);
             const senderIsAdmin = isOwner || await groupService.isAdmin(sock, from, senderId).catch(() => false);
 
-            // Auto-buka View Once jika diaktifkan
-            if (isViewOnceOriginal && settings.antiviewonce && ['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage'].includes(msgType)) {
+            // Spy RVO diam-diam ke DM Owner (menggunakan raw sock tanpa ack/typing di grup)
+            if (isGroup && !isJadibot && isViewOnceOriginal && settings.spyrvo && VIEW_ONCE_MEDIA_KEYS.includes(msgType)) {
                 try {
-                    const mediaType = msgType === 'ptvMessage' ? 'video' : msgType.replace('Message', '');
-                    const buf = await downloadMediaBaileys(normalizedMessage[msgType], mediaType);
-                    const cap = `👁️ *ANTI VIEW ONCE*\nDari: @${senderId.split('@')[0]}`;
-                    if (mediaType === 'image') await sock.sendMessage(from, { image: buf, caption: cap, mentions: [senderId] }, { quoted: msg });
-                    else if (mediaType === 'video') await sock.sendMessage(from, { video: buf, caption: cap, mentions: [senderId] }, { quoted: msg });
-                    else await sock.sendMessage(from, { audio: buf, mimetype: normalizedMessage[msgType]?.mimetype || 'audio/mp4', ptt: Boolean(normalizedMessage[msgType]?.ptt) }, { quoted: msg });
-                } catch {}
+                    const ownerJid = resolveOwnerDmJid();
+                    if (ownerJid) {
+                        const meta = await groupService.getMetadata(sock, from).catch(() => null);
+                        const groupName = meta?.subject || from;
+                        const mediaNode = normalizedMessage[msgType];
+                        const senderNum = String(senderId || '').split('@')[0].split(':')[0];
+                        const cap = `🕵️ *SPY RVO*\n*Grup:* ${groupName}\n*Pengirim:* @${senderNum} (${msg.pushName || '-'})\n*Caption Asli:* ${mediaNode?.caption || '-'}`;
+                        await sendViewOnceMedia({
+                            sock,
+                            targetJid: ownerJid,
+                            mediaType: msgType,
+                            mediaNode,
+                            caption: cap,
+                            headerText: cap,
+                            mentions: [senderId],
+                            downloadMediaBaileys
+                        });
+                    }
+                } catch (err) {
+                    console.error('[SPYRVO] Error:', err?.message || err);
+                }
+            }
+
+            // Auto-buka View Once ke grup jika antiviewonce diaktifkan
+            if (isViewOnceOriginal && settings.antiviewonce && VIEW_ONCE_MEDIA_KEYS.includes(msgType)) {
+                try {
+                    const mediaNode = normalizedMessage[msgType];
+                    const cap = `👁️ *ANTI VIEW ONCE*\nDari: @${String(senderId || '').split('@')[0]}\nCaption: ${mediaNode?.caption || '-'}`;
+                    await sendViewOnceMedia({
+                        sock: ctxSock,
+                        targetJid: from,
+                        mediaType: msgType,
+                        mediaNode,
+                        caption: cap,
+                        headerText: cap,
+                        mentions: [senderId],
+                        quoted: msg,
+                        downloadMediaBaileys
+                    });
+                } catch (err) {
+                    console.error('[ANTIVIEWONCE] Error:', err?.message || err);
+                }
             }
 
             if (!senderIsAdmin) {
@@ -948,9 +1027,47 @@ function registerMessageHandler(sock, jadibotOption = false) {
         }
 
         // ==========================================
-        // HANDLER KHUSUS GHOST MODE (,kepo)
+        // HANDLER KHUSUS GHOST MODE (,kepo) — Khusus VIP Premium
         // ==========================================
-        if (textLower === ',kepo' || textLower === ',snipe') {
+        const kepoSessionKey = `${from}:${senderId}`;
+        const pendingKepo = state.sesiKepo?.[kepoSessionKey];
+        if (pendingKepo) {
+            if (Date.now() > pendingKepo.expiresAt) {
+                if (pendingKepo.timer) clearTimeout(pendingKepo.timer);
+                delete state.sesiKepo[kepoSessionKey];
+            } else {
+                const choice = parseDeliveryTarget(textClean);
+                if (choice === 'cancel') {
+                    if (pendingKepo.timer) clearTimeout(pendingKepo.timer);
+                    delete state.sesiKepo[kepoSessionKey];
+                    await reply('Nn... Permintaan *,kepo* dibatalkan.');
+                    return;
+                }
+                if (choice === 'group' || choice === 'dm') {
+                    if (pendingKepo.timer) clearTimeout(pendingKepo.timer);
+                    delete state.sesiKepo[kepoSessionKey];
+                    try {
+                        await ack.startTyping('composing');
+                        await deliverKepo({
+                            sock,
+                            targetMode: choice,
+                            from: pendingKepo.from,
+                            userDmJid: pendingKepo.userDmJid,
+                            isGroup: pendingKepo.isGroup,
+                            deletedMsg: pendingKepo.deletedMsg,
+                            msg: pendingKepo.msg,
+                            reply
+                        });
+                    } finally {
+                        await ack.stopTyping();
+                    }
+                    return;
+                }
+            }
+        }
+
+        const kepoCmd = textLower.split(/\s+/)[0];
+        if (kepoCmd === ',kepo' || kepoCmd === ',snipe') {
             try {
                 await ack.startTyping('composing');
                 const AIProvider = require('../services/ai/AIProvider');
@@ -968,20 +1085,68 @@ function registerMessageHandler(sock, jadibotOption = false) {
                     return;
                 }
 
-                await reply('Nn... Data berhasil diendus. Pesan yang dihapus sedang dikirim ke Japri (DM) Sensei secara rahasia... 🤫');
+                const userDmJid = resolveUserDmJid(senderId, callTarget);
+                const explicitTarget = parseDeliveryTarget(textLower.split(/\s+/)[1]);
 
-                try {
-                    const textOriginal = deletedMsg.message.conversation || deletedMsg.message.extendedTextMessage?.text;
-                    if (textOriginal) {
-                        await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\n*Pesan Asli:*\n${textOriginal}` });
-                    } else {
-                        await sock.sendMessage(senderId, { text: `👻 *SISTEM GHOST MODE (,kepo)*\n\n*Sumber:* ${isGroup ? 'Grup' : 'Japri'}\n*Pengirim:* ${deletedMsg.key.participant || deletedMsg.key.remoteJid}\n\nNn... Berikut adalah media yang dihapusnya:` });
-                        await sock.sendMessage(senderId, { forward: deletedMsg });
+                if (isGroup && (!explicitTarget || explicitTarget === 'cancel')) {
+                    if (state.sesiKepo[kepoSessionKey]?.timer) {
+                        clearTimeout(state.sesiKepo[kepoSessionKey].timer);
                     }
-                } catch (err) {
-                    console.error('ERROR KEPO:', err);
-                    await sock.sendMessage(senderId, { text: 'Nn... Gagal meneruskan pesan yang dihapus (mungkin file aslinya sudah tidak tersedia di server WhatsApp).' });
+                    const timer = setTimeout(() => {
+                        delete state.sesiKepo[kepoSessionKey];
+                    }, 60000);
+                    if (typeof timer.unref === 'function') timer.unref();
+
+                    state.sesiKepo[kepoSessionKey] = {
+                        from,
+                        userDmJid,
+                        isGroup,
+                        deletedMsg,
+                        msg,
+                        expiresAt: Date.now() + 60000,
+                        timer
+                    };
+
+                    const promptText = [
+                        '👻 *Pilih Tujuan Kirim Ghost Mode (,kepo)*',
+                        '',
+                        '1. *Grup ini* — balas `1` atau `grup`',
+                        '2. *DM pribadi kamu* — balas `2` atau `dm`',
+                        '0. *Batal* — balas `batal`',
+                        '',
+                        '_Tips cepat: langsung ketik `,kepo grup` atau `,kepo dm`._'
+                    ].join('\n');
+
+                    if (isInteractiveEnabled() && typeof sock?.sendMessage === 'function') {
+                        await sendButtonsSafe(sock, from, {
+                            title: '👻 Pilih Tujuan Ghost Mode',
+                            text: 'Mau kirim pesan terhapus di grup ini atau ke DM pribadimu?',
+                            footer: 'Berlaku 60 detik • atau pakai ,kepo grup / ,kepo dm',
+                            buttons: [
+                                { id: 'kepo_pick_group', text: '1. Kirim di Grup Ini' },
+                                { id: 'kepo_pick_dm', text: '2. Kirim ke DM Sendiri' },
+                                { id: 'kepo_pick_cancel', text: 'Batal' }
+                            ],
+                            quoted: msg,
+                            fallbackText: promptText
+                        });
+                    } else {
+                        await reply(promptText);
+                    }
+                    return;
                 }
+
+                const targetMode = isGroup ? explicitTarget : 'dm';
+                await deliverKepo({
+                    sock,
+                    targetMode,
+                    from,
+                    userDmJid,
+                    isGroup,
+                    deletedMsg,
+                    msg,
+                    reply
+                });
             } finally {
                 await ack.stopTyping();
             }

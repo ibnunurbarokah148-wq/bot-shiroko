@@ -1,6 +1,6 @@
 // ==========================================
 // COMMAND: TOP-UP & OWNER APPROVAL
-// Handler: ,topup, ,beli, ,bukti, ,acc, ,tolak
+// Handler: ,topup, ,beli, ,bukti, ,acc, ,tolak, ,accapi, ,tolakapi
 // ==========================================
 const fs = require('fs');
 const { ID_OWNER, DAFTAR_PAKET, JATAH_HARIAN } = require('../config/constants');
@@ -9,6 +9,80 @@ const state = require('../config/state');
 const paymentService = require('../services/payment.service');
 const sewaService = require('../services/sewa.service');
 const { handleUserError } = require('../utils/error-handler');
+
+async function callShirokoApiTopupAction({ invoiceId, action, actor, reason = '' }) {
+    const baseUrl = String(process.env.SHIROKO_API_URL || 'http://127.0.0.1:3100').trim().replace(/\/+$/, '');
+    const adminSecret = String(process.env.SHIROKO_API_ADMIN_SECRET || '').trim();
+    if (!adminSecret) {
+        return { ok: false, status: 500, error: 'SHIROKO_API_ADMIN_SECRET belum diatur di .env bot.' };
+    }
+
+    const cleanId = String(invoiceId || '').trim();
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(cleanId)) {
+        return { ok: false, status: 400, error: 'Format Invoice ID tidak valid.' };
+    }
+
+    const isApprove = action === 'approve';
+    const endpoint = `${baseUrl}/admin/topup/invoices/${encodeURIComponent(cleanId)}/${isApprove ? 'approve' : 'reject'}`;
+    const payload = isApprove
+        ? { approved_by: actor || 'wa_owner' }
+        : { rejected_by: actor || 'wa_owner', reason: String(reason || '').trim() };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-admin-secret': adminSecret
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+        });
+        let data = {};
+        try {
+            data = await res.json();
+        } catch {}
+        if (!res.ok) {
+            return {
+                ok: false,
+                status: res.status,
+                data,
+                error: data?.error?.message || data?.message || `HTTP ${res.status}`
+            };
+        }
+        return { ok: true, status: res.status, data };
+    } catch (err) {
+        return { ok: false, status: 0, error: err.message };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function formatShirokoApiTopupReply(action, result, invoiceId, reason = '') {
+    if (!result.ok) {
+        return `⚠️ *GAGAL PROSES TOP-UP SHIROKO API*\n*Invoice:* \`${invoiceId}\`\n*Detail:* ${result.error}`;
+    }
+    const inv = result.data?.invoice || {};
+    const usr = result.data?.user || {};
+    const fmtIdr = (v) => `Rp ${Math.round(Number(v || 0)).toLocaleString('id-ID')}`;
+    if (action === 'approve') {
+        return [
+            '✅ *TOP-UP SHIROKO API DISETUJUI*',
+            `*Invoice:* \`${inv.id || invoiceId}\``,
+            `*User:* ${inv.user_name || usr.name || '-'} (${inv.user_email || usr.email || '-'})`,
+            `*Saldo Ditambahkan:* +${fmtIdr(inv.base_amount_idr || inv.total_amount_idr)}`,
+            `*Saldo User Sekarang:* *${fmtIdr(usr.balance_idr)}*`
+        ].join('\n');
+    }
+    return [
+        '❌ *TOP-UP SHIROKO API DITOLAK*',
+        `*Invoice:* \`${inv.id || invoiceId}\``,
+        `*User:* ${inv.user_name || '-'} (${inv.user_email || '-'})`,
+        `*Alasan:* ${reason || inv.rejection_reason || 'Ditolak oleh owner.'}`
+    ].join('\n');
+}
 
 function toWhatsAppJid(identifier) {
     const value = String(identifier || '').trim();
@@ -377,9 +451,38 @@ async function handle(ctx) {
     }
 
     // ==========================================
+    // ACCAPI / TOLAKAPI (Top-Up PAYG Shiroko API langsung via Invoice ID)
+    // ==========================================
+    if (cmd === ',accapi' || cmd === ',tolakapi') {
+        if (!isOwner) { await reply('Nn... Akses ditolak. Tangan di atas kepala! 🔫'); return true; }
+        const parts = body.split(/\s+/).filter(Boolean);
+        const invoiceId = parts[0] || '';
+        if (!invoiceId) {
+            await reply(
+                cmd === ',accapi'
+                    ? 'Format: *,accapi <invoice_id>*'
+                    : 'Format: *,tolakapi <invoice_id> [alasan]*'
+            );
+            return true;
+        }
+        const action = cmd === ',accapi' ? 'approve' : 'reject';
+        const reason = action === 'reject'
+            ? (body.slice(invoiceId.length).trim() || 'Dana tidak masuk / bukti tidak valid.')
+            : '';
+        const result = await callShirokoApiTopupAction({
+            invoiceId,
+            action,
+            actor: `wa_owner:${senderId}`,
+            reason
+        });
+        await reply(formatShirokoApiTopupReply(action, result, invoiceId, reason));
+        return true;
+    }
+
+    // ==========================================
     // ACC / TOLAK (Top-Up & Registrasi)
     // ==========================================
-    if (textLower === ',acc' || textLower.startsWith(',tolak')) {
+    if (textLower === ',acc' || textLower === ',tolak' || textLower.startsWith(',tolak ')) {
         if (!isOwner) { await reply('Nn... Akses ditolak. Tangan di atas kepala! 🔫'); return true; }
         if (!isQuoted) { await reply('Nn... Komandan harus membalas (reply) pesan laporan dari Shiroko.'); return true; }
 
@@ -399,7 +502,23 @@ async function handle(ctx) {
             if (approvalKey) state.processedApprovals.add(approvalKey);
         };
 
-        if (teksLaporan.includes('LAPORAN TRANSAKSI LOGISTIK')) {
+        if (teksLaporan.includes('LAPORAN TOP-UP SHIROKO API')) {
+            const matchInv = teksLaporan.match(/\*Invoice ID:\*\s*([A-Za-z0-9_-]{4,64})/);
+            if (!matchInv) { await reply('Nn... Invoice ID tidak ditemukan di laporan Shiroko API.'); return true; }
+            const invoiceId = matchInv[1].trim();
+            const action = isAcc ? 'approve' : 'reject';
+            const result = await callShirokoApiTopupAction({
+                invoiceId,
+                action,
+                actor: `wa_owner:${senderId}`,
+                reason: isAcc ? '' : alasanTolak
+            });
+            if (result.ok || result.status === 409) {
+                markProcessed();
+            }
+            await reply(formatShirokoApiTopupReply(action, result, invoiceId, isAcc ? '' : alasanTolak));
+            return true;
+        } else if (teksLaporan.includes('LAPORAN TRANSAKSI LOGISTIK')) {
             const matchId = teksLaporan.match(/\*ID Pembeli:\*\s*([^\n]+)/);
             if (!matchId) { await reply('Nn... Format laporan tidak dikenali.'); return true; }
             const targetJid = normalizeWhatsAppTargetJid(matchId[1].trim());

@@ -18,7 +18,7 @@ async function handle(ctx) {
             ? `🟢 *Status:* AKTIF${expiryText}`
             : `🔴 *Status:* NON-AKTIF`;
 
-        const teks = `👑 *LAYANAN SHIROKO PREMIUM* 👑\n\n${statusTeks}\n\nNn... Jadilah Sensei VIP untuk mendapatkan fitur eksklusif!\n\n💳 *Biaya:* Rp 15.000 / Bulan\n\n✨ *Keuntungan Premium:*\n1. Limit harian ekstra besar (300 token/hari)\n2. Akses ComfyUI saat server GPU sedang online\n3. Akses model Premium UnoRouter (biaya limit per request)\n4. Akses mode NSFW untuk visual Waifu, Pixiv, dan Gacha\n5. Fitur *,kepo* (melihat pesan yang baru dihapus di grup)\n\n_Catatan: ComfyUI bergantung pada status server GPU dan tidak selalu online._\n\nKetik:\n*,premium beli* -> Untuk mulai berlangganan.`;
+        const teks = `👑 *LAYANAN SHIROKO PREMIUM* 👑\n\n${statusTeks}\n\nNn... Jadilah Sensei VIP untuk mendapatkan fitur eksklusif!\n\n💳 *Biaya:* Rp 15.000 / Bulan\n\n✨ *Keuntungan Premium:*\n1. Limit harian ekstra besar (300 token/hari)\n2. Akses ComfyUI saat server GPU sedang online\n3. Akses model Premium UnoRouter (biaya limit per request)\n4. Akses mode NSFW untuk visual Waifu, Pixiv, dan Gacha\n5. Fitur *,kepo* (pesan dihapus) & *,rvo* / *,antiviewonce* (buka View Once ke grup atau DM sendiri)\n\n_Catatan: ComfyUI bergantung pada status server GPU dan tidak selalu online._\n\nKetik:\n*,premium beli* -> Untuk mulai berlangganan.`;
         
         await reply(teks);
         return true;

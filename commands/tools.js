@@ -8,6 +8,15 @@ const { cekDanPotongLimit, kembalikanLimit } = require('../config/db');
 const { transcribeAudio } = require('../services/ai/media.service');
 const toolsService = require('../services/tools.service');
 const { handleUserError } = require('../utils/error-handler');
+const AIProvider = require('../services/ai/AIProvider');
+const state = require('../config/state');
+const { isInteractiveEnabled, sendButtonsSafe } = require('../utils/interactive');
+const {
+    VIEW_ONCE_MEDIA_KEYS,
+    resolveUserDmJid,
+    parseDeliveryTarget,
+    sendViewOnceMedia
+} = require('../utils/viewonce');
 
 const userTempMail = new Map();
 
@@ -128,17 +137,95 @@ async function uploadMediaMultiHost(buffer, filename = 'file.bin') {
     throw lastErr || new Error('Semua server upload sedang sibuk');
 }
 
+async function deliverRvo({ sock, targetMode, from, userDmJid, mediaType, mediaNode, authorJid, msg, reply, downloadMediaBaileys }) {
+    const authorTag = `@${String(authorJid).split('@')[0]}`;
+    if (targetMode === 'dm') {
+        const caption = `👁️ *Pesan Sekali Lihat (View Once)*\n\n*Sumber:* Grup\n*Pengirim:* ${authorTag}\n*Caption Asli:* ${mediaNode?.caption || '-'}`;
+        await sendViewOnceMedia({
+            sock,
+            targetJid: userDmJid,
+            mediaType,
+            mediaNode,
+            caption,
+            headerText: caption,
+            mentions: [authorJid],
+            downloadMediaBaileys
+        });
+        await reply('✅ Nn... Media sekali lihat berhasil dikirim ke DM (Japri) kamu secara rahasia. 🤫');
+        return;
+    }
+
+    const caption = `👁️ *Pesan Sekali Lihat (View Once)*\n\n*Pengirim:* ${authorTag}\n*Caption Asli:* ${mediaNode?.caption || '-'}`;
+    await sendViewOnceMedia({
+        sock,
+        targetJid: from,
+        mediaType,
+        mediaNode,
+        caption,
+        mentions: [authorJid],
+        quoted: msg,
+        downloadMediaBaileys
+    });
+}
+
 async function handle(ctx) {
     const { sock, msg, from, senderId, textClean, isQuoted, quotedMsg, quotedType, reply, downloadMediaBaileys } = ctx;
+
+    const rvoSessionKey = `${from}:${senderId}`;
+    const pendingRvo = state.sesiRvo?.[rvoSessionKey];
+    if (pendingRvo) {
+        if (Date.now() > pendingRvo.expiresAt) {
+            if (pendingRvo.timer) clearTimeout(pendingRvo.timer);
+            delete state.sesiRvo[rvoSessionKey];
+        } else {
+            const choice = parseDeliveryTarget(textClean);
+            if (choice === 'cancel') {
+                if (pendingRvo.timer) clearTimeout(pendingRvo.timer);
+                delete state.sesiRvo[rvoSessionKey];
+                await reply('Nn... Permintaan *,rvo* dibatalkan.');
+                return true;
+            }
+            if (choice === 'group' || choice === 'dm') {
+                if (pendingRvo.timer) clearTimeout(pendingRvo.timer);
+                delete state.sesiRvo[rvoSessionKey];
+                await reply('Nn... Sedang mengekstraksi media sekali lihat... ⏳');
+                try {
+                    await deliverRvo({
+                        sock,
+                        targetMode: choice,
+                        from: pendingRvo.from,
+                        userDmJid: pendingRvo.userDmJid,
+                        mediaType: pendingRvo.mediaType,
+                        mediaNode: pendingRvo.mediaNode,
+                        authorJid: pendingRvo.authorJid,
+                        msg: pendingRvo.msg,
+                        reply,
+                        downloadMediaBaileys: pendingRvo.downloadMediaBaileys
+                    });
+                } catch (error) {
+                    console.error('[RVO] Error:', error.message);
+                    await reply('Nn... Gagal membuka media sekali lihat (mungkin file sudah kedaluwarsa atau dihapus dari server WhatsApp).');
+                }
+                return true;
+            }
+        }
+    }
 
     const parts = textClean.trim().split(/\s+/);
     const command = parts[0].toLowerCase();
     const args = parts.slice(1);
 
     // ==========================================
-    // 1. READ VIEW ONCE (,rvo)
+    // 1. READ VIEW ONCE (,rvo) — Khusus VIP Premium
     // ==========================================
     if ([',rvo', ',readviewonce', ',readvo', ',readview'].includes(command)) {
+        const premiumIdentity = ctx.callTarget ? `${ctx.callTarget}@s.whatsapp.net` : null;
+        const isPremium = Boolean(ctx.isOwner) || AIProvider.hasActivePremium(senderId, premiumIdentity);
+        if (!isPremium) {
+            await reply('❌ Nn... Fitur *,rvo* (Read View Once) dikunci secara eksklusif untuk pengguna *VIP Premium*.\n\nKetik *,premium* untuk berlangganan.');
+            return true;
+        }
+
         if (!isQuoted) {
             await reply('Nn... Balas (reply) pesan sekali lihat (View Once) dengan *,rvo* untuk membukanya.');
             return true;
@@ -151,9 +238,9 @@ async function handle(ctx) {
             'viewOnceMessageV3',
             'viewOnceMessageV3Extension'
         ].includes(quotedType);
-        const isMedia = ['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage'].includes(quotedType);
+        const isMedia = VIEW_ONCE_MEDIA_KEYS.includes(quotedType);
         if (!isMedia && !isEmptyViewOnce) {
-            await reply('Nn... Pesan yang di-reply bukan media (foto, video, atau voice note).');
+            await reply('Nn... Pesan yang di-reply bukan media (foto, video, voice note, dokumen, atau stiker).');
             return true;
         }
 
@@ -172,29 +259,76 @@ async function handle(ctx) {
             return true;
         }
 
+        const authorJid = ctx.quotedParticipant || senderId;
+        const userDmJid = resolveUserDmJid(senderId, ctx.callTarget);
+        const explicitTarget = parseDeliveryTarget(args[0]);
+
+        if (ctx.isGroup && (!explicitTarget || explicitTarget === 'cancel')) {
+            if (state.sesiRvo[rvoSessionKey]?.timer) {
+                clearTimeout(state.sesiRvo[rvoSessionKey].timer);
+            }
+            const timer = setTimeout(() => {
+                delete state.sesiRvo[rvoSessionKey];
+            }, 60000);
+            if (typeof timer.unref === 'function') timer.unref();
+
+            state.sesiRvo[rvoSessionKey] = {
+                from,
+                senderId,
+                userDmJid,
+                mediaType: quotedType,
+                mediaNode: mediaObj,
+                authorJid,
+                msg,
+                downloadMediaBaileys,
+                expiresAt: Date.now() + 60000,
+                timer
+            };
+
+            const promptText = [
+                '👁️ *Pilih Tujuan Kirim View Once (,rvo)*',
+                '',
+                '1. *Grup ini* — balas `1` atau `grup`',
+                '2. *DM pribadi kamu* — balas `2` atau `dm`',
+                '0. *Batal* — balas `batal`',
+                '',
+                '_Tips cepat: langsung ketik `,rvo grup` atau `,rvo dm`._'
+            ].join('\n');
+
+            if (isInteractiveEnabled() && typeof sock?.sendMessage === 'function') {
+                await sendButtonsSafe(sock, from, {
+                    title: '👁️ Pilih Tujuan View Once',
+                    text: 'Mau dikirim ke grup ini atau langsung ke DM pribadimu?',
+                    footer: 'Berlaku 60 detik • atau pakai ,rvo grup / ,rvo dm',
+                    buttons: [
+                        { id: 'rvo_pick_group', text: '1. Kirim di Grup Ini' },
+                        { id: 'rvo_pick_dm', text: '2. Kirim ke DM Sendiri' },
+                        { id: 'rvo_pick_cancel', text: 'Batal' }
+                    ],
+                    quoted: msg,
+                    fallbackText: promptText
+                });
+            } else {
+                await reply(promptText);
+            }
+            return true;
+        }
+
+        const targetMode = ctx.isGroup ? explicitTarget : 'group';
         await reply('Nn... Sedang mengekstraksi media sekali lihat... ⏳');
         try {
-            const mediaType = quotedType === 'imageMessage'
-                ? 'image'
-                : (quotedType === 'videoMessage' || quotedType === 'ptvMessage')
-                    ? 'video'
-                    : 'audio';
-            const buffer = await downloadMediaBaileys(mediaObj, mediaType);
-
-            const authorJid = ctx.quotedParticipant || senderId;
-            const caption = `👁️ *Pesan Sekali Lihat (View Once)*\n\n*Pengirim:* @${String(authorJid).split('@')[0]}\n*Caption Asli:* ${mediaObj?.caption || '-'}`;
-
-            if (mediaType === 'image') {
-                await sock.sendMessage(from, { image: buffer, caption, mentions: [authorJid] }, { quoted: msg });
-            } else if (mediaType === 'video') {
-                await sock.sendMessage(from, { video: buffer, caption, mentions: [authorJid] }, { quoted: msg });
-            } else if (mediaType === 'audio') {
-                await sock.sendMessage(from, {
-                    audio: buffer,
-                    mimetype: mediaObj?.mimetype || 'audio/mp4',
-                    ptt: Boolean(mediaObj?.ptt)
-                }, { quoted: msg });
-            }
+            await deliverRvo({
+                sock,
+                targetMode,
+                from,
+                userDmJid,
+                mediaType: quotedType,
+                mediaNode: mediaObj,
+                authorJid,
+                msg,
+                reply,
+                downloadMediaBaileys
+            });
         } catch (error) {
             console.error('[RVO] Error:', error.message);
             await reply('Nn... Gagal membuka media sekali lihat (mungkin file sudah kedaluwarsa atau dihapus dari server WhatsApp).');

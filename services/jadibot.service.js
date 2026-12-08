@@ -9,7 +9,7 @@ const {
     hasActiveJadibotLicense,
     updateJadibotMetadata
 } = require('../config/db');
-const { resolveWaDeviceConfig } = require('../utils/wa-device');
+const { resolveJadibotDeviceConfig } = require('../utils/wa-device');
 
 const jadibotSockets = new Map();
 
@@ -52,7 +52,7 @@ async function startJadibot(sessionName, phoneNumber, replyFn) {
         ? waWebResult
         : await fetchLatestBaileysVersion();
 
-    const deviceConfig = resolveWaDeviceConfig();
+    const deviceConfig = resolveJadibotDeviceConfig();
     const sock = makeWASocket({
         version,
         auth: state,

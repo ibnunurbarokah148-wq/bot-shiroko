@@ -1,7 +1,12 @@
 // ==========================================
 // CACHE LOKAL (GHOST MODE / SNIPE)
 // Menyimpan riwayat pesan per grup secara temporer (RAM)
+// & cache View Once persisten ke disk
 // ==========================================
+const fs = require('fs');
+const path = require('path');
+
+const VIEW_ONCE_CACHE_FILE = path.join(__dirname, '..', 'data', 'viewonce-cache.json');
 
 const messageCache = {};
 const deletedMessages = {}; // groupId -> deletedMsgObj
@@ -28,8 +33,130 @@ const VIEW_ONCE_KEPT_FIELDS = [
     'seconds',
     'width',
     'height',
-    'viewOnce'
+    'viewOnce',
+    'fileName',
+    'title',
+    'pageCount',
+    'isAnimated',
+    'isLottie',
+    'waveform'
 ];
+
+let persistTimer = null;
+
+function serializeValue(val) {
+    if (val === null || val === undefined) return val;
+    if (Buffer.isBuffer(val) || ArrayBuffer.isView(val)) {
+        return { __b64: Buffer.from(val.buffer, val.byteOffset, val.byteLength).toString('base64') };
+    }
+    if (typeof val === 'object' && typeof val.toNumber === 'function') {
+        return val.toNumber();
+    }
+    if (
+        typeof val === 'object' &&
+        !Array.isArray(val) &&
+        typeof val.low === 'number' &&
+        typeof val.high === 'number' &&
+        ('unsigned' in val || Object.keys(val).length <= 3)
+    ) {
+        return val.unsigned
+            ? ((val.high >>> 0) * 0x100000000) + (val.low >>> 0)
+            : (val.high * 0x100000000) + (val.low >>> 0);
+    }
+    if (Array.isArray(val)) return val.map(serializeValue);
+    if (typeof val === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(val)) {
+            if (v !== undefined) out[k] = serializeValue(v);
+        }
+        return out;
+    }
+    return val;
+}
+
+function deserializeValue(val) {
+    if (val === null || val === undefined || typeof val !== 'object') return val;
+    if (typeof val.__b64 === 'string' && Object.keys(val).length === 1) {
+        return Buffer.from(val.__b64, 'base64');
+    }
+    if (Array.isArray(val)) return val.map(deserializeValue);
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+        out[k] = deserializeValue(v);
+    }
+    return out;
+}
+
+function flushViewOnceCacheSync(filePath = VIEW_ONCE_CACHE_FILE) {
+    if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+    }
+    try {
+        const dir = path.dirname(filePath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        const payload = {
+            version: 1,
+            savedAt: Date.now(),
+            entries: Array.from(viewOnceCache.entries()).map(([id, entry]) => [id, serializeValue(entry)]),
+            unavailable: Array.from(viewOnceUnavailable.entries())
+        };
+        const tmpPath = `${filePath}.tmp`;
+        fs.writeFileSync(tmpPath, JSON.stringify(payload), 'utf8');
+        fs.renameSync(tmpPath, filePath);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function scheduleViewOncePersist(filePath = VIEW_ONCE_CACHE_FILE) {
+    if (persistTimer) return;
+    persistTimer = setTimeout(() => {
+        persistTimer = null;
+        flushViewOnceCacheSync(filePath);
+    }, 500);
+    if (typeof persistTimer.unref === 'function') {
+        persistTimer.unref();
+    }
+}
+
+function loadViewOnceCacheSync(filePath = VIEW_ONCE_CACHE_FILE, now = Date.now()) {
+    try {
+        if (!fs.existsSync(filePath)) return false;
+        const raw = fs.readFileSync(filePath, 'utf8');
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.entries)) {
+            for (const item of parsed.entries) {
+                if (!Array.isArray(item) || item.length < 2) continue;
+                const [id, rawEntry] = item;
+                if (!id || !rawEntry) continue;
+                const entry = deserializeValue(rawEntry);
+                if (entry.cachedAt && now - entry.cachedAt > VIEW_ONCE_CACHE_TTL) continue;
+                viewOnceCache.set(id, entry);
+            }
+        }
+        if (Array.isArray(parsed?.unavailable)) {
+            for (const item of parsed.unavailable) {
+                if (!Array.isArray(item) || item.length < 2) continue;
+                const [id, ts] = item;
+                if (!id || typeof ts !== 'number') continue;
+                if (now - ts > VIEW_ONCE_CACHE_TTL) continue;
+                if (!viewOnceCache.has(id)) {
+                    viewOnceUnavailable.set(id, ts);
+                }
+            }
+        }
+        pruneMapByTtlAndSize(viewOnceCache, VIEW_ONCE_CACHE_TTL, MAX_VIEW_ONCE_CACHE, now);
+        pruneMapByTtlAndSize(viewOnceUnavailable, VIEW_ONCE_CACHE_TTL, MAX_VIEW_ONCE_UNAVAILABLE, now);
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 function getAlbumParentId(message) {
     const visited = new Set();
@@ -161,6 +288,7 @@ function cacheViewOnceMessage(msgObj, mediaType, mediaNode, now = Date.now()) {
     });
     viewOnceUnavailable.delete(id);
     pruneMapByTtlAndSize(viewOnceCache, VIEW_ONCE_CACHE_TTL, MAX_VIEW_ONCE_CACHE, now);
+    scheduleViewOncePersist();
     return true;
 }
 
@@ -170,6 +298,7 @@ function getViewOnceFromCache(messageId, chatJids = [], now = Date.now()) {
     if (!entry) return null;
     if (now - entry.cachedAt > VIEW_ONCE_CACHE_TTL) {
         viewOnceCache.delete(messageId);
+        scheduleViewOncePersist();
         return null;
     }
     const wanted = (Array.isArray(chatJids) ? chatJids : [chatJids]).filter(Boolean);
@@ -190,6 +319,7 @@ function markViewOnceUnavailable(messageId, now = Date.now()) {
     viewOnceUnavailable.delete(messageId);
     viewOnceUnavailable.set(messageId, now);
     pruneMapByTtlAndSize(viewOnceUnavailable, VIEW_ONCE_CACHE_TTL, MAX_VIEW_ONCE_UNAVAILABLE, now);
+    scheduleViewOncePersist();
     return true;
 }
 
@@ -199,10 +329,14 @@ function isViewOnceUnavailable(messageId, now = Date.now()) {
     if (!ts) return false;
     if (now - ts > VIEW_ONCE_CACHE_TTL) {
         viewOnceUnavailable.delete(messageId);
+        scheduleViewOncePersist();
         return false;
     }
     return true;
 }
+
+// Muat cache View Once dari disk saat startup
+loadViewOnceCacheSync();
 
 module.exports = {
     cacheMessage,
@@ -215,5 +349,10 @@ module.exports = {
     cacheViewOnceMessage,
     getViewOnceFromCache,
     markViewOnceUnavailable,
-    isViewOnceUnavailable
+    isViewOnceUnavailable,
+    flushViewOnceCacheSync,
+    loadViewOnceCacheSync,
+    serializeValue,
+    deserializeValue,
+    VIEW_ONCE_CACHE_FILE
 };
