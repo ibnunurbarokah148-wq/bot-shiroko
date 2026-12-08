@@ -6,7 +6,7 @@ require('dotenv').config();
 require('./scripts/apply-baileys-android-patch').applyBaileysAndroidPatch({ silent: true });
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore, fetchLatestBaileysVersion, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 require('./utils/proto-patch').patchSoundStickerProto();
-const { resolveWaDeviceConfig, inspectSessionDeviceMode, recordSessionDeviceMode } = require('./utils/wa-device');
+const { resolveWaDeviceConfig, resolveWaLoginBrowser, inspectSessionDeviceMode, recordSessionDeviceMode } = require('./utils/wa-device');
 const pino = require('pino');
 const cron = require('node-cron');
 const express = require('express');
@@ -86,6 +86,11 @@ async function startBot() {
         }
 
         const { state: authState, saveCreds } = await useMultiFileAuthState(sessionDir);
+        const isAlreadyLinked = Boolean(
+            authState.creds?.registered ||
+            (authState.creds?.me?.id && authState.creds?.account)
+        );
+        const socketBrowser = resolveWaLoginBrowser(deviceConfig, isAlreadyLinked);
 
         // Fetch latest WA Web version langsung dari web.whatsapp.com untuk mencegah error 405 (Method Not Allowed).
         // Fallback ke fetchLatestBaileysVersion() jika gagal, dan jangan biarkan request versi menahan startup tanpa batas.
@@ -113,7 +118,7 @@ async function startBot() {
         } catch (error) {
             console.warn(`[WA] Gagal mengambil versi terbaru (${error.message}), menggunakan fallback v${fallbackVersion.join('.')}.`);
         }
-        console.log(`[WA] Menggunakan WA v${version.join('.')}, isLatest: ${isLatest}, deviceMode: ${deviceConfig.mode} (${deviceConfig.browser.join(' / ')})`);
+        console.log(`[WA] Menggunakan WA v${version.join('.')}, isLatest: ${isLatest}, deviceMode: ${deviceConfig.mode} (${socketBrowser.join(' / ')})`);
 
         const sock = makeWASocket({
             version,
@@ -123,7 +128,7 @@ async function startBot() {
             },
             printQRInTerminal: false,
             logger: pino({ level: process.env.WA_LOG_LEVEL || 'error' }),
-            browser: deviceConfig.browser
+            browser: socketBrowser
         });
         activeSocket = sock;
         whatsappConnectionStatus = 'CONNECTING';

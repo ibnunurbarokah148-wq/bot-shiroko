@@ -452,7 +452,7 @@ const { dbTodos } = require('../config/db');
         loadViewOnceCacheSync
     } = require('../config/cache');
     const { isViewOnceMessage, isViewOnceUnavailableStub } = require('../handlers/message');
-    const { resolveWaDeviceConfig, resolveJadibotDeviceConfig } = require('../utils/wa-device');
+    const { resolveWaDeviceConfig, resolveJadibotDeviceConfig, resolveWaLoginBrowser } = require('../utils/wa-device');
     const { patchSocketFile } = require('../scripts/apply-baileys-android-patch');
     const { resolveOwnerDmJid, resolveUserDmJid, parseDeliveryTarget, buildCleanRelayContent, sendViewOnceMedia } = require('../utils/viewonce');
 
@@ -460,6 +460,10 @@ const { dbTodos } = require('../config/db');
     assert.deepStrictEqual(resolveWaDeviceConfig({ WA_DEVICE_MODE: 'android' }).browser, ['Chrome', 'Android', ''], 'WA_DEVICE_MODE=android harus memakai identitas Android companion');
     assert.strictEqual(resolveJadibotDeviceConfig({ WA_DEVICE_MODE: 'android' }).mode, 'web', 'Jadibot harus tetap terkunci di mode web meski WA_DEVICE_MODE=android');
     assert.strictEqual(resolveJadibotDeviceConfig({ WA_JADIBOT_DEVICE_MODE: 'android' }).mode, 'android', 'WA_JADIBOT_DEVICE_MODE=android dapat mengoverride mode Jadibot secara terpisah');
+    const androidCfg = resolveWaDeviceConfig({ WA_DEVICE_MODE: 'android' });
+    assert.deepStrictEqual(resolveWaLoginBrowser(androidCfg, false), ['Chrome', 'Android', ''], 'Saat belum tertaut, mode Android harus memakai identitas Android untuk pairing');
+    assert.deepStrictEqual(resolveWaLoginBrowser(androidCfg, true), ['Mac OS', 'Chrome', '10.15.7'], 'Pasca-pairing mode Android default harus memakai Mac OS / Chrome agar bebas 401');
+    assert.deepStrictEqual(resolveWaLoginBrowser(androidCfg, true, { WA_LOGIN_PLATFORM: 'web' }), ['Ubuntu', 'Chrome', '20.0.04'], 'WA_LOGIN_PLATFORM=web harus memakai identitas Ubuntu Chrome');
 
     assert.strictEqual(
         resolveOwnerDmJid(['6281298793016', '181488624615651']),
