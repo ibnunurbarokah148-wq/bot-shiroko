@@ -8,6 +8,7 @@ const {
 const { startJadibot, stopJadibot, isJadibotRunning } = require('../services/jadibot.service');
 const { ID_OWNER, JATAH_HARIAN_JADIBOT } = require('../config/constants');
 const state = require('../config/state');
+const paymentService = require('../services/payment.service');
 
 function isOwnerId(senderId, callTarget = null) {
     const coreSender = getCoreNumber(senderId);
@@ -113,14 +114,48 @@ async function handle(ctx) {
             await reply('Nn... Sensei masih memiliki masa aktif Jadibot. Silakan langsung ketik *,jadibot [nomormu]* atau *,jadibot status*.');
             return true;
         }
+        if (!paymentService.isQrisPaymentAvailable()) {
+            await reply('⚠️ Pembayaran QRIS belum dikonfigurasi oleh Owner.');
+            return true;
+        }
 
-        state.sesiJadibot[senderId] = true;
         try {
-            const { sendDynamicQris } = require('../utils/qris');
-            let teks = `Nn... Silakan scan QRIS di atas sebesar *Rp 20.000* untuk sewa Jadibot 30 Hari (+ bonus limit khusus bot *${JATAH_HARIAN_JADIBOT} token/hari*).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
-            await sendDynamicQris({ sock, from, amount: 20000, caption: teks });
+            const { invoice, qrImageBuffer, qrUrl, dynamicQris } = await paymentService.createPaymentInvoiceAsync({
+                userId: senderId,
+                chatId: from,
+                type: 'jadibot',
+                payload: { days: 30 },
+                baseAmount: 20000,
+                description: 'Lisensi Jadibot Shiroko 30 Hari'
+            });
+
+            if (invoice.provider === 'buatqris') {
+                delete state.sesiJadibot[senderId];
+            } else {
+                state.sesiJadibot[senderId] = true;
+            }
+
+            const teks =
+                `🤖 *SEWA LISENSI JADIBOT 30 HARI*\n(+ Bonus limit khusus bot *${JATAH_HARIAN_JADIBOT} token/hari*)\n\n` +
+                paymentService.formatInvoiceCaptionBlock(invoice, {
+                    autoVerifyNote: '⚡ Lisensi Jadibot akan *otomatis aktif* setelah transfer sesuai nominal persis.',
+                    manualNote: 'Jika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.'
+                });
+
+            await paymentService.sendInvoiceQrisMessage({
+                sock,
+                from,
+                msg: ctx.msg,
+                invoice,
+                qrImageBuffer,
+                qrUrl,
+                dynamicQris,
+                title: 'Lisensi Jadibot 30 Hari',
+                subtitle: `Bonus ${JATAH_HARIAN_JADIBOT} Token/Hari`,
+                caption: teks
+            });
         } catch (err) {
-            console.error('Error generating dynamic QRIS for Jadibot:', err.message);
+            console.error('Error generating QRIS for Jadibot:', err.message);
             await reply('Nn... Terjadi kegagalan saat membuat kode QRIS otomatis. Silakan lapor ke Komandan.');
         }
         return true;

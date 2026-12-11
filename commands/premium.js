@@ -1,6 +1,6 @@
 const { dbPremium } = require('../config/db');
 const state = require('../config/state');
-const { sendDynamicQris } = require('../utils/qris');
+const paymentService = require('../services/payment.service');
 const AIProvider = require('../services/ai/AIProvider');
 
 async function handle(ctx) {
@@ -25,12 +25,47 @@ async function handle(ctx) {
     }
 
     if ([',premium beli'].includes(textLower)) {
-        state.sesiPremium[senderId] = true;
+        if (!paymentService.isQrisPaymentAvailable()) {
+            await reply('⚠️ Pembayaran QRIS belum dikonfigurasi oleh Owner.');
+            return true;
+        }
         try {
-            let teks = `Nn... Silakan scan QRIS di atas sebesar *Rp 15.000* untuk berlangganan Premium 1 Bulan (nominal akan otomatis terkunci saat di-scan).\n\nJika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.`;
-            await sendDynamicQris({ sock, from, amount: 15000, caption: teks });
+            const { invoice, qrImageBuffer, qrUrl, dynamicQris } = await paymentService.createPaymentInvoiceAsync({
+                userId: senderId,
+                chatId: from,
+                type: 'premium',
+                payload: { days: 30 },
+                baseAmount: 15000,
+                description: 'Shiroko VIP Premium 30 Hari'
+            });
+
+            if (invoice.provider === 'buatqris') {
+                delete state.sesiPremium[senderId];
+            } else {
+                state.sesiPremium[senderId] = true;
+            }
+
+            const teks =
+                `👑 *PEMBELIAN SHIROKO VIP PREMIUM (30 HARI)*\n\n` +
+                paymentService.formatInvoiceCaptionBlock(invoice, {
+                    autoVerifyNote: '⚡ Status VIP Premium akan *otomatis aktif* setelah transfer sesuai nominal persis.',
+                    manualNote: 'Jika sudah melakukan pembayaran, kirim/reply screenshot struk pembayaran dengan caption *,bukti*.'
+                });
+
+            await paymentService.sendInvoiceQrisMessage({
+                sock,
+                from,
+                msg: ctx.msg,
+                invoice,
+                qrImageBuffer,
+                qrUrl,
+                dynamicQris,
+                title: 'VIP Premium 30 Hari',
+                subtitle: 'Akses Eksklusif Shiroko',
+                caption: teks
+            });
         } catch (err) {
-            console.error('Error generating dynamic QRIS for Premium:', err.message);
+            console.error('Error generating QRIS for Premium:', err.message);
             await reply('Nn... Terjadi kegagalan saat membuat kode QRIS otomatis. Silakan lapor ke Komandan.');
         }
         return true;

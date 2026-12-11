@@ -29,6 +29,7 @@ const autoBio = require('./services/auto-bio.service');
 const bmkgWatcher = require('./services/bmkg-watcher.service');
 const groupService = require('./services/group.service');
 const paymentService = require('./services/payment.service');
+const buatqrisService = require('./services/buatqris.service');
 const sewaService = require('./services/sewa.service');
 const birthdayService = require('./services/birthday.service');
 const commandCatalog = require('./config/command-catalog');
@@ -304,18 +305,6 @@ cron.schedule('0 7 * * *', () => {
 // EXPRESS API (Laporan Minecraft / Webhook)
 // Dijalankan SEKALI di luar startBot()
 // ==========================================
-const app = express();
-// Jangan biarkan satu request besar menghabiskan memory process gabungan.
-// Khusus /api/shiroko-topup-notify diizinkan lebih besar untuk gambar bukti transfer base64.
-const defaultJsonParser = express.json({ limit: process.env.API_JSON_LIMIT || '256kb' });
-const topupProofJsonParser = express.json({ limit: process.env.TOPUP_JSON_LIMIT || '15mb' });
-app.use((req, res, next) => {
-    if (req.path === '/api/shiroko-topup-notify') {
-        return topupProofJsonParser(req, res, next);
-    }
-    return defaultJsonParser(req, res, next);
-});
-
 const crypto = require('crypto');
 
 function getAllowedApiSecrets() {
@@ -352,6 +341,61 @@ function requireApiKey(req, res) {
     }
     return true;
 }
+
+const app = express();
+
+// Webhook BuatQris (direct HMAC via raw body ATAU relay internal dari shiroko-api via x-api-key).
+// Didaftarkan sebelum JSON body parser agar raw body HMAC tidak termodifikasi.
+app.post('/api/payment/buatqris-webhook', express.raw({ type: '*/*', limit: '256kb' }), async (req, res) => {
+    const rawBody = Buffer.isBuffer(req.body)
+        ? req.body
+        : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}), 'utf8');
+
+    const signature = req.get('X-BuatQris-Signature') || '';
+    const hmacValid = signature
+        ? buatqrisService.verifyWebhookSignature(rawBody, signature, process.env.BUATQRIS_SIGNING_SECRET)
+        : false;
+    const apiKeyValid = isValidApiKey(req.headers['x-api-key']);
+
+    if (!hmacValid && !apiKeyValid) {
+        return res.status(401).json({ status: 'error', message: 'Unauthorized.' });
+    }
+
+    let payload;
+    try {
+        payload = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+        return res.status(400).json({ status: 'error', message: 'Invalid JSON.' });
+    }
+
+    try {
+        const result = await paymentService.handleBuatQrisWebhook(payload, getSocket());
+        if (result.ignored || result.ok || String(result.reason || '').startsWith('already_')) {
+            return res.status(200).json({
+                status: 'ok',
+                invoiceId: result.invoice?.id || null,
+                reason: result.reason || null
+            });
+        }
+        if (result.reason === 'not_found') {
+            return res.status(404).json({ status: 'error', reason: 'not_found' });
+        }
+        return res.status(200).json({ status: 'ignored', reason: result.reason || null });
+    } catch (err) {
+        return res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+// Jangan biarkan satu request besar menghabiskan memory process gabungan.
+// Khusus /api/shiroko-topup-notify diizinkan lebih besar untuk gambar bukti transfer base64.
+const defaultJsonParser = express.json({ limit: process.env.API_JSON_LIMIT || '256kb' });
+const topupProofJsonParser = express.json({ limit: process.env.TOPUP_JSON_LIMIT || '15mb' });
+app.use((req, res, next) => {
+    if (req.path === '/api/shiroko-topup-notify') {
+        return topupProofJsonParser(req, res, next);
+    }
+    return defaultJsonParser(req, res, next);
+});
 
 app.get('/', (req, res) => {
     res.send('🐺 Bot Shiroko aktif.');

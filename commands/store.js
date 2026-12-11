@@ -224,29 +224,34 @@ async function handle(ctx) {
             return true;
         }
 
-        if (process.env.STATIC_QRIS && total > 0) {
+        if (paymentService.isQrisPaymentAvailable() && total > 0) {
             try {
-                const { invoice, dynamicQris } = paymentService.createInvoice({
+                const { invoice, qrImageBuffer, qrUrl, dynamicQris } = await paymentService.createPaymentInvoiceAsync({
                     userId: senderId,
                     chatId: from,
                     type: 'autoorder',
                     payload: { scope: storeScope, code, qty },
-                    baseAmount: total
+                    baseAmount: total,
+                    description: `Auto-Order ${prod.name} (x${qty})`
                 });
-                const cardBuffer = await paymentService.renderQrisCardBuffer({
-                    qrisString: dynamicQris,
+                const caption =
+                    `🛒 *INVOICE AUTO-ORDER*\nSaldo tidak cukup (saldo: Rp ${currentSaldo.toLocaleString('id-ID')}).\n` +
+                    `📦 *Produk:* ${prod.name} (x${qty})\n\n` +
+                    paymentService.formatInvoiceCaptionBlock(invoice, {
+                        manualNote: `Kirim bukti ke Owner dengan menyebutkan Invoice \`${invoice.id}\`.`
+                    });
+                await paymentService.sendInvoiceQrisMessage({
+                    sock,
+                    from,
+                    msg: ctx.msg,
+                    invoice,
+                    qrImageBuffer,
+                    qrUrl,
+                    dynamicQris,
                     title: `${prod.name} (x${qty})`,
                     subtitle: `Auto-Order Toko (${code})`,
-                    baseAmount: invoice.baseAmount,
-                    uniqueCode: invoice.uniqueCode,
-                    totalAmount: invoice.totalAmount,
-                    invoiceId: invoice.id,
-                    expiresAt: invoice.expiresAt
+                    caption
                 });
-                await sock.sendMessage(from, {
-                    image: cardBuffer,
-                    caption: `🛒 *INVOICE AUTO-ORDER*\nSaldo tidak cukup (saldo: Rp ${currentSaldo.toLocaleString('id-ID')}).\n🧾 Invoice: \`${invoice.id}\`\n💳 Total QRIS: *Rp ${invoice.totalAmount.toLocaleString('id-ID')}*`
-                }, { quoted: ctx.msg });
                 return true;
             } catch {}
         }
