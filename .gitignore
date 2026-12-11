@@ -30,3 +30,4 @@ ecosystem.config.js
 call-service/wa-voip.db*
 call-service/pairing-qr.png
 call-service/call-service
+plugins/maker/fakefb-fonts/

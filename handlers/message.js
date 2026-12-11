@@ -235,6 +235,7 @@ const aiStyle = require('../commands/ai-style');
 const audio = require('../commands/audio');
 const islamic = require('../commands/islamic');
 const canvas = require('../commands/canvas');
+const makerPlugins = require('../commands/maker-plugins');
 const social = require('../commands/social');
 const store = require('../commands/store');
 const data = require('../commands/data');
@@ -1226,6 +1227,7 @@ function registerMessageHandler(sock, jadibotOption = false) {
             if (await stalker.handle(ctx)) return;
             if (await islamic.handle(ctx)) return;
             if (await canvas.handle(ctx)) return;
+            if (await makerPlugins.handle(ctx)) return;
             if (await anime.handle(ctx)) return;
             if (await aiStyle.handle(ctx)) return;
             if (await media.handle(ctx)) return;
