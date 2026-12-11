@@ -113,6 +113,10 @@ async function prosesAntrianGambar() {
                 const pesanan = antrianGambar.shift();
                 const { senderId, msg, from, promptMentah, reply } = pesanan;
                 try {
+                    if (typeof pesanan.onError === 'function') {
+                        await pesanan.onError(new Error('Mesin Vast.ai gagal merespons setelah menunggu lama.'));
+                        continue;
+                    }
                     if (pesanan.isDiscord) {
                         await reply('⚠️ *Mesin Vast.ai gagal merespons setelah menunggu lama.*\nNn... Silakan coba lagi atau gunakan mesin Arisu SDXL.');
                     } else {
@@ -140,7 +144,9 @@ async function prosesAntrianGambar() {
         const { from, msg, promptMentah, senderId, reply } = pesanan;
 
         try {
-            await reply('Nn... Giliran Sensei tiba. Mengirimkan data ke mesin RTX lokal...');
+            if (!pesanan.silentQueueReply) {
+                await reply('Nn... Giliran Sensei tiba. Mengirimkan data ke mesin RTX lokal...');
+            }
 
             const workflow = JSON.parse(fs.readFileSync('./Workflow gacor.json', 'utf-8'));
 
@@ -243,14 +249,18 @@ async function prosesAntrianGambar() {
             const imgBuffer = Buffer.from(imgRes.data);
 
             // Kirim pesan sesuai platform
-            const caption = `🎨 *Ide Sensei:* ${promptMentah}\n✨ *Mesin:* ComfyUI (Vast.ai RTX)\n\nNn... Render berhasil diselesaikan! 🐺✨`;
-            if (pesanan.isDiscord && pesanan.sendImage) {
-                await pesanan.sendImage(imgBuffer, caption);
+            if (typeof pesanan.onSuccess === 'function') {
+                await pesanan.onSuccess(imgBuffer);
             } else {
-                await getSocket().sendMessage(from, {
-                    image: imgBuffer,
-                    caption: caption
-                }, { quoted: msg });
+                const caption = `🎨 *Ide Sensei:* ${promptMentah}\n✨ *Mesin:* ComfyUI (Vast.ai RTX)\n\nNn... Render berhasil diselesaikan! 🐺✨`;
+                if (pesanan.isDiscord && pesanan.sendImage) {
+                    await pesanan.sendImage(imgBuffer, caption);
+                } else {
+                    await getSocket().sendMessage(from, {
+                        image: imgBuffer,
+                        caption: caption
+                    }, { quoted: msg });
+                }
             }
             
             const { incrementStat } = require('../config/database');
@@ -258,6 +268,15 @@ async function prosesAntrianGambar() {
 
 
         } catch (error) {
+            if (typeof pesanan.onError === 'function') {
+                try {
+                    await pesanan.onError(error);
+                } catch (cbErr) {
+                    console.error("🚨 ERROR COMFYUI ONERROR CALLBACK:", cbErr.message);
+                }
+                await new Promise(r => setTimeout(r, 3000));
+                continue;
+            }
             // Fallback interaktif ke ArisuSoft jika ComfyUI mati / tidak terhubung atau butuh otentikasi
             const errMsg = error.message ? error.message.toLowerCase() : '';
             const isAxiosOrNetwork = error.isAxiosError || errMsg.includes('econnrefused') || errMsg.includes('status code') || errMsg.includes('timeout') || errMsg.includes('401');

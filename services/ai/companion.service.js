@@ -1,5 +1,6 @@
 const AIProvider = require('./AIProvider');
 const appearanceState = require('./appearance.state');
+const imageHub = require('./image-hub.service');
 const pixaiService = require('../pixai.service');
 const { cekDanPotongLimit, kembalikanLimit } = require('../../config/db');
 const { getShirokoSystemPrompt } = require('./prompts');
@@ -260,8 +261,15 @@ function createUnoRouterToolExecutor(ctx) {
                 return { ok: false, error: 'Render tidak diizinkan untuk intent ini.' };
             }
             const appearance = appearanceState.getAppearance(senderId);
-            const queued = await renderAndSendCharacter({ ...ctx, provider: 'unorouter' }, appearance, args.reason || ctx.textClean);
-            return { ok: queued, status: queued ? 'image_queued' : 'image_not_queued', reason: args.reason || null };
+            const activeRoute = imageHub.resolveTargetRoute(senderId, {});
+            const rendered = await renderAndSendCharacter({ ...ctx, provider: 'unorouter' }, appearance, args.reason || ctx.textClean);
+            const isQueuedProvider = activeRoute.provider === 'comfyui' || activeRoute.provider === 'pixai';
+            return {
+                ok: rendered,
+                status: rendered ? (isQueuedProvider ? 'image_queued' : 'image_sent') : 'image_failed',
+                model: activeRoute.label,
+                reason: args.reason || null
+            };
         }
         if (name === 'update_mood') {
             if (!isOwner) return { ok: false, error: 'Mood state hanya tersedia untuk owner.' };
@@ -522,26 +530,49 @@ async function generateShirokoRoleplayReply(promptContext, senderId, isOwner, us
 }
 
 /**
- * Render Karakter Shiroko via PixAI + Kirim Gambar + Balasan Roleplay Natural
+ * Render Karakter Shiroko sesuai model ,setimgmodel user (Image Hub) + Kirim Gambar + Balasan Roleplay Natural
  */
 async function renderAndSendCharacter(ctx, appearanceData, sceneContextText, renderPrompt = '') {
-    const { sock, from, msg, senderId, isOwner, reply, userMode, provider } = ctx;
+    const { sock, from, msg, senderId, callTarget, isOwner, reply, userMode } = ctx;
+    const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
+    const isPremium = AIProvider.hasActivePremium(senderId, premiumIdentity);
+    const route = imageHub.resolveTargetRoute(senderId, {});
+    const cost = Number.isInteger(route.cost) && route.cost > 0 ? route.cost : COMPANION_IMAGE_COST;
 
-    // Memotong limit 1 kali sebelum antrean gambar dibuat
-    if (!cekDanPotongLimit(senderId, COMPANION_IMAGE_COST)) {
-        await reply(`Nn... Token limit Sensei tidak cukup. Diperlukan *${COMPANION_IMAGE_COST} limit* untuk membuat gambar karakter.`);
+    if (route.vipRequired && !isPremium && !isOwner) {
+        const maxFree = imageHub.getCuratedModels().filter(m => !m.vipRequired).length;
+        await reply(`Nn... Model gambar aktifmu (*${route.label}*) khusus pengguna VIP Premium (${cost} token).\nKetik *,premium* untuk upgrade atau ganti ke model gratis lewat *,setimgmodel* (nomor 1-${maxFree}).`);
+        return false;
+    }
+
+    if (route.provider === 'comfyui') {
+        const comfySummary = await imageHub.comfyService.getComfyStatusSummary();
+        if (!comfySummary.online) {
+            await reply(`Nn... Model gambar aktifmu (*${route.label}*) sedang OFFLINE (${comfySummary.reason || 'Server GPU belum aktif'}).\nSilakan ganti model gambar lewat *,setimgmodel* ya, Sensei.`);
+            return false;
+        }
+    }
+
+    // Memotong limit 1 kali sebelum render / antrean gambar dibuat
+    if (!isOwner && !cekDanPotongLimit(senderId, cost)) {
+        await reply(`Nn... Token limit Sensei tidak cukup. Diperlukan *${cost} limit* untuk membuat gambar karakter dengan *${route.label}*.`);
         return false;
     }
 
     let limitRefunded = false;
     const safeRefund = () => {
-        if (!limitRefunded) {
+        if (!isOwner && !limitRefunded) {
             limitRefunded = true;
-            kembalikanLimit(senderId, COMPANION_IMAGE_COST);
+            kembalikanLimit(senderId, cost);
         }
     };
 
+    let roleplayText = '';
     try {
+        if (sock?.sendPresenceUpdate) {
+            await sock.sendPresenceUpdate('composing', from).catch(() => {});
+        }
+
         const activeCharacter = waifuService.get(senderId);
         const characterAnchor = activeCharacter
             ? `${activeCharacter.name.toLowerCase()}, 1girl, anime style`
@@ -549,36 +580,87 @@ async function renderAndSendCharacter(ctx, appearanceData, sceneContextText, ren
         const promptTags = appearanceState.toPixaiPromptTags(appearanceData);
         const extraRenderPrompt = typeof renderPrompt === 'string' ? renderPrompt.trim() : '';
         const sceneContext = typeof sceneContextText === 'string' && sceneContextText.trim() ? sceneContextText.trim() : '';
-        const fullPixaiPrompt = `${characterAnchor}, ${promptTags}${sceneContext ? `, ${sceneContext}` : ''}${extraRenderPrompt ? `, ${extraRenderPrompt}` : ''}, solo, looking at viewer, high quality, masterpiece`;
+        const fullPrompt = `${characterAnchor}, ${promptTags}${sceneContext ? `, ${sceneContext}` : ''}${extraRenderPrompt ? `, ${extraRenderPrompt}` : ''}, solo, looking at viewer, high quality, masterpiece`;
 
         // Buat pesan roleplay pendamping gambar
         const roleplayContext = `[SISTEM ROLEPLAY]: Kamu baru saja mengubah penampilan/memakai pakaian ini: (${appearanceData.description || promptTags}). Responlah ucapan Sensei dengan sikap Shiroko yang kalem, agak malu-malu tapi senang. Sampaikan bahwa kamu sudah tampil dengan gaya ini untuknya.`;
-        const roleplayText = await generateShirokoRoleplayReply(roleplayContext, senderId, isOwner, userMode);
+        roleplayText = await generateShirokoRoleplayReply(roleplayContext, senderId, isOwner, userMode);
 
-        const pos = pixaiService.tambahAntrianPixAI({
-            prompt: fullPixaiPrompt,
+        if (route.provider === 'comfyui') {
+            imageHub.comfyService.antrianGambar.push({
+                from,
+                msg,
+                promptMentah: fullPrompt,
+                senderId,
+                reply,
+                silentQueueReply: true,
+                onSuccess: async (buffer) => {
+                    await sock.sendMessage(from, {
+                        image: buffer,
+                        caption: roleplayText
+                    }, { quoted: msg });
+                },
+                onError: async (error) => {
+                    console.error('🚨 [COMPANION] Render ComfyUI gagal:', error.message);
+                    safeRefund();
+                    await reply(`${roleplayText}\n\n_(Nn... Maaf Sensei, modul kamera ${route.label} sedang bermasalah. Limit telah dikembalikan.)_`);
+                }
+            });
+            imageHub.comfyService.prosesAntrianGambar();
+            console.log(`[COMPANION RENDER] Task ComfyUI terdaftar untuk User: ${senderId} (Model: ${route.label})`);
+            return true;
+        }
+
+        if (route.provider === 'pixai') {
+            const pos = pixaiService.tambahAntrianPixAI({
+                prompt: fullPrompt,
+                senderId,
+                reply,
+                onSuccess: async (buffer) => {
+                    // WhatsApp Caption: HANYA roleplay text natural (tanpa catalog metadata)
+                    await sock.sendMessage(from, {
+                        image: buffer,
+                        caption: roleplayText
+                    }, { quoted: msg });
+                    const { incrementStat } = require('../../config/database');
+                    incrementStat('imageGenerated');
+                },
+                onError: async (error) => {
+                    console.error('🚨 [COMPANION] Render PixAI gagal:', error.message);
+                    safeRefund();
+                    await reply(`${roleplayText}\n\n_(Nn... Maaf Sensei, modul kamera ${route.label} sedang bermasalah. Limit telah dikembalikan.)_`);
+                }
+            });
+
+            console.log(`[COMPANION RENDER] Task PixAI terdaftar untuk User: ${senderId} (Posisi Antrean: ${pos})`);
+            return true;
+        }
+
+        console.log(`[COMPANION RENDER] Merender karakter untuk User: ${senderId} via ${route.label} (${route.provider}/${route.model || route.modelKey})...`);
+        const res = await imageHub.generateImageBuffer({
+            prompt: fullPrompt,
             senderId,
-            reply,
-            onSuccess: async (buffer) => {
-                // WhatsApp Caption: HANYA roleplay text natural (tanpa catalog metadata)
-                await sock.sendMessage(from, {
-                    image: buffer,
-                    caption: roleplayText
-                }, { quoted: msg });
-            },
-            onError: async (error) => {
-                console.error('🚨 [COMPANION] Render PixAI gagal:', error.message);
-                safeRefund();
-                await reply(`${roleplayText}\n\n_(Nn... Maaf Sensei, modul kamera PixAI sedang bermasalah. Tapi Shiroko sudah siap!)_`);
-            }
+            flags: { aspect: 'portrait' }
         });
 
-        console.log(`[COMPANION RENDER] Task PixAI terdaftar untuk User: ${senderId} (Posisi Antrean: ${pos})`);
+        await sock.sendMessage(from, {
+            image: res.buffer,
+            mimetype: res.mime || 'image/png',
+            caption: roleplayText
+        }, { quoted: msg });
+
+        const { incrementStat } = require('../../config/database');
+        incrementStat('imageGenerated');
+        console.log(`[COMPANION RENDER] Render sukses untuk User: ${senderId} via ${res.label || route.label}`);
         return true;
     } catch (err) {
-        console.error('🚨 [COMPANION] Gagal memproses render/queue PixAI:', err.message);
+        console.error(`🚨 [COMPANION] Gagal memproses render (${route.label}):`, err.message);
         safeRefund();
-        await reply('❌ Nn... Kamera render sedang bermasalah. Limit telah dikembalikan.');
+        if (roleplayText) {
+            await reply(`${roleplayText}\n\n_(Nn... Maaf Sensei, modul kamera ${route.label} sedang bermasalah. Limit telah dikembalikan.)_`);
+        } else {
+            await reply(`❌ Nn... Kamera render (${route.label}) sedang bermasalah. Limit telah dikembalikan.`);
+        }
         return false;
     }
 }
