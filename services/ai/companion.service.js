@@ -304,7 +304,7 @@ Gunakan get_current_appearance jika perlu mengetahui state penampilan saat ini.
 Gunakan reset_appearance jika pengguna meminta kembali ke penampilan default.
 Penampilan saat ini (referensi awal):
 ${appearanceContext}`;
-    const result = await require('./providers/unorouter').generateWithTools({
+    const toolArgs = {
         prompt: textClean,
         senderId,
         isOwner,
@@ -315,7 +315,20 @@ ${appearanceContext}`;
         imageBuffer: ctx.chatImageBuffer,
         imageMimeType: ctx.chatImageMime,
         useMemory: true
-    });
+    };
+    let result;
+    try {
+        result = await require('./providers/unorouter').generateWithTools(toolArgs);
+    } catch (err) {
+        const tm = require('./providers/tokenmurah');
+        if (!tm.hasApiKey()) throw err;
+        console.warn(`[FALLBACK] UnoRouter tools gagal (${err.message}). Mencoba TokenMurah tools.`);
+        result = await tm.generateWithTools({
+            ...toolArgs,
+            model: tm.getDefaultModel(),
+            memoryProvider: 'unorouter'
+        });
+    }
     await ctx.reply(result);
     return true;
 }

@@ -15,9 +15,17 @@ const API_KEYS = String(process.env.UNOROUTER_API_KEY || '').split(',').map(key 
 const MODEL_CACHE_TTL = 5 * 60 * 1000;
 let modelCache = { expiresAt: 0, models: [] };
 
+function hasApiKey() {
+    if (API_KEYS.length > 0) return true;
+    return String(process.env.UNOROUTER_API_KEY || '').split(',').some(key => key.trim().length > 0);
+}
+
 function getRandomKey() {
-    if (!API_KEYS.length) throw new Error('UNOROUTER_API_KEY belum dikonfigurasi di .env.');
-    return API_KEYS[Math.floor(Math.random() * API_KEYS.length)];
+    const keys = API_KEYS.length
+        ? API_KEYS
+        : String(process.env.UNOROUTER_API_KEY || '').split(',').map(key => key.trim()).filter(Boolean);
+    if (!keys.length) throw new Error('UNOROUTER_API_KEY belum dikonfigurasi di .env.');
+    return keys[Math.floor(Math.random() * keys.length)];
 }
 
 function modelId(model) { return String(model?.id || model?.name || ''); }
@@ -174,13 +182,14 @@ async function generateWithTools({ prompt, senderId, isOwner, model, systemPromp
     }
 }
 
-async function transcribe({ audioBuffer, mimeType = 'audio/ogg', model, senderId, isOwner }) {
+async function transcribe({ audioBuffer, mimeType = 'audio/ogg', model, senderId, isOwner, prompt }) {
     const { buffer, format } = prepareAudioForChatApi(audioBuffer, mimeType);
     const modelName = model || process.env.CALL_STT_MODEL || resolveModel({ senderId, isOwner });
-    const response = await axios.post(`${BASE_URL}/chat/completions`, { model: modelName, messages: [{ role: 'user', content: [{ type: 'text', text: 'Transkripsikan audio ini secara akurat. Keluarkan hanya transkripnya.' }, { type: 'input_audio', input_audio: { data: buffer.toString('base64'), format } }] }] }, { headers: { Authorization: `Bearer ${getRandomKey()}`, 'Content-Type': 'application/json' }, timeout: Number(process.env.UNOROUTER_TIMEOUT || 120000), maxContentLength: Infinity, maxBodyLength: Infinity });
+    const instruction = prompt || 'Transkripsikan audio ini secara akurat. Keluarkan hanya transkripnya.';
+    const response = await axios.post(`${BASE_URL}/chat/completions`, { model: modelName, messages: [{ role: 'user', content: [{ type: 'text', text: instruction }, { type: 'input_audio', input_audio: { data: buffer.toString('base64'), format } }] }] }, { headers: { Authorization: `Bearer ${getRandomKey()}`, 'Content-Type': 'application/json' }, timeout: Number(process.env.UNOROUTER_TIMEOUT || 120000), maxContentLength: Infinity, maxBodyLength: Infinity });
     const gatewayError = extractGatewayError(response.data);
     if (gatewayError) throw new Error(`UnoRouter Error (${modelName}): ${gatewayError}`);
     return validateTranscript(cleanThinkingLogs(extractOpenRouterText(response.data)), 'UnoRouter', modelName);
 }
 
-module.exports = { generate, generateWithTools, transcribe, fetchModels, fetchLiveModels, resolveModel, getModelCost, isTextGenerationModel, isPremiumModel, getModelCapabilities, supportsImage, BASE_URL };
+module.exports = { generate, generateWithTools, transcribe, fetchModels, fetchLiveModels, resolveModel, getModelCost, isTextGenerationModel, isPremiumModel, getModelCapabilities, supportsImage, hasApiKey, BASE_URL };

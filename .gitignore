@@ -31,3 +31,7 @@ call-service/wa-voip.db*
 call-service/pairing-qr.png
 call-service/call-service
 plugins/maker/fakefb-fonts/
+remotion-lyricsdev/node_modules/
+remotion-lyricsdev/.remotion-bundle/
+model.js
+WhatsApp Video *.mp4

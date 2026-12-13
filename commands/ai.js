@@ -875,7 +875,7 @@ async function handle(ctx) {
         }
         if (!cekDanPotongLimit(senderId, cost)) { await reply(`Nn... Token habis. Butuh ${cost} limit.`); return true; }
 
-        if (costProvider === 'unorouter') {
+        if (costProvider === 'unorouter' && !chatAudioBuffer && !extractedFileText) {
             const detectedIntent = companionService.detectHeuristicIntent(textLower, !!chatImageBuffer);
             // UnoRouter menjadi decision-maker utama untuk chat companion. Heuristic
             // hanya memberi konteks awal; pesan tanpa trigger tetap masuk ke native

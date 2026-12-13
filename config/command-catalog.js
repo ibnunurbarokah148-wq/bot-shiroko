@@ -155,6 +155,7 @@ const CATEGORIES = [
             { cmd: ',postermusic2', aliases: [',postermusic2vid', ',postermusic2img', ',pm2'], desc: 'Poster musik v2 dengan video/foto removeBG', tier: 'free' },
             { cmd: ',postermusic3', aliases: [',postermusic3vid'], desc: 'Poster musik v3 dengan efek animasi video', tier: 'free' },
             { cmd: ',postermusic4', aliases: [',postermusic4vid', ',postermusic4img', ',pm4'], desc: 'Poster musik v4 dengan kartu melingkar', tier: 'free' },
+            { cmd: ',lyricsdev', aliases: [',codedev', ',lirikcode'], desc: 'Video typography lirik style coding IDE (auto judul / reply audio)', tier: 'free' },
             { cmd: ',profileig2', aliases: [], desc: 'Mockup halaman profil Instagram HD', tier: 'free' },
             { cmd: ',profiletiktok', aliases: [], desc: 'Mockup halaman profil TikTok v1', tier: 'free' },
             { cmd: ',profiletiktok2', aliases: [], desc: 'Mockup halaman profil TikTok HD v2', tier: 'free' },

@@ -75,10 +75,24 @@ const handler = async (m, { sock }) => {
 
     async function resolveFfmpeg() {
         if (handler.ffmpegBin) return handler.ffmpegBin
-        if (process.env.FFMPEG_PATH) return (handler.ffmpegBin = process.env.FFMPEG_PATH)
+        try {
+            const dl = await import('../../services/downloader.service.js')
+            const resolveLoc = dl.resolveFfmpegLocation || dl.default?.resolveFfmpegLocation
+            const loc = resolveLoc?.()
+            if (loc) return (handler.ffmpegBin = loc)
+        } catch {}
+        if (process.env.FFMPEG_PATH) {
+            try {
+                await fs.access(process.env.FFMPEG_PATH)
+                return (handler.ffmpegBin = process.env.FFMPEG_PATH)
+            } catch {}
+        }
         try {
             const mod = await import('ffmpeg-static')
-            if (mod?.default) return (handler.ffmpegBin = mod.default)
+            if (mod?.default) {
+                await fs.access(mod.default)
+                return (handler.ffmpegBin = mod.default)
+            }
         } catch {}
         return (handler.ffmpegBin = 'ffmpeg')
     }

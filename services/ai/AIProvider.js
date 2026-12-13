@@ -8,6 +8,7 @@ const openrouterProvider = require('./providers/openrouter');
 const cloudflareProvider = require('./providers/cloudflare');
 const arisuProvider = require('./providers/arisu');
 const unorouterProvider = require('./providers/unorouter');
+const tokenmurahProvider = require('./providers/tokenmurah');
 const fishProvider = require('./providers/fish');
 const { splitAudioForTranscription } = require('./media.service');
 const memory = require('./memory');
@@ -155,7 +156,7 @@ function resolveMode(mode, senderId) {
 /**
  * Generate teks AI via provider yang sesuai.
  * @param {object} options
- * @param {string} options.provider - 'gemini' | 'ollama' | 'openrouter' | 'cloudflare' | 'arisu' | 'unorouter'
+ * @param {string} options.provider - 'gemini' | 'ollama' | 'openrouter' | 'cloudflare' | 'arisu' | 'unorouter' | 'tokenmurah'
  * @param {string} [options.model] - Model spesifik
  * @param {string} options.prompt - Pesan user
  * @param {string} options.senderId - ID pengirim
@@ -164,6 +165,25 @@ function resolveMode(mode, senderId) {
  * @param {Buffer|null} [options.imageBuffer] - Buffer gambar untuk model yang mendukung vision
  * @returns {Promise<string>}
  */
+async function runWithTokenMurahFallback(sourceProvider, options, primaryFn) {
+    try {
+        return await primaryFn();
+    } catch (primaryError) {
+        if (options._noTokenMurahFallback || !tokenmurahProvider.hasApiKey()) throw primaryError;
+        const fallbackModel = tokenmurahProvider.getDefaultModel();
+        console.warn(`[FALLBACK] ${sourceProvider} gagal (${primaryError.message}). Mencoba TokenMurah (${fallbackModel}).`);
+        try {
+            return await tokenmurahProvider.generate({
+                ...options,
+                model: fallbackModel,
+                memoryProvider: sourceProvider
+            });
+        } catch (fallbackError) {
+            throw new Error(`${primaryError.message} | TokenMurah fallback: ${fallbackError.message}`);
+        }
+    }
+}
+
 async function generate(options) {
     const { provider } = options;
     const syncShared = options.isOwner === true && options.useMemory !== false && options.syncSharedMemory !== false && provider !== 'gemini';
@@ -172,7 +192,7 @@ async function generate(options) {
     let result;
     switch (provider) {
         case 'gemini':
-            result = await geminiProvider.generate(options); break;
+            result = await runWithTokenMurahFallback('gemini', options, () => geminiProvider.generate(options)); break;
         case 'ollama':
             result = await ollamaProvider.generate(options); break;
         case 'openrouter':
@@ -183,7 +203,9 @@ async function generate(options) {
             result = await arisuProvider.generate(options); break;
         case 'unorouter':
             assertUnoRouterAccess(options.model || resolveMode('unorouter', options.senderId).model, options);
-            result = await unorouterProvider.generate(options); break;
+            result = await runWithTokenMurahFallback('unorouter', options, () => unorouterProvider.generate(options)); break;
+        case 'tokenmurah':
+            result = await tokenmurahProvider.generate(options); break;
         default:
             throw new Error(`Provider tidak dikenali: ${provider}`);
     }
@@ -258,7 +280,8 @@ async function transcribe(options) {
         gemini: geminiProvider,
         openrouter: openrouterProvider,
         cloudflare: cloudflareProvider,
-        unorouter: unorouterProvider
+        unorouter: unorouterProvider,
+        tokenmurah: tokenmurahProvider
     }[provider];
     if (!providerModule?.transcribe) {
         throw new Error(`Provider ${provider} belum mendukung transkripsi audio.`);
@@ -286,6 +309,16 @@ async function transcribe(options) {
         }
         return await providerModule.transcribe(options);
     } catch (err) {
+        if ((provider === 'unorouter' || provider === 'gemini') && !options._tokenmurahFallback && tokenmurahProvider.hasApiKey()) {
+            const fallbackModel = tokenmurahProvider.getDefaultModel();
+            console.warn(`[FALLBACK] transcribe ${provider} gagal (${err.message}). Mencoba TokenMurah (${fallbackModel}).`);
+            return transcribe({
+                ...options,
+                provider: 'tokenmurah',
+                model: undefined,
+                _tokenmurahFallback: true
+            });
+        }
         throw err;
     }
 }
@@ -420,6 +453,7 @@ module.exports = {
     textToSpeech,
     fetchImageModels,
     fetchTTSModels,
+    runWithTokenMurahFallback,
 
     // Re-export untuk akses langsung ke provider jika dibutuhkan
     providers: {
@@ -428,7 +462,8 @@ module.exports = {
         openrouter: openrouterProvider,
         cloudflare: cloudflareProvider,
         arisu: arisuProvider,
-         unorouter: unorouterProvider
+        unorouter: unorouterProvider,
+        tokenmurah: tokenmurahProvider
     },
 
     // Re-export memory manager

@@ -8,7 +8,7 @@ const { execFileSync, execFile } = require('child_process');
 const AdmZip = require('adm-zip');
 const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
-const ffmpegPath = require('ffmpeg-static');
+const { resolveFfmpegLocation } = require('../downloader.service');
 
 const MAX_ZIP_BYTES = 25 * 1024 * 1024;
 const MAX_EXTRACTED_BYTES = 75 * 1024 * 1024;
@@ -79,9 +79,10 @@ function convertAudioForApi(buffer, mime) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-conv-'));
     const inputPath = path.join(dir, `input.${format}`);
     const outputPath = path.join(dir, 'output.wav');
+    const ffmpegBin = resolveFfmpegLocation() || 'ffmpeg';
     try {
         fs.writeFileSync(inputPath, buffer);
-        execFileSync(ffmpegPath, [
+        execFileSync(ffmpegBin, [
             '-y', '-i', inputPath,
             '-ac', '1', '-ar', '16000', '-f', 'wav', outputPath
         ], { timeout: AUDIO_CONVERT_TIMEOUT });
@@ -128,10 +129,11 @@ async function splitAudioForTranscription(buffer, mime = 'audio/ogg', chunkSecon
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shiroko-audio-chunks-'));
     const inputPath = path.join(dir, `input.${audioFormat(mime)}`);
     const outputPattern = path.join(dir, 'chunk-%03d.wav');
+    const ffmpegBin = resolveFfmpegLocation() || 'ffmpeg';
     try {
         fs.writeFileSync(inputPath, buffer);
         await new Promise((resolve, reject) => {
-            execFile(ffmpegPath, [
+            execFile(ffmpegBin, [
                 '-y', '-i', inputPath,
                 '-f', 'segment', '-segment_time', String(Math.floor(chunkSeconds)),
                 '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', outputPattern

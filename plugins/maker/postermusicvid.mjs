@@ -162,10 +162,24 @@ const handler = async (m, { sock }) => {
 
     async function resolveFfmpeg() {
         if (handler.ffmpegBin) return handler.ffmpegBin
-        if (process.env.FFMPEG_PATH) return (handler.ffmpegBin = process.env.FFMPEG_PATH)
+        try {
+            const dl = await import('../../services/downloader.service.js')
+            const resolveLoc = dl.resolveFfmpegLocation || dl.default?.resolveFfmpegLocation
+            const loc = resolveLoc?.()
+            if (loc) return (handler.ffmpegBin = loc)
+        } catch {}
+        if (process.env.FFMPEG_PATH) {
+            try {
+                await fs.access(process.env.FFMPEG_PATH)
+                return (handler.ffmpegBin = process.env.FFMPEG_PATH)
+            } catch {}
+        }
         try {
             const mod = await import('ffmpeg-static')
-            if (mod?.default) return (handler.ffmpegBin = mod.default)
+            if (mod?.default) {
+                await fs.access(mod.default)
+                return (handler.ffmpegBin = mod.default)
+            }
         } catch {}
         return (handler.ffmpegBin = 'ffmpeg')
     }
@@ -2803,24 +2817,28 @@ const handler = async (m, { sock }) => {
 
             const ff = spawn(ffmpegBin, ffArgs, { stdio: ['pipe', 'ignore', 'pipe'] })
             let ffErr = ''
+            let ffClosed = false
             ff.stderr.on('data', d => { ffErr += d.toString() })
 
             const ffDone = new Promise((resolve, reject) => {
                 ff.on('error', err => {
+                    ffClosed = true
                     if (err.code === 'ENOENT') reject(new Error('FFmpeg tidak ditemukan di server bot. Install ffmpeg terlebih dahulu.'))
                     else reject(err)
                 })
                 ff.on('close', code => {
+                    ffClosed = true
                     if (code === 0) resolve()
                     else reject(new Error(`FFmpeg gagal (code ${code}): ${ffErr.trim() || 'unknown error'}`))
                 })
             })
+            ffDone.catch(() => {})
             ff.stdin.on('error', () => {})
 
             const fadeInDur = 0.5
             const fadeOutDur = 0.55
 
-            for (let f = 0; f < totalFrames; f++) {
+            for (let f = 0; f < totalFrames && !ffClosed; f++) {
                 const tSec = f / VIDEO_FPS
                 const energy = energyEnv[f]
                 const progNorm = tSec / Math.max(1, duration)
@@ -2979,11 +2997,11 @@ const handler = async (m, { sock }) => {
                 const frameData = ctx.getImageData(0, 0, W, H).data
                 const buf = Buffer.from(frameData.buffer, frameData.byteOffset, frameData.byteLength)
                 if (!ff.stdin.write(buf)) {
-                    await new Promise(resolve => ff.stdin.once('drain', resolve))
+                    await Promise.race([new Promise(resolve => ff.stdin.once('drain', resolve)), ffDone])
                 }
             }
 
-            ff.stdin.end()
+            if (!ffClosed) ff.stdin.end()
             await ffDone
             const videoBuffer = await fs.readFile(outPath)
             return { buffer: videoBuffer, tracks, audioTrack: hasAudio ? audioTrack : null }

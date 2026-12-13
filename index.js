@@ -2,7 +2,7 @@
 // BOT SHIROKO — Entry Point
 // Minimal bootstrap: Baileys + Express + Cron
 // ==========================================
-require('dotenv').config();
+require('dotenv').config({ override: true });
 require('./scripts/apply-baileys-android-patch').applyBaileysAndroidPatch({ silent: true });
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore, fetchLatestBaileysVersion, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 require('./utils/proto-patch').patchSoundStickerProto();
