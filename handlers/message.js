@@ -570,6 +570,32 @@ function createAckWrappedSocket(sock, from, ack) {
     });
 }
 
+async function resolveCallTarget(msg, senderId, isGroup, sock) {
+    const alternative = isGroup ? msg?.key?.participantAlt : msg?.key?.remoteJidAlt;
+    const altStr = String(alternative || '');
+    if (altStr && !altStr.includes('@lid') && !altStr.includes('@g.us')) {
+        const alternativeNumber = altStr.split('@')[0].split(':')[0].replace(/\D/g, '');
+        if (alternativeNumber) return alternativeNumber;
+    }
+
+    const rawSender = String(senderId || '');
+    if (rawSender && !rawSender.includes('@lid') && !rawSender.includes('@g.us')) {
+        const senderNumber = rawSender.split('@')[0].split(':')[0].replace(/\D/g, '');
+        if (senderNumber) return senderNumber;
+    }
+
+    if (!rawSender.includes('@lid') || !sock?.signalRepository?.lidMapping?.getPNForLID) {
+        return null;
+    }
+    try {
+        const phoneJid = await sock.signalRepository.lidMapping.getPNForLID(rawSender);
+        return phoneJid ? String(phoneJid).split('@')[0].split(':')[0].replace(/\D/g, '') || null : null;
+    } catch (error) {
+        console.warn(`[CALL] Gagal resolve LID ${rawSender}: ${error.message}`);
+        return null;
+    }
+}
+
 function registerMessageHandler(sock, jadibotOption = false) {
     const isJadibot = typeof jadibotOption === 'object' && jadibotOption !== null
         ? Boolean(jadibotOption.isJadibot ?? true)
@@ -646,26 +672,7 @@ function registerMessageHandler(sock, jadibotOption = false) {
         const senderId = isGroup ? msg.key.participant : from;
         recordActivity({ platform: 'whatsapp', type: 'message', message: `Pesan WhatsApp dari ${msg.pushName || senderId || 'pengguna'}.` });
 
-        // Baileys dapat menerima chat pribadi dengan remoteJid berbentuk LID.
-        // Call service membutuhkan nomor telepon, jadi prioritaskan JID alternatif
-        // lalu gunakan mapping LID bawaan Baileys sebagai fallback.
-        async function resolveCallTarget() {
-            const alternative = isGroup ? msg.key.participantAlt : msg.key.remoteJidAlt;
-            const alternativeNumber = String(alternative || '').split('@')[0].split(':')[0].replace(/\D/g, '');
-            if (alternativeNumber && !String(alternative || '').includes('@lid')) return alternativeNumber;
-
-            const rawSender = String(senderId || '');
-            if (!rawSender.includes('@lid') || !sock.signalRepository?.lidMapping?.getPNForLID) return alternativeNumber || null;
-            try {
-                const phoneJid = await sock.signalRepository.lidMapping.getPNForLID(rawSender);
-                return phoneJid ? String(phoneJid).split('@')[0].split(':')[0].replace(/\D/g, '') || null : null;
-            } catch (error) {
-                console.warn(`[CALL] Gagal resolve LID ${rawSender}: ${error.message}`);
-                return alternativeNumber || null;
-            }
-        }
-
-        const callTarget = await resolveCallTarget();
+        const callTarget = await resolveCallTarget(msg, senderId, isGroup, sock);
 
         const isViewOnceOriginal = isViewOnceMessage(msg.message);
         const normalizedMessage = unwrapMessage(msg.message);
@@ -1307,6 +1314,7 @@ function registerMessageHandler(sock, jadibotOption = false) {
 
 module.exports = {
     registerMessageHandler,
+    resolveCallTarget,
     unwrapMessage,
     isViewOnceMessage,
     isViewOnceUnavailableStub,

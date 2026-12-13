@@ -19,7 +19,7 @@ const CATEGORIES = [
             { cmd: ',gantiwaifu', aliases: [], desc: 'Pilih karakter waifu pendamping', tier: 'free' },
             { cmd: ',waifustatus', aliases: [], desc: 'Cek status sesi waifu aktif', tier: 'free' },
             { cmd: ',stopwaifu', aliases: [], desc: 'Hentikan sesi waifu', tier: 'free' },
-            { cmd: ',callai', aliases: [',telponai'], desc: 'Panggilan suara AI langsung ke WhatsApp', tier: 'vip' },
+            { cmd: ',callai', aliases: [',telponai'], desc: 'Panggilan suara AI langsung ke WhatsApp (khusus PM)', tier: 'free' },
             { cmd: ',callstatus', aliases: [], desc: 'Cek status panggilan AI/Musik', tier: 'free' },
             { cmd: ',hangup', aliases: [',tutuptelepon'], desc: 'Akhiri panggilan yang sedang berlangsung', tier: 'free' },
             { cmd: ',play', aliases: [], desc: 'Putar lagu via Voice Call WhatsApp', tier: 'vip' },

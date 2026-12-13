@@ -62,7 +62,6 @@ type config struct {
 	musicMaxMB   int
 	musicMaxDur  time.Duration
 	musicCallMax time.Duration
-	allowed      map[string]struct{}
 	turnSilence  time.Duration
 	minSpeech    time.Duration
 	maxTurn      time.Duration
@@ -171,15 +170,6 @@ func loadConfig() (config, error) {
 	if secret == "" {
 		return config{}, errors.New("CALL_SERVICE_SECRET wajib diisi dan harus sama dengan service Node")
 	}
-	allowed := make(map[string]struct{})
-	for _, value := range strings.Split(os.Getenv("ID_OWNER"), ",") {
-		if number := digits(value); number != "" {
-			allowed[number] = struct{}{}
-		}
-	}
-	if len(allowed) == 0 {
-		return config{}, errors.New("ID_OWNER wajib diisi untuk allowlist POC call")
-	}
 	return config{
 		listenAddr:   env("CALL_SERVICE_ADDR", defaultListenAddr),
 		bridgeURL:    env("CALL_AI_BRIDGE_URL", defaultBridgeURL),
@@ -194,7 +184,6 @@ func loadConfig() (config, error) {
 		musicMaxMB:   intEnv("CALL_MUSIC_MAX_MB", 32),
 		musicMaxDur:  durationEnv("CALL_MUSIC_MAX_DURATION", 15*time.Minute),
 		musicCallMax: durationEnv("CALL_MUSIC_MAX_CALL_DURATION", time.Hour),
-		allowed:      allowed,
 		turnSilence:  durationEnv("CALL_TURN_SILENCE", 1200*time.Millisecond),
 		minSpeech:    durationEnv("CALL_MIN_SPEECH", 700*time.Millisecond),
 		maxTurn:      durationEnv("CALL_MAX_TURN", 15*time.Second),
@@ -364,8 +353,8 @@ func (s *server) callHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := digits(req.Target)
-	if !s.isAllowed(target) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "target tidak ada dalam ID_OWNER"})
+	if target == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "target tidak valid"})
 		return
 	}
 	s.mu.Lock()
@@ -384,9 +373,21 @@ func (s *server) callHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"state": "ringing", "peer": target})
 }
 
-func (s *server) hangupHandler(w http.ResponseWriter, _ *http.Request) {
+func (s *server) hangupHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Peer string `json:"peer"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	reqPeer := digits(req.Peer)
 	s.mu.Lock()
 	call := s.active
+	if call != nil && reqPeer != "" && s.peer != "" && s.peer != reqPeer {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "kamu tidak sedang dalam panggilan aktif ini"})
+		return
+	}
 	if call != nil {
 		s.endReason = "local_hangup"
 	}
@@ -1085,9 +1086,15 @@ func (s *server) startNextMusicLocked() {
 }
 
 func (s *server) handleIncoming(call *meowcaller.Call) {
-	peer := s.peerNumber(call.Peer())
-	if !s.isAllowed(peer) {
-		s.log.Warn().Str("peer", call.Peer().String()).Msg("incoming call ditolak: bukan owner")
+	peerJID := call.Peer()
+	if peerJID.Server == types.GroupServer {
+		s.log.Warn().Str("peer", peerJID.String()).Msg("incoming call ditolak: panggilan grup tidak didukung")
+		_ = call.Reject()
+		return
+	}
+	peer := s.peerNumber(peerJID)
+	if peer == "" {
+		s.log.Warn().Str("peer", peerJID.String()).Msg("incoming call ditolak: nomor peer tidak valid")
 		_ = call.Reject()
 		return
 	}
@@ -1343,8 +1350,6 @@ func (s *server) peerNumber(jid types.JID) string {
 	}
 	return digits(jid.User)
 }
-
-func (s *server) isAllowed(number string) bool { _, ok := s.cfg.allowed[digits(number)]; return ok }
 
 func frameRMS(frame []float32) float64 {
 	if len(frame) == 0 {

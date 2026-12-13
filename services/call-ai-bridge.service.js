@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const AIProvider = require('./ai/AIProvider');
 const { getShirokoSystemPrompt } = require('./ai/prompts');
+const { getCoreNumber } = require('../utils/helpers');
 
 const MAX_AUDIO_BYTES = Number(process.env.CALL_MAX_AUDIO_BYTES || 4 * 1024 * 1024);
 const MAX_TRANSCRIPT_CHARS = Number(process.env.CALL_MAX_TRANSCRIPT_CHARS || 4000);
@@ -14,9 +15,16 @@ function safeEqual(left, right) {
     return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
 }
 
-function ownerNumbers() {
+function isOwnerPeer(peer) {
     const { ID_OWNER } = require('../config/constants');
-    return ID_OWNER.map(value => String(value).replace(/\D/g, '')).filter(Boolean);
+    const peerDigits = String(peer || '').replace(/\D/g, '');
+    const peerCore = getCoreNumber(peerDigits);
+    if (!peerDigits) return false;
+    return ID_OWNER.some(value => {
+        const ownerDigits = String(value || '').replace(/\D/g, '');
+        if (!ownerDigits) return false;
+        return ownerDigits === peerDigits || (peerCore && getCoreNumber(ownerDigits) === peerCore);
+    });
 }
 
 function createCallAIBridge() {
@@ -38,7 +46,8 @@ function createCallAIBridge() {
         let peer = '';
         try {
             peer = String(req.body?.peer || '').replace(/\D/g, '');
-            if (!peer || !ownerNumbers().includes(peer)) return res.status(403).json({ error: 'Peer bukan owner yang diizinkan.' });
+            if (!peer) return res.status(400).json({ error: 'Peer tidak valid.' });
+            const peerIsOwner = isOwnerPeer(peer);
 
             if (callTurnsInFlight.has(peer)) return res.status(409).json({ error: 'Giliran sebelumnya masih diproses.' });
             const audioBuffer = Buffer.from(String(req.body?.audio || ''), 'base64');
@@ -71,7 +80,7 @@ function createCallAIBridge() {
                 senderId: `${peer}@s.whatsapp.net`,
                 isOwner: true,
                 prompt: cleanTranscript,
-                systemPrompt: `${getShirokoSystemPrompt(true)}\n\n[MODE TELEPON]\nJawab dalam bahasa Indonesia yang natural dan ringkas. Maksimal 3 kalimat. Jangan memakai markdown, daftar, emoji, atau simbol dekoratif karena jawaban akan dibacakan.`,
+                systemPrompt: `${getShirokoSystemPrompt(peerIsOwner)}\n\n[MODE TELEPON]\nJawab dalam bahasa Indonesia yang natural dan ringkas. Maksimal 3 kalimat. Jangan memakai markdown, daftar, emoji, atau simbol dekoratif karena jawaban akan dibacakan.`,
                 useMemory: false
             });
             console.log(`[CALL AI] Teks selesai dalam ${Date.now() - startedAt}ms provider=${aiProvider} model=${model}`);
@@ -114,4 +123,4 @@ function createCallAIBridge() {
     return server;
 }
 
-module.exports = { createCallAIBridge };
+module.exports = { createCallAIBridge, isOwnerPeer };

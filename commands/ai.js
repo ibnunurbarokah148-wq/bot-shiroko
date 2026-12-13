@@ -32,8 +32,8 @@ async function handle(ctx) {
     const premiumIdentity = callTarget ? `${callTarget}@s.whatsapp.net` : null;
 
     if ([',callai', ',telponai'].includes(textLower)) {
-        if (!isOwner || isGroup) {
-            await reply('Nn... POC telepon AI sementara hanya tersedia untuk Owner melalui chat pribadi.');
+        if (isGroup) {
+            await reply('Nn... Fitur telepon AI hanya tersedia melalui chat pribadi (PM).');
             return true;
         }
         try {
@@ -47,34 +47,49 @@ async function handle(ctx) {
             await reply(`Nn... Panggilan AI sedang dimulai. Status: *${result.state || 'ringing'}*.`);
         } catch (error) {
             console.error('[CALL] Gagal memulai panggilan AI:', error);
-            await reply('Nn... Layanan panggilan AI sedang tidak tersedia. Silakan coba lagi nanti.');
+            if (/masih ada panggilan aktif/i.test(String(error?.message || ''))) {
+                await reply('Nn... Sedang ada panggilan lain yang aktif. Silakan coba lagi setelah panggilan selesai.');
+            } else {
+                await reply('Nn... Layanan panggilan AI sedang tidak tersedia. Silakan coba lagi nanti.');
+            }
         }
         return true;
     }
 
     if ([',hangup', ',tutuptelepon'].includes(textLower)) {
-        if (!isOwner) {
-            await reply('Nn... Perintah ini hanya tersedia untuk Owner.');
+        if (isGroup) {
+            await reply('Nn... Fitur telepon AI hanya tersedia melalui chat pribadi (PM).');
+            return true;
+        }
+        if (!isOwner && !callTarget) {
+            await reply('Nn... Nomor telepon akun ini belum bisa dipetakan dari LID WhatsApp. Simpan nomor tersebut di kontak utama lalu coba lagi.');
             return true;
         }
         try {
-            await require('../services/call.service').hangup();
+            await require('../services/call.service').hangup(isOwner ? '' : callTarget);
             await reply('Nn... Panggilan AI sudah diakhiri.');
         } catch (error) {
             console.error('[CALL] Gagal mengakhiri panggilan:', error);
-            await reply('Nn... Panggilan belum bisa diakhiri sekarang. Silakan coba lagi nanti.');
+            if (/tidak sedang dalam panggilan aktif/i.test(String(error?.message || ''))) {
+                await reply('Nn... Kamu tidak sedang berada dalam panggilan aktif saat ini.');
+            } else {
+                await reply('Nn... Panggilan belum bisa diakhiri sekarang. Silakan coba lagi nanti.');
+            }
         }
         return true;
     }
 
     if ([',callstatus'].includes(textLower)) {
-        if (!isOwner) {
-            await reply('Nn... Status telepon hanya tersedia untuk Owner.');
+        if (isGroup) {
+            await reply('Nn... Fitur telepon AI hanya tersedia melalui chat pribadi (PM).');
             return true;
         }
         try {
             const status = await require('../services/call.service').status();
-            await reply(`☎️ *STATUS AI CALL*\n\n• Service: *${status.connected ? 'CONNECTED' : 'OFFLINE'}*\n• Login: *${status.loggedIn ? 'READY' : 'BELUM PAIRING'}*\n• Call: *${status.state || 'idle'}*\n• Peer: ${status.peer || '-'}`);
+            const statusPeer = status.peer
+                ? (isOwner || (callTarget && String(status.peer) === String(callTarget)) ? status.peer : 'Sedang digunakan pengguna lain')
+                : '-';
+            await reply(`☎️ *STATUS AI CALL*\n\n• Service: *${status.connected ? 'CONNECTED' : 'OFFLINE'}*\n• Login: *${status.loggedIn ? 'READY' : 'BELUM PAIRING'}*\n• Call: *${status.state || 'idle'}*\n• Peer: ${statusPeer}`);
         } catch (error) {
             console.error('[CALL] Status call service gagal diambil:', error);
             await reply('Nn... Call service belum bisa dihubungi. Silakan coba lagi nanti.');
